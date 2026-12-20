@@ -59,6 +59,7 @@ export class PlayScene implements Scene {
       { label: "Leave to the map", select: () => app.go(new MapScene(this.def.id)) },
     ], "Paused");
     for (const ch of auto) this.act(ch === "." ? "wait" : ("ESWN".indexOf(ch) as Dir), true);
+    if (auto || location.search.includes("t=")) this.view.settle();
     save.last = def.id; storeSave();
   }
 
@@ -111,6 +112,7 @@ export class PlayScene implements Scene {
     if (!prev) return;
     this.s = prev; this.view.setState(prev);
     this.moves = Math.max(0, this.moves - 1);
+    this.view.rewind = 1;
     audio.sfx("undo");
   }
 
@@ -120,6 +122,7 @@ export class PlayScene implements Scene {
     const fresh = buildState(this.def);
     this.s = fresh; this.view.setState(fresh);
     this.moves = 0;
+    this.view.rewind = 1;
     audio.sfx("reset");
   }
 

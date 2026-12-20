@@ -120,7 +120,17 @@ class App {
     if (this.fade > 0) {
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
-      c.fillStyle = `rgba(4,5,10,${this.fade * this.fade * (3 - 2 * this.fade)})`;
+      // an iris of darkness closing on the middle of the screen, like a lamp being shuttered
+      const e = this.fade * this.fade * (3 - 2 * this.fade);
+      const R = Math.hypot(this.w, this.h) * 0.56, r = (1 - e) * R;
+      if (r < 2) c.fillStyle = "#04050a";
+      else {
+        const g = c.createRadialGradient(this.w / 2, this.h / 2, r * 0.72, this.w / 2, this.h / 2, r);
+        g.addColorStop(0, "rgba(4,5,10,0)"); g.addColorStop(1, "rgba(4,5,10,1)");
+        c.fillStyle = g;
+      }
+      c.fillRect(0, 0, this.w, this.h);
+      c.fillStyle = `rgba(4,5,10,${e * 0.5})`;
       c.fillRect(0, 0, this.w, this.h);
     }
     requestAnimationFrame((tt) => this.frame(tt));
