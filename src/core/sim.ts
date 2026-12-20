@@ -1,0 +1,320 @@
+// The simulation core: grid, light, law and turns. Pure and deterministic; no rendering here.
+import { Color, Kind, NOUN_OF, P, PROPS, SOLID_KINDS, TALL_KINDS, reverseWord, wordColor } from "./words";
+
+export type Dir = 0 | 1 | 2 | 3; // east, south, west, north
+export const DX = [1, 0, -1, 0];
+export const DY = [0, 1, 0, -1];
+export type Input = Dir | "wait";
+
+export const VOID = 0, FLOOR = 1, WALL = 2;
+
+export interface Ent {
+  id: number;
+  kind: Kind;
+  x: number;
+  y: number;
+  dir: Dir;
+  word?: string;          // glyph: the word cut through it
+  color?: Color;          // lamp
+  shape?: "/" | "\\";     // mirror
+  dead?: boolean;
+  props: number;          // every property in force on it now
+  lit: number;            // the part of props that comes from light on its tile
+  neg: number;            // properties negated on it by white light
+}
+
+/** One tile of one beam, for the law and for drawing. din/dout -1 = starts / ends in this tile. */
+export interface Seg {
+  x: number; y: number;
+  din: number; dout: number;
+  color: Color;
+  text: string;           // "" = plain light
+  word: string | null;    // the real word it carries, null when plain or garbled
+}
+
+export interface Rule { noun: string; prop: string }
+
+export interface State {
+  w: number; h: number;
+  tiles: Uint8Array;
+  ents: Ent[];
+  carved: Rule[];
+  turn: number;
+  won: boolean;
+  segs: Seg[];
+  flicker: boolean;
+}
+
+export type Event =
+  | { t: "move"; id: number; fx: number; fy: number; tx: number; ty: number; pushed: boolean }
+  | { t: "bump"; id: number; dir: Dir }
+  | { t: "turn"; id: number }
+  | { t: "die"; id: number; x: number; y: number; cause: "sink" | "evil" | "melt" }
+  | { t: "win"; x: number; y: number };
+
+const idx = (s: State, x: number, y: number) => y * s.w + x;
+export const tileAt = (s: State, x: number, y: number) =>
+  x < 0 || y < 0 || x >= s.w || y >= s.h ? VOID : s.tiles[idx(s, x, y)];
+
+export function entsAt(s: State, x: number, y: number): Ent[] {
+  const out: Ent[] = [];
+  for (const e of s.ents) if (!e.dead && e.x === x && e.y === y) out.push(e);
+  return out;
+}
+
+export const has = (e: Ent, p: number) => (e.props & p) !== 0;
+const shut = (e: Ent) => has(e, P.SHUT) && !has(e, P.OPEN);
+
+/** Does this object stop a beam (and get lit) instead of letting it pass over? */
+export function isTall(e: Ent): boolean {
+  if (has(e, P.CLEAR) || has(e, P.LOW)) return false;
+  return TALL_KINDS.has(e.kind) || shut(e) || has(e, P.TALL);
+}
+export function isPush(e: Ent): boolean {
+  return (e.kind === "glyph" || has(e, P.PUSH)) && !has(e, P.TON);
+}
+export function isSolid(e: Ent): boolean {
+  return SOLID_KINDS.has(e.kind) || e.kind === "glyph" || has(e, P.STOP) || has(e, P.TON) || shut(e);
+}
+
+// ---------------------------------------------------------------- light
+
+function castLight(s: State): Seg[] {
+  const segs: Seg[] = [];
+  const n = s.w * s.h;
+  const tall = new Uint8Array(n);
+  const glyphs: (Ent | undefined)[] = new Array(n);
+  const mirrors: (Ent | undefined)[] = new Array(n);
+  for (const e of s.ents) {
+    if (e.dead) continue;
+    const i = idx(s, e.x, e.y);
+    if (e.kind === "glyph") glyphs[i] = e;
+    else if (e.kind === "mirror") mirrors[i] = e;
+    if (isTall(e)) tall[i] = 1;
+  }
+  for (const lamp of s.ents) {
+    if (lamp.dead || lamp.kind !== "lamp") continue;
+    let color = lamp.color!;
+    let text = "";
+    let dir: number = lamp.dir;
+    let x = lamp.x, y = lamp.y;
+    segs.push({ x, y, din: -1, dout: dir, color, text, word: null });
+    const seen = new Set<number>();
+    for (;;) {
+      x += DX[dir]; y += DY[dir];
+      const t = tileAt(s, x, y);
+      if (t !== FLOOR) break;
+      const i = idx(s, x, y);
+      const key = i * 4 + dir;
+      if (seen.has(key)) break;
+      seen.add(key);
+      const m = mirrors[i];
+      if (m) {
+        // '/' sends east to north and south to west; '\' sends east to south and north to west
+        const out = m.shape === "/" ? [3, 2, 1, 0][dir] : [1, 0, 3, 2][dir];
+        const inText = text, inColor = color;
+        if (text) {
+          text = reverseWord(text);
+          const c = wordColor(text);
+          if (c) color = c;
+        }
+        segs.push({ x, y, din: dir, dout: -1, color: inColor, text: inText, word: wordColor(inText) ? inText : null });
+        segs.push({ x, y, din: -1, dout: out, color, text, word: null });
+        dir = out;
+        continue;
+      }
+      const g = glyphs[i];
+      if (g && g.word && wordColor(g.word) === color) text = g.word;
+      const word = wordColor(text) ? text : null;
+      if (tall[i]) {
+        segs.push({ x, y, din: dir, dout: -1, color, text, word });
+        break;
+      }
+      segs.push({ x, y, din: dir, dout: dir, color, text, word });
+    }
+  }
+  return segs;
+}
+
+// ---------------------------------------------------------------- law
+
+function carvedMask(s: State): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const r of s.carved) m.set(r.noun, (m.get(r.noun) ?? 0) | P[r.prop as keyof typeof P]);
+  return m;
+}
+
+/** Gather the law tile by tile and write props / lit / neg on every object. Returns a signature. */
+function applyLaw(s: State, segs: Seg[], carved: Map<string, number>): string {
+  const nouns = new Map<number, Set<string>>();
+  const props = new Map<number, number>();
+  const nots = new Set<number>();
+  for (const g of segs) {
+    if (!g.word || g.din < 0 && g.dout >= 0 && false) continue;
+    const i = idx(s, g.x, g.y);
+    if (g.color === "red") {
+      let set = nouns.get(i);
+      if (!set) nouns.set(i, (set = new Set()));
+      set.add(g.word);
+    } else if (g.color === "blue") {
+      props.set(i, (props.get(i) ?? 0) | (P[g.word as keyof typeof P] ?? 0));
+    } else if (g.color === "green" && g.word === "NOT") nots.add(i);
+  }
+  let sig = "";
+  for (const e of s.ents) {
+    if (e.dead) continue;
+    const noun = NOUN_OF[e.kind];
+    const i = idx(s, e.x, e.y);
+    let lit = 0, neg = 0;
+    if (nouns.get(i)?.has(noun)) {
+      const m = props.get(i) ?? 0;
+      if (nots.has(i)) neg = m; else lit = m;
+    }
+    e.lit = lit;
+    e.neg = neg;
+    e.props = ((carved.get(noun) ?? 0) | lit) & ~neg;
+    sig += e.props.toString(36) + ",";
+  }
+  return sig;
+}
+
+/** Steps 3 and 4 of a turn: cast the light, read the law, repeat until it settles. */
+export function solveLight(s: State): void {
+  const carved = carvedMask(s);
+  const seen: string[] = [];
+  s.flicker = false;
+  for (let pass = 0; pass < 8; pass++) {
+    s.segs = castLight(s);
+    const sig = applyLaw(s, s.segs, carved);
+    const at = seen.indexOf(sig);
+    if (at === seen.length - 1 && at >= 0) return; // settled
+    if (at >= 0) {
+      // a paradox: the light alternates. It becomes a clock: one more pass on odd turns.
+      s.flicker = true;
+      if ((s.turn & 1) === 1) {
+        s.segs = castLight(s);
+        applyLaw(s, s.segs, carved);
+      }
+      return;
+    }
+    seen.push(sig);
+  }
+}
+
+// ---------------------------------------------------------------- moving
+
+function canMove(s: State, e: Ent, dir: Dir, depth = 0): boolean {
+  if (depth > 40) return false;
+  const nx = e.x + DX[dir], ny = e.y + DY[dir];
+  if (tileAt(s, nx, ny) !== FLOOR) return false;
+  for (const o of entsAt(s, nx, ny)) {
+    if (isPush(o)) { if (!canMove(s, o, dir, depth + 1)) return false; }
+    else if (isSolid(o)) {
+      if (has(e, P.EVIL) && has(o, P.YOU)) continue; // the guardian walks over you
+      return false;
+    }
+  }
+  return true;
+}
+
+function doMove(s: State, e: Ent, dir: Dir, ev: Event[], pushed: boolean): void {
+  const nx = e.x + DX[dir], ny = e.y + DY[dir];
+  for (const o of entsAt(s, nx, ny)) if (isPush(o)) doMove(s, o, dir, ev, true);
+  ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: nx, ty: ny, pushed });
+  e.x = nx; e.y = ny;
+  if (!pushed) e.dir = dir;
+}
+
+function kill(e: Ent, cause: "sink" | "evil" | "melt", ev: Event[]) {
+  if (e.dead) return;
+  e.dead = true;
+  ev.push({ t: "die", id: e.id, x: e.x, y: e.y, cause });
+}
+
+/** One whole turn. Mutates the state and returns what happened, for sound and animation. */
+export function step(s: State, input: Input): Event[] {
+  const ev: Event[] = [];
+  if (s.won) return ev;
+  s.turn++;
+
+  // 1. Act: everything that is YOU tries to move; the ones in front go first
+  if (input !== "wait") {
+    const dir = input;
+    const yous = s.ents.filter((e) => !e.dead && has(e, P.YOU));
+    yous.sort((a, b) => (b.x - a.x) * DX[dir] + (b.y - a.y) * DY[dir]);
+    for (const e of yous) {
+      if (e.dead) continue;
+      e.dir = dir;
+      const ahead = entsAt(s, e.x + DX[dir], e.y + DY[dir]);
+      if (ahead.some((o) => has(o, P.EVIL) && isSolid(o) && !isPush(o))) { kill(e, "evil", ev); continue; }
+      if (canMove(s, e, dir)) doMove(s, e, dir, ev, false);
+      else ev.push({ t: "bump", id: e.id, dir });
+    }
+  }
+
+  // 2. World moves: living things step forward and turn around at an obstacle
+  for (const e of s.ents) {
+    if (e.dead || !has(e, P.LIVE) || has(e, P.YOU)) continue;
+    if (!canMove(s, e, e.dir)) {
+      e.dir = ((e.dir + 2) % 4) as Dir;
+      ev.push({ t: "turn", id: e.id });
+    }
+    if (canMove(s, e, e.dir)) doMove(s, e, e.dir, ev, false);
+  }
+
+  // 3 + 4. Light and law
+  solveLight(s);
+
+  // 5. Effects
+  let again = false;
+  for (const a of s.ents) {
+    if (a.dead) continue;
+    for (const b of s.ents) {
+      if (b.dead || a === b || a.x !== b.x || a.y !== b.y) continue;
+      if (has(a, P.SINK) && has(a, P.FLOAT) === has(b, P.FLOAT)) { kill(a, "sink", ev); kill(b, "sink", ev); again = true; break; }
+      if (has(a, P.EVIL) && has(b, P.YOU)) { kill(b, "evil", ev); again = true; }
+      if (has(a, P.HOT) && has(b, P.MELT)) { kill(b, "melt", ev); again = true; }
+    }
+  }
+  if (again) solveLight(s);
+
+  // 6. Judgment
+  for (const a of s.ents) {
+    if (a.dead || !has(a, P.YOU)) continue;
+    if (has(a, P.WIN) || entsAt(s, a.x, a.y).some((b) => b !== a && has(b, P.WIN))) {
+      s.won = true;
+      ev.push({ t: "win", x: a.x, y: a.y });
+      break;
+    }
+  }
+  return ev;
+}
+
+// ---------------------------------------------------------------- states
+
+export function cloneState(s: State): State {
+  return { ...s, ents: s.ents.map((e) => ({ ...e })), segs: s.segs };
+}
+
+/** Everything that tells two positions apart, for the solver and the dead-end check. */
+export function stateKey(s: State): string {
+  let k = s.flicker ? String(s.turn & 1) : "";
+  for (const e of s.ents) k += e.dead ? "x" : String.fromCharCode(48 + e.x, 48 + e.y) + e.dir;
+  return k;
+}
+
+export const anyYou = (s: State) => s.ents.some((e) => !e.dead && has(e, P.YOU));
+
+/** Rules in force by light right now, as "NOUN IS PROP" / "NOUN IS NOT PROP" with the object's tile. */
+export function litRules(s: State): { x: number; y: number; id: number; text: string; neg: boolean }[] {
+  const out = [];
+  for (const e of s.ents) {
+    if (e.dead) continue;
+    for (let i = 0; i < PROPS.length; i++) {
+      const bit = 1 << i;
+      if (e.lit & bit) out.push({ x: e.x, y: e.y, id: e.id, text: `${NOUN_OF[e.kind]} IS ${PROPS[i]}`, neg: false });
+      if (e.neg & bit) out.push({ x: e.x, y: e.y, id: e.id, text: `${NOUN_OF[e.kind]} IS NOT ${PROPS[i]}`, neg: true });
+    }
+  }
+  return out;
+}
