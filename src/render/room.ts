@@ -227,8 +227,8 @@ export class RoomView {
         const n = e.pushed ? 6 : 2;
         for (let k = 0; k < n; k++) this.parts.push({
           x: e.fx + 0.5 + (Math.random() - 0.5) * 0.5, y: e.fy + 0.8, vx: (Math.random() - 0.5) * 0.8,
-          vy: -Math.random() * 0.5, life: 0, max: 0.5 + Math.random() * 0.3, size: 0.05 + Math.random() * 0.04,
-          color: "rgba(214,190,140,0.5)", glow: false,
+          vy: -Math.random() * 0.5, life: 0, max: 0.45 + Math.random() * 0.3, size: 0.022 + Math.random() * 0.025,
+          color: "rgba(214,190,140,0.32)", glow: false,
         });
       } else if (e.t === "bump") {
         const v = this.vis.get(e.id);

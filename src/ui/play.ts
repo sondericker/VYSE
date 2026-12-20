@@ -210,8 +210,7 @@ export class PlayScene implements Scene {
     c.fillStyle = "rgba(200,188,160,0.5)";
     c.textAlign = "left";
     c.fillText(`MOVES  ${this.moves}`, u * 28, h - u * 24);
-    c.textAlign = "right";
-    c.fillText("Z  UNDO     R  RESTART     SPACE  WAIT     TAB  READ THE LIGHT     ESC  MENU", w - u * 28, h - u * 24);
+    keycaps(c, [["Z", "UNDO"], ["R", "RESTART"], ["SPACE", "WAIT"], ["TAB", "READ THE LIGHT"], ["ESC", "MENU"]], w - u * 28, h - u * 24, u);
 
     // ---- buttons for mouse and touch
     this.buttons = [
@@ -328,6 +327,27 @@ export class PlayScene implements Scene {
       c.moveTo(b.x + r * 0.2, b.y - r * 1.45); c.lineTo(b.x + r * 0.65, b.y - r * 0.9); c.lineTo(b.x - r * 0.05, b.y - r * 0.55);
     }
     c.stroke(); c.lineCap = "butt";
+  }
+}
+
+/** Key hints drawn as small key caps, right-aligned at x. */
+export function keycaps(c: C, items: [string, string][], x: number, y: number, u: number) {
+  c.textBaseline = "middle";
+  for (let i = items.length - 1; i >= 0; i--) {
+    const [key, label] = items[i];
+    c.font = `500 ${u * 11}px ${FONT_DISPLAY}`;
+    c.textAlign = "right";
+    c.fillStyle = "rgba(200,188,160,0.55)";
+    c.fillText(label, x, y + u * 0.5);
+    x -= c.measureText(label).width + u * 7;
+    c.font = `700 ${u * 10}px ${FONT_MONO}`;
+    const kw = Math.max(u * 20, c.measureText(key).width + u * 12);
+    c.fillStyle = "rgba(240,212,138,0.07)"; c.strokeStyle = "rgba(240,212,138,0.4)"; c.lineWidth = Math.max(1, u);
+    c.beginPath(); c.roundRect(x - kw, y - u * 10, kw, u * 20, u * 4); c.fill(); c.stroke();
+    c.fillStyle = "rgba(240,212,138,0.18)"; c.fillRect(x - kw + u * 3, y + u * 7, kw - u * 6, Math.max(1, u * 1.2));
+    c.textAlign = "center"; c.fillStyle = "rgba(240,222,170,0.9)";
+    c.fillText(key, x - kw / 2, y - u * 0.5);
+    x -= kw + u * 18;
   }
 }
 
