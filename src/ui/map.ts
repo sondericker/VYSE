@@ -50,10 +50,6 @@ export class MapScene implements Scene {
         audio.sfx("stair");
       }
     }
-    if (TIERS.every((t) => !t.rooms.length || t.rooms.every((q) => q.id in save.solved)) && this.justSolved && !this.banner) {
-      this.banner = "Every chamber dug out so far is lit. The climb continues soon.";
-      this.bannerAt = app.now + 0.5;
-    }
   }
 
   private open(n: number) { return tierOpen(n, save.solved); }

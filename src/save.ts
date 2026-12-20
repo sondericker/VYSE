@@ -5,10 +5,11 @@ export interface SaveData {
   sfx: number;
   music: number;
   stairs: number[];               // tiers whose stair opening has been shown
+  ended: boolean;                 // the ending card has been shown
 }
 
 const KEY = "penumra.save.v1";
-const fresh = (): SaveData => ({ solved: {}, last: null, sfx: 0.8, music: 0.6, stairs: [] });
+const fresh = (): SaveData => ({ solved: {}, last: null, sfx: 0.8, music: 0.6, stairs: [], ended: false });
 
 export let save: SaveData = fresh();
 

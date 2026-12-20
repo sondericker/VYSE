@@ -43,7 +43,7 @@ export class RoomView {
   setState(s: State) { this.s = s; }
 
   layout(x: number, y: number, w: number, h: number, dpr: number) {
-    const T = Math.floor(Math.min(w / (this.s.w + 0.6), h / (this.s.h + 0.6), 104 * dpr));
+    const T = Math.floor(Math.min(w / (this.s.w + 0.6), h / (this.s.h + 0.6), (h / 6.2)));
     this.T = Math.max(12, T);
     this.ox = Math.round(x + (w - this.s.w * this.T) / 2);
     this.oy = Math.round(y + (h - this.s.h * this.T) / 2);

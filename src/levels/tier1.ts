@@ -1,0 +1,102 @@
+import { LevelDef } from "../core/level";
+
+// Tier 1, The Antechamber: tall and low, shadows, stencil colors, handing off YOU.
+export const TIER1: LevelDef[] = [
+  {
+    id: "1-1", name: "Eclipse",
+    hint: "The door fears the light, not you.",
+    map: [
+      "#######B###",
+      "#######H###",
+      "RK.....D.a#",
+      "#.@....#..#",
+      "#......#..#",
+      "###########",
+    ],
+    legend: { R: "lamp red E", K: "glyph DOOR", B: "lamp blue S", H: "glyph SHUT" },
+    carved: ["SEEKER IS YOU", "ANKH IS WIN"],
+  },
+  {
+    id: "1-2", name: "Low Company",
+    hint: "Light steps over the small.",
+    map: [
+      "#######B###",
+      "#######W###",
+      "#.........#",
+      "RA.s.T.a..#",
+      "#.........#",
+      "#.@.......#",
+      "###########",
+    ],
+    legend: { R: "lamp red E", A: "glyph ANKH", B: "lamp blue S", W: "glyph WIN", T: "statue S" },
+    carved: ["SEEKER IS YOU", "STATUE IS PUSH", "SCARAB IS PUSH"],
+  },
+  {
+    id: "1-3", name: "Wrong Color",
+    hint: "A blue word means nothing to red light.",
+    map: [
+      "#######B###",
+      "#######.###",
+      "#######.###",
+      "RA.W...a..#",
+      "#.........#",
+      "#.@.......#",
+      "###########",
+    ],
+    legend: { R: "lamp red E", A: "glyph ANKH", B: "lamp blue S", W: "glyph WIN" },
+    carved: ["SEEKER IS YOU"],
+  },
+  {
+    id: "1-4", name: "Standing Stone",
+    hint: "A shadow does not have to be yours.",
+    map: [
+      "#####B#####",
+      "#####H#####",
+      "#####.#####",
+      "RK..gD...a#",
+      "#.s.#.#####",
+      "#.......@.#",
+      "#..o......#",
+      "#.........#",
+      "###########",
+    ],
+    legend: { R: "lamp red E", K: "glyph DOOR", B: "lamp blue S", H: "glyph SHUT" },
+    carved: ["SEEKER IS YOU", "ROCK IS PUSH", "SCARAB IS PUSH", "ANKH IS WIN"],
+  },
+  {
+    id: "1-5", name: "Passing the Crown",
+    hint: "Your last act may be to get out of the way.",
+    map: [
+      "###########",
+      "#.....~~..#",
+      "#.#...~~..#",
+      "RS..@C~XaYB",
+      "#.#...~~..#",
+      "#.....~~..#",
+      "###########",
+    ],
+    legend: {
+      R: "lamp red E", S: "glyph SEEKER", C: "glyph SCARAB", X: "water+scarab E",
+      Y: "glyph YOU", B: "lamp blue W",
+    },
+    carved: ["WATER IS SINK", "SCARAB IS FLOAT", "ANKH IS WIN"],
+  },
+  {
+    id: "1-6", name: "Unsaid",
+    hint: "A word can be taken back.",
+    map: [
+      "############",
+      "#.....~~~..#",
+      "#.#...~~~..#",
+      "RS.@CK~~XaYB",
+      "#.#...~~~..#",
+      "#.....~~~..#",
+      "############",
+    ],
+    legend: {
+      R: "lamp red E", S: "glyph SEEKER", C: "glyph SCARAB", K: "glyph STATUE", X: "water+scarab E",
+      Y: "glyph YOU", B: "lamp blue W",
+    },
+    carved: ["WATER IS SINK", "SCARAB IS FLOAT", "ANKH IS WIN"],
+  },
+];

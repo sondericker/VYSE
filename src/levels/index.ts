@@ -1,5 +1,6 @@
 import { LevelDef } from "../core/level";
 import { TIER0 } from "./tier0";
+import { TIER1 } from "./tier1";
 
 export interface Tier {
   n: number;
@@ -12,7 +13,7 @@ export interface Tier {
 
 export const TIERS: Tier[] = [
   { n: 0, name: "The Causeway", blurb: "Dusk outside the pyramid, then the entrance passage", alien: 0, need: 6, rooms: TIER0 },
-  { n: 1, name: "The Antechamber", blurb: "Painted halls, offering tables, statues", alien: 0.05, need: 10, rooms: [] },
+  { n: 1, name: "The Antechamber", blurb: "Painted halls, offering tables, statues", alien: 0.05, need: 5, rooms: TIER1 },
   { n: 2, name: "Hall of Bronze Mirrors", blurb: "Polished bronze, endless reflections", alien: 0.15, need: 10, rooms: [] },
   { n: 3, name: "The Nile Galleries", blurb: "Indoor river channels, papyrus, reed boats", alien: 0.25, need: 10, rooms: [] },
   { n: 4, name: "The Barque of Ra", blurb: "Night-sky ceilings, the sun's boat on a rail", alien: 0.4, need: 10, rooms: [] },

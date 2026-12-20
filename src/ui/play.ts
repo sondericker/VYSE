@@ -4,11 +4,12 @@ import { audio } from "../audio/audio";
 import { LevelDef, buildState } from "../core/level";
 import { Dir, Input, State, anyYou, cloneState, has, stateKey, step } from "../core/sim";
 import { P, wordColor } from "../core/words";
-import { Tier, tierOf, tierOpen } from "../levels";
+import { ALL_LEVELS, Tier, tierOf, tierOpen } from "../levels";
 import { RoomView } from "../render/room";
 import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
 import { C, Menu, Scene, bar, body, drawSky, spaced, vignette } from "./common";
+import { EndScene } from "./end";
 import { MapScene } from "./map";
 
 const MOVE: Record<string, Dir> = {
@@ -151,7 +152,9 @@ export class PlayScene implements Scene {
   hover(x: number, y: number) { this.menu?.hover(x, y); }
 
   private leave() {
-    app.go(new MapScene(this.def.id, true));
+    const all = ALL_LEVELS.every((l) => l.id in save.solved);
+    if (all && !save.ended) { save.ended = true; storeSave(); app.go(new EndScene()); }
+    else app.go(new MapScene(this.def.id, true));
   }
 
   draw(c: C, w: number, h: number, now: number, dt: number) {
@@ -214,6 +217,16 @@ export class PlayScene implements Scene {
       { x: w - u * 148, y: u * 44, r: u * 20, code: "KeyZ", icon: "undo" },
     ];
     for (const b of this.buttons) this.button(c, b, u);
+
+    // ---- the very first room says how to move, until you do
+    if (this.def.id === "0-1" && this.moves === 0 && !s.won) {
+      c.textAlign = "center";
+      c.globalAlpha = 0.55 + 0.35 * Math.sin(now * 2.4);
+      c.font = `600 ${u * 13}px ${FONT_DISPLAY}`;
+      c.fillStyle = "#fff1c4";
+      spaced(c, "ARROW KEYS OR WASD TO WALK", w / 2, h - u * 150, u * 4);
+      c.globalAlpha = 1;
+    }
 
     // ---- no one is YOU
     if (!you && !s.won) {

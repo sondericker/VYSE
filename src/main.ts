@@ -10,6 +10,7 @@ import { app } from "./app";
 import { audio } from "./audio/audio";
 import { ALL_LEVELS } from "./levels";
 import { loadSave, save } from "./save";
+import { EndScene } from "./ui/end";
 import { MapScene } from "./ui/map";
 import { PlayScene } from "./ui/play";
 import { TitleScene } from "./ui/title";
@@ -30,7 +31,7 @@ async function boot() {
   const q = new URLSearchParams(location.search);
   const def = ALL_LEVELS.find((l) => l.id === q.get("room"));
   if (q.has("solved")) for (const id of q.get("solved")!.split(",")) save.solved[id] = 9;
-  const first = def ? new PlayScene(def, q.get("moves") ?? "") : q.has("map") ? new MapScene(q.get("map") || null) : new TitleScene();
+  const first = q.has("end") ? new EndScene() : def ? new PlayScene(def, q.get("moves") ?? "") : q.has("map") ? new MapScene(q.get("map") || null) : new TitleScene();
   if (q.has("inspect")) first.key?.("Tab", false);
   app.start(canvas, first);
   if (q.has("t")) app.skip(parseFloat(q.get("t")!));
