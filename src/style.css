@@ -1,0 +1,6 @@
+html, body { margin: 0; height: 100%; background: #05060c; overflow: hidden; }
+canvas#game { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: default; outline: none; }
+#boot {
+  position: fixed; inset: 0; display: grid; place-items: center; color: #f0d48a;
+  font: 600 14px Georgia, serif; letter-spacing: 0.6em; background: #05060c;
+}

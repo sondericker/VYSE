@@ -1,0 +1,24 @@
+// The desktop shell for Windows and macOS: one window showing the built game.
+const { app, BrowserWindow, ipcMain, Menu } = require("electron");
+const path = require("path");
+
+let win;
+function create() {
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 960, minHeight: 600,
+    backgroundColor: "#05060c", show: false, title: "Penumra",
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, "..", "build", "icon.png"),
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, backgroundThrottling: false },
+  });
+  Menu.setApplicationMenu(null);
+  win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  win.once("ready-to-show", () => win.show());
+  win.webContents.on("before-input-event", (e, input) => {
+    if (input.type === "keyDown" && input.key === "F11") { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
+  });
+}
+ipcMain.on("fullscreen", () => win && win.setFullScreen(!win.isFullScreen()));
+ipcMain.on("quit", () => app.quit());
+app.whenReady().then(create);
+app.on("window-all-closed", () => app.quit());
