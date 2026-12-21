@@ -4,7 +4,7 @@ import { P, wordColor } from "../core/words";
 import { save } from "../save";
 import { drawEnt, drawWater, fitWord } from "./sprites";
 import { Stone } from "./stone";
-import { BEAM, BEAM_RGB, EXCEPTION, FONT_MONO, LAW, Palette, hashText, palette, rgba } from "./theme";
+import { BEAM, BEAM_RGB, EXCEPTION, FONT_MONO, LAW, Palette, beamMark, hashText, palette, rgba } from "./theme";
 
 type C = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -591,7 +591,7 @@ export class RoomView {
     this.parts = keep;
   }
 
-  /** "SCARAB IS YOU" on a small dark plate, each word in its color. */
+  /** A rule on a small dark plate, each word in its color, joined by the sign of the beam. */
   private pill(c: C, text: string, x: number, y: number, a: number, neg: boolean) {
     const T = this.T;
     const px = Math.max(10, Math.min(T * 0.2, 22 * (window.devicePixelRatio || 1)));
@@ -613,8 +613,8 @@ export class RoomView {
     let cx = left + px * 0.6;
     words.forEach((word, i) => {
       const col = wordColor(word);
-      c.fillStyle = word === "IS" ? "#e9dcc0" : col ? BEAM[col] : "#fff";
-      c.fillText(word, cx, y - h / 2 + px * 0.05);
+      if (word === "IS") beamMark(c, cx, y - h / 2, widths[i], px);
+      else { c.fillStyle = col ? BEAM[col] : "#fff"; c.fillText(word, cx, y - h / 2 + px * 0.05); }
       cx += widths[i] + gap;
     });
     c.restore();

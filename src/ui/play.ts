@@ -6,7 +6,7 @@ import { Dir, Input, State, anyYou, cloneState, has, stateKey, step } from "../c
 import { P, wordColor } from "../core/words";
 import { ALL_LEVELS, Tier, tierOf, tierOpen } from "../levels";
 import { RoomView } from "../render/room";
-import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, rgba } from "../render/theme";
+import { BEAM, beamMark, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
 import { C, Menu, Scene, bar, body, drawSky, spaced, vignette } from "./common";
 import { EndScene } from "./end";
@@ -301,8 +301,8 @@ export class PlayScene implements Scene {
       let cx = x + padX;
       for (const word of r.split(" ")) {
         const col = wordColor(word);
-        c.fillStyle = word === "IS" ? "#d9c9a3" : col ? BEAM[col] : "#fff";
-        c.fillText(word, cx, y + u);
+        if (word === "IS") beamMark(c, cx, y, c.measureText(word).width, u * 15);
+        else { c.fillStyle = col ? BEAM[col] : "#fff"; c.fillText(word, cx, y + u); }
         cx += c.measureText(word).width + gap;
       }
       x += wd + u * 16;

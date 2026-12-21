@@ -81,3 +81,22 @@ export function hashText(text: string) {
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
 }
+
+/**
+ * The sign that joins a rule: a ray of light with a lozenge at its heart. It stands where a word
+ * would ("SCARAB ◇ YOU"), in the slot from x to x + w, centred on y.
+ */
+export function beamMark(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color = "#fff1c4") {
+  c.save();
+  const cx = x + w / 2, r = h * 0.3;
+  const g = c.createLinearGradient(x, 0, x + w, 0);
+  g.addColorStop(0, rgba(color, 0)); g.addColorStop(0.25, rgba(color, 0.9)); g.addColorStop(0.75, rgba(color, 0.9)); g.addColorStop(1, rgba(color, 0));
+  c.shadowColor = color; c.shadowBlur = h * 0.5;
+  c.fillStyle = g; c.fillRect(x - w * 0.08, y - Math.max(0.75, h * 0.055), w * 1.16, Math.max(1.5, h * 0.11));
+  c.fillStyle = color;
+  c.beginPath(); c.moveTo(cx - r * 0.72, y); c.lineTo(cx, y - r); c.lineTo(cx + r * 0.72, y); c.lineTo(cx, y + r); c.closePath(); c.fill();
+  c.shadowBlur = 0;
+  c.fillStyle = "rgba(255,255,255,0.9)";
+  c.beginPath(); c.arc(cx, y, Math.max(0.6, r * 0.22), 0, Math.PI * 2); c.fill();
+  c.restore();
+}
