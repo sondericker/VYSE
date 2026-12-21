@@ -11,7 +11,7 @@ and what he finds inside was never built by people.
 Windows: get `Vyse-<version>-setup.exe` from the [Releases](../../releases) page. The installer is not
 code-signed yet, so Windows SmartScreen may warn you first: choose *More info*, then *Run anyway*.
 
-Version 0.1.0 has six floors and 39 chambers. The climb continues in later versions.
+Version 0.1.0 has six floors and 40 chambers. The climb continues in later versions.
 
 The design is in `docs/`:
 
