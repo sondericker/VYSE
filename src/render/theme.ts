@@ -44,11 +44,19 @@ const HULL: Palette = {
   seam: "#3fd6c4", seamGlow: 1,
 };
 
+// Deep inside, the stone is older and colder: grey granite before it is hull.
+const DEEP: Palette = {
+  floorA: "#a59a8c", floorB: "#998e80", floorEdge: "#4f4638",
+  wall: "#4a4038", wallLight: "#665a4e", mortar: "#231c15", frame: "#0d0a08",
+  seam: "#3fd6c4", seamGlow: 0.5,
+};
+
 export function palette(alien: number): Palette {
   const t = Math.max(0, Math.min(1, alien));
+  const [A, B, u] = t < 0.5 ? [EGYPT, DEEP, t / 0.5] : [DEEP, HULL, (t - 0.5) / 0.5];
   const out: any = {};
   for (const k of Object.keys(EGYPT) as (keyof Palette)[]) {
-    out[k] = typeof EGYPT[k] === "string" ? mix(EGYPT[k] as string, HULL[k] as string, t) : t;
+    out[k] = typeof A[k] === "string" ? mix(A[k] as string, B[k] as string, u) : t;
   }
   return out;
 }

@@ -41,8 +41,11 @@ export class PlayScene implements Scene {
   constructor(private def: LevelDef, auto = "") {
     this.tier = tierOf(def.id);
     this.s = buildState(def);
-    this.view = new RoomView(this.s, def.id, this.tier.alien);
-    audio.alien = this.tier.alien;
+    // ?alien=0.7 shows a chamber as it would look higher up the pyramid
+    const q = new URLSearchParams(location.search).get("alien");
+    const alien = q ? parseFloat(q) : this.tier.alien;
+    this.view = new RoomView(this.s, def.id, alien);
+    audio.alien = alien;
     this.pause = new Menu([
       { label: "Resume", select: () => (this.menu = null) },
       { label: "Restart the chamber", select: () => { this.menu = null; this.reset(); } },

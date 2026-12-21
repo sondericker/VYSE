@@ -3,7 +3,8 @@ import { DX, DY, Ent, Event, FLOOR, State, VOID, WALL, anyYou, has, litRules, ti
 import { P, wordColor } from "../core/words";
 import { save } from "../save";
 import { drawEnt, drawWater, fitWord } from "./sprites";
-import { BEAM, BEAM_RGB, EXCEPTION, FONT_MONO, LAW, Palette, hashText, palette, rgba, rng } from "./theme";
+import { Stone } from "./stone";
+import { BEAM, BEAM_RGB, EXCEPTION, FONT_MONO, LAW, Palette, hashText, palette, rgba } from "./theme";
 
 type C = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -27,6 +28,7 @@ export class RoomView {
   private parts: Particle[] = [];
   private rules = new Map<string, Pop>();
   private pal: Palette;
+  private stone: Stone | null = null;
   private seed: number;
   private gloom = 0;
   private shake = 0;
@@ -66,7 +68,7 @@ export class RoomView {
     const cv = document.createElement("canvas");
     cv.width = s.w * T + pad * 2; cv.height = s.h * T + pad * 2;
     const c = cv.getContext("2d")!;
-    const R = rng(this.seed);
+    const st = (this.stone = new Stone(pal, this.alien, this.seed));
     c.translate(pad, pad);
     // the frame: one dark slab under every tile of the room, with a soft shadow
     c.fillStyle = pal.frame;
@@ -84,33 +86,14 @@ export class RoomView {
       const px = x * T, py = y * T;
       if (t === FLOOR) {
         const lampHere = s.ents.some((e) => e.kind === "lamp" && e.x === x && e.y === y);
-        if (lampHere) { this.brick(c, px, py, T, R, x, y); continue; }
-        c.fillStyle = (x + y) % 2 ? pal.floorA : pal.floorB;
-        c.fillRect(px, py, T + 0.5, T + 0.5);
-        // flagstone joint
-        c.strokeStyle = rgba(pal.floorEdge, 0.28); c.lineWidth = Math.max(1, T * 0.018);
-        c.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
-        // grain
-        for (let k = 0; k < 26; k++) {
-          c.fillStyle = R() < 0.5 ? "rgba(255,255,255,0.05)" : "rgba(60,40,10,0.06)";
-          const r = T * (0.008 + R() * 0.02);
-          c.beginPath(); c.arc(px + R() * T, py + R() * T, r, 0, TAU); c.fill();
-        }
-        if (R() < 0.13) {
-          c.strokeStyle = "rgba(60,40,15,0.18)"; c.lineWidth = Math.max(1, T * 0.012);
-          c.beginPath();
-          let cx = px + R() * T, cy = py + R() * T * 0.3;
-          c.moveTo(cx, cy);
-          for (let k = 0; k < 4; k++) { cx += (R() - 0.5) * T * 0.3; cy += R() * T * 0.2; c.lineTo(Math.min(px + T, Math.max(px, cx)), Math.min(py + T, cy)); }
-          c.stroke();
-        }
-        if (R() < 0.07) this.mark(c, px + T / 2, py + T / 2, T, R);
-      } else if (t === WALL) this.brick(c, px, py, T, R, x, y);
+        if (lampHere) { st.wallTop(c, px, py, T, x, y, tileAt(s, x, y + 1) === FLOOR); continue; }
+        st.floor(c, px, py, T, x, y);
+      } else if (t === WALL) st.wallTop(c, px, py, T, x, y, tileAt(s, x, y + 1) === FLOOR);
     }
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
       if (tileAt(s, x, y) !== WALL || tileAt(s, x, y + 1) !== FLOOR) continue;
       if (s.ents.some((e) => e.kind === "lamp" && e.x === x && e.y === y + 1)) continue;
-      this.face(c, x * T, y * T, T, R, x);
+      st.face(c, x * T, y * T, T, x, y);
     }
     // contact shadows where a wall stands over the floor (light from the top left)
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
@@ -128,96 +111,6 @@ export class RoomView {
       if (solid(x, y + 1)) sh(px, py + T, px, py + T * 0.85, 0.14);
     }
     this.stat = cv; this.statT = T;
-  }
-
-  private brick(c: C, px: number, py: number, T: number, R: () => number, x: number, y: number) {
-    const { pal, s } = this;
-    c.fillStyle = pal.mortar;
-    c.fillRect(px, py, T + 0.5, T + 0.5);
-    const g = Math.max(1, T * 0.03);
-    for (let r = 0; r < 2; r++) {
-      const off = (y * 2 + r) % 2 ? T / 2 : 0;
-      for (let k = -1; k < 2; k++) {
-        const bx = px + k * T + off - (x % 1) * T;
-        const x0 = Math.max(px, bx + g / 2), x1 = Math.min(px + T, bx + T - g / 2);
-        if (x1 <= x0) continue;
-        const v = R();
-        c.fillStyle = v < 0.18 ? pal.wallLight : pal.wall;
-        c.globalAlpha = 0.82 + v * 0.18;
-        c.fillRect(x0, py + r * T / 2 + g / 2, x1 - x0, T / 2 - g);
-        c.globalAlpha = 1;
-        c.fillStyle = "rgba(255,255,255,0.05)";
-        c.fillRect(x0, py + r * T / 2 + g / 2, x1 - x0, Math.max(1, T * 0.03));
-      }
-    }
-    // hull seams glow through the higher you climb
-    if (pal.seamGlow > 0.3 && R() < pal.seamGlow * 0.25) {
-      c.fillStyle = rgba(pal.seam, 0.35 * pal.seamGlow);
-      c.fillRect(px, py + T / 2 - 1, T, 2);
-    }
-    // a lit lip where the wall meets the floor below it
-    if (tileAt(s, x, y + 1) === FLOOR) {
-      c.fillStyle = "rgba(255,230,180,0.10)";
-      c.fillRect(px, py + T - Math.max(2, T * 0.05), T, Math.max(2, T * 0.05));
-    }
-  }
-
-  /** The upright face of a wall seen from the room, with a painted band that has seen three thousand years. */
-  private face(c: C, px: number, py: number, T: number, R: () => number, x: number) {
-    const { pal } = this;
-    const fy = py + T * 0.42, fh = T * 0.58;
-    c.fillStyle = "rgba(0,0,0,0.2)"; c.fillRect(px, py, T + 0.5, T * 0.42);
-    c.fillStyle = pal.wallLight; c.fillRect(px, fy, T + 0.5, fh + 0.5);
-    const g = c.createLinearGradient(0, fy, 0, fy + fh);
-    g.addColorStop(0, "rgba(255,225,170,0.26)"); g.addColorStop(0.5, "rgba(255,225,170,0.08)"); g.addColorStop(1, "rgba(0,0,0,0.3)");
-    c.fillStyle = g; c.fillRect(px, fy, T + 0.5, fh + 0.5);
-    // block joints
-    c.strokeStyle = rgba(pal.mortar, 0.55); c.lineWidth = Math.max(1, T * 0.02);
-    c.beginPath(); c.moveTo(px + (x % 2 ? T * 0.5 : 0) + 0.5, fy + fh * 0.5); c.lineTo(px + (x % 2 ? T * 0.5 : 0) + 0.5, fy + fh);
-    c.moveTo(px, fy + fh * 0.5); c.lineTo(px + T, fy + fh * 0.5); c.stroke();
-    // the frieze fades as the stone gives way to hull
-    const keep = 1 - pal.seamGlow;
-    if (keep > 0.05) {
-      const by = fy + fh * 0.1, bh = fh * 0.3;
-      c.globalAlpha = 0.85 * keep;
-      c.fillStyle = "#1e5b57"; c.fillRect(px, by, T + 0.5, bh);
-      const n = 4, tw = T / n;
-      for (let i = 0; i < n; i++) {
-        c.fillStyle = (i + x * n) % 2 ? "#b8552f" : "#e6d2a0";
-        c.beginPath();
-        c.moveTo(px + i * tw, by + bh); c.lineTo(px + (i + 0.5) * tw, by + bh * 0.12); c.lineTo(px + (i + 1) * tw, by + bh); c.closePath(); c.fill();
-      }
-      c.fillStyle = "#d8b25c";
-      c.fillRect(px, by - Math.max(1, T * 0.02), T + 0.5, Math.max(1, T * 0.025));
-      c.fillRect(px, by + bh, T + 0.5, Math.max(1, T * 0.025));
-      // paint lost to time
-      c.globalAlpha = 1;
-      for (let k = 0; k < 5; k++) {
-        if (R() < 0.6) continue;
-        c.fillStyle = rgba(pal.wallLight, 0.9);
-        c.beginPath(); c.ellipse(px + R() * T, by + R() * bh, T * (0.03 + R() * 0.07), T * (0.02 + R() * 0.04), R() * 3, 0, TAU); c.fill();
-      }
-    } else {
-      c.fillStyle = rgba(pal.seam, 0.5); c.fillRect(px, fy + fh * 0.3, T + 0.5, Math.max(1, T * 0.03));
-    }
-    // the roof edge above, and the foot where it meets the floor
-    c.fillStyle = "rgba(255,235,190,0.2)"; c.fillRect(px, fy, T + 0.5, Math.max(1, T * 0.03));
-    c.fillStyle = "rgba(0,0,0,0.35)"; c.fillRect(px, fy + fh - Math.max(1, T * 0.04), T + 0.5, Math.max(1, T * 0.04));
-  }
-
-  /** A faint carving on a flagstone. */
-  private mark(c: C, x: number, y: number, T: number, R: () => number) {
-    c.save();
-    c.strokeStyle = "rgba(70,45,15,0.16)"; c.lineWidth = Math.max(1, T * 0.022); c.lineCap = "round";
-    const k = Math.floor(R() * 5), u = T * 0.14;
-    c.beginPath();
-    if (k === 0) { c.ellipse(x, y, u * 1.3, u * 0.6, 0, 0, TAU); c.moveTo(x + u * 0.3, y); c.arc(x, y, u * 0.3, 0, TAU); }
-    else if (k === 1) { for (let i = -1; i <= 1; i++) { c.moveTo(x - u * 1.4, y + i * u * 0.6); for (let j = 0; j < 4; j++) c.lineTo(x - u * 1.4 + (j + 1) * u * 0.7, y + i * u * 0.6 + (j % 2 ? u * 0.25 : -u * 0.25)); } }
-    else if (k === 2) { c.arc(x, y, u, 0, TAU); c.moveTo(x + u * 0.15, y); c.arc(x, y, u * 0.15, 0, TAU); }
-    else if (k === 3) { c.moveTo(x - u, y + u); c.lineTo(x, y - u); c.lineTo(x + u, y + u); c.closePath(); }
-    else { c.moveTo(x - u, y - u * 0.5); c.quadraticCurveTo(x, y - u * 1.5, x + u * 0.4, y - u * 0.2); c.lineTo(x + u, y + u); c.moveTo(x + u * 0.4, y - u * 0.2); c.lineTo(x - u * 0.6, y + u); }
-    c.stroke();
-    c.restore();
   }
 
   // ------------------------------------------------------------ events
@@ -317,6 +210,17 @@ export class RoomView {
     b.globalCompositeOperation = "destination-in";
     b.drawImage(st, 0, 0);
     c.drawImage(this.buf, ox - pad, oy - pad);
+    // the small life of the walls: carvings that catch a glint, lamps, sand from a joint
+    if (save.motes && this.stone) {
+      this.stone.life(c, ox, oy, T, now, dt, 1 - 0.45 * this.gloom);
+      for (const f of this.stone.feats) {
+        if (f.k !== "sand" || (now * 0.11 + f.ph) % 1 > 0.3 || Math.random() > 0.5) continue;
+        this.parts.push({
+          x: f.x + (Math.random() - 0.5) * 0.02, y: f.y, vx: (Math.random() - 0.5) * 0.03, vy: 0.1, grav: 2.2,
+          life: 0, max: 0.42 + Math.random() * 0.1, size: 0.008 + Math.random() * 0.006, color: "rgba(226,200,150,0.75)", glow: false,
+        });
+      }
+    }
     this.shadows(c, ox, oy);
 
     // ---- law: the tiles where a rule holds
