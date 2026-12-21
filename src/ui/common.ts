@@ -1,6 +1,6 @@
 // Shared drawing helpers and the menu used by the title, pause and settings screens.
 import { audio } from "../audio/audio";
-import { FONT_DISPLAY, FONT_TEXT, GOLD, rgba, rng } from "../render/theme";
+import { FONT_DISPLAY, FONT_TEXT, GOLD, TEAL, rgba, rng } from "../render/theme";
 
 export type C = CanvasRenderingContext2D;
 
@@ -14,40 +14,290 @@ export interface Scene {
   enter?(): void;
 }
 
+export const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+/** Smooth step 0..1. */
+export const ease = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+/** Fast start, soft landing. */
+export const easeOut = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
+
+export function makeCanvas(w: number, h: number): [HTMLCanvasElement, C] {
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(w)); cv.height = Math.max(1, Math.round(h));
+  return [cv, cv.getContext("2d")!];
+}
+
 /** Text with wide letter spacing, centred on x. */
 export function spaced(c: C, text: string, x: number, y: number, spacing: number) {
-  const widths = [...text].map((ch) => c.measureText(ch).width);
-  const total = widths.reduce((a, b) => a + b, 0) + spacing * (text.length - 1);
+  const chars = [...text];
+  const widths = chars.map((ch) => c.measureText(ch).width);
+  const total = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
   let cx = x - total / 2;
   const align = c.textAlign;
   c.textAlign = "left";
-  [...text].forEach((ch, i) => { c.fillText(ch, cx, y); cx += widths[i] + spacing; });
+  chars.forEach((ch, i) => { c.fillText(ch, cx, y); cx += widths[i] + spacing; });
   c.textAlign = align;
   return total;
 }
 
-const STARS = (() => {
+/** Spaced text that starts at x (left aligned). Returns its width. */
+export function spacedLeft(c: C, text: string, x: number, y: number, spacing: number) {
+  const chars = [...text];
+  const align = c.textAlign;
+  c.textAlign = "left";
+  let cx = x;
+  for (const ch of chars) { c.fillText(ch, cx, y); cx += c.measureText(ch).width + spacing; }
+  c.textAlign = align;
+  return cx - spacing - x;
+}
+
+/** The gold of the lettering: pale at the top of the line, deep at its foot. */
+export function goldFill(c: C, y: number, size: number, bright = 0): CanvasGradient {
+  const g = c.createLinearGradient(0, y - size * 0.5, 0, y + size * 0.5);
+  g.addColorStop(0, bright > 0.5 ? "#fffbe6" : "#fff3cf");
+  g.addColorStop(0.42, bright > 0.5 ? "#ffe9b0" : "#f0d48a");
+  g.addColorStop(0.58, "#e2bd6a");
+  g.addColorStop(1, "#b0812f");
+  return g;
+}
+
+export function diamond(c: C, x: number, y: number, r: number, tall = 1.25) {
+  c.beginPath(); c.moveTo(x, y - r * tall); c.lineTo(x + r, y); c.lineTo(x, y + r * tall); c.lineTo(x - r, y); c.closePath();
+}
+
+/** A hairline that fades out at both ends, with a small diamond in the middle. */
+export function ornament(c: C, cx: number, y: number, half: number, u: number, alpha = 1, color = GOLD) {
+  if (alpha <= 0 || half <= 0) return;
+  const gap = u * 11;
+  c.lineWidth = Math.max(1, u);
+  for (const s of [-1, 1]) {
+    const g = c.createLinearGradient(cx + s * gap, 0, cx + s * half, 0);
+    g.addColorStop(0, rgba(color, 0.75 * alpha)); g.addColorStop(1, rgba(color, 0));
+    c.strokeStyle = g;
+    c.beginPath(); c.moveTo(cx + s * gap, y); c.lineTo(cx + s * half, y); c.stroke();
+    c.fillStyle = rgba(color, 0.55 * alpha);
+    c.beginPath(); c.arc(cx + s * (gap + u * 5), y, Math.max(0.8, u * 1.3), 0, 6.283); c.fill();
+  }
+  c.fillStyle = rgba(color, 0.95 * alpha);
+  diamond(c, cx, y, u * 4.2); c.fill();
+  c.fillStyle = rgba("#1a1408", 0.85 * alpha);
+  diamond(c, cx, y, u * 1.7); c.fill();
+}
+
+/** A dark glass plate with a gold hairline and four small corner marks. */
+export function panel(c: C, x: number, y: number, w: number, h: number, u: number, alpha = 1) {
+  if (alpha <= 0) return;
+  const g = c.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, `rgba(14,16,30,${0.86 * alpha})`); g.addColorStop(1, `rgba(6,7,14,${0.9 * alpha})`);
+  c.fillStyle = g;
+  c.beginPath(); c.roundRect(x, y, w, h, u * 4); c.fill();
+  c.strokeStyle = rgba(GOLD, 0.34 * alpha); c.lineWidth = Math.max(1, u);
+  c.stroke();
+  // an inner line, a little fainter
+  c.strokeStyle = rgba(GOLD, 0.1 * alpha);
+  c.beginPath(); c.roundRect(x + u * 4, y + u * 4, w - u * 8, h - u * 8, u * 2); c.stroke();
+  // corner marks
+  c.fillStyle = rgba(GOLD, 0.85 * alpha);
+  for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { diamond(c, px, py, u * 3, 1); c.fill(); }
+}
+
+/** Key caps with their meaning, laid out leftwards from xRight. */
+export function keyHints(c: C, u: number, xRight: number, y: number, items: [string, string][], alpha = 1) {
+  const align = c.textAlign, base = c.textBaseline;
+  c.textBaseline = "middle"; c.textAlign = "left";
+  let x = xRight;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const [key, what] = items[i];
+    c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`;
+    const ww = spacedWidth(c, what, u * 1.6);
+    x -= ww;
+    c.fillStyle = `rgba(206,194,166,${0.62 * alpha})`;
+    spacedLeft(c, what, x, y + u * 0.5, u * 1.6);
+    c.font = `600 ${u * 10}px ${FONT_DISPLAY}`;
+    const kw = spacedWidth(c, key, u * 1.2) + u * 14;
+    x -= kw + u * 8;
+    c.fillStyle = `rgba(240,212,138,${0.07 * alpha})`;
+    c.beginPath(); c.roundRect(x, y - u * 10, kw, u * 20, u * 3.5); c.fill();
+    c.strokeStyle = rgba(GOLD, 0.42 * alpha); c.lineWidth = Math.max(1, u * 0.9); c.stroke();
+    c.fillStyle = rgba(GOLD, 0.92 * alpha);
+    spacedLeft(c, key, x + u * 7, y + u * 0.5, u * 1.2);
+    x -= u * 22;
+  }
+  c.textAlign = align; c.textBaseline = base;
+}
+function spacedWidth(c: C, text: string, spacing: number) {
+  let t = 0; const chars = [...text];
+  for (const ch of chars) t += c.measureText(ch).width;
+  return t + spacing * (chars.length - 1);
+}
+
+// ---------------------------------------------------------------- the sky
+
+interface Star { x: number; y: number; r: number; p: number; s: number; col: string; a: number }
+const STAR_TINTS = ["255,255,255", "255,255,255", "214,228,255", "190,210,255", "255,238,210", "255,214,170"];
+const STARS: Star[] = (() => {
   const R = rng(77);
-  return Array.from({ length: 260 }, () => ({ x: R(), y: R(), r: 0.4 + R() * R() * 1.6, p: R() * 6.28, s: 0.5 + R() * 2 }));
+  return Array.from({ length: 150 }, () => {
+    const big = R() * R();
+    return { x: R(), y: Math.pow(R(), 1.25), r: 0.55 + big * 1.9, p: R() * 6.28, s: 0.4 + R() * 2.2, col: STAR_TINTS[(R() * STAR_TINTS.length) | 0], a: 0.55 + R() * 0.45 };
+  });
 })();
 
-export function drawSky(c: C, w: number, h: number, now: number, dim = 1) {
-  const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, "#070a16"); g.addColorStop(0.6, "#0d1326"); g.addColorStop(1, "#141a30");
-  c.fillStyle = g; c.fillRect(0, 0, w, h);
-  const u = Math.min(w, h) / 900;
-  for (const s of STARS) {
-    const a = (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(now * s.s + s.p))) * dim;
-    c.fillStyle = `rgba(255,255,255,${a * (s.r > 1.4 ? 1 : 0.7)})`;
-    c.beginPath(); c.arc(s.x * w, s.y * h, Math.max(0.5, s.r * u), 0, 6.283); c.fill();
+let skyCache: { key: string; cv: HTMLCanvasElement } | null = null;
+let glowSprite: HTMLCanvasElement | null = null;
+
+function starGlow() {
+  if (glowSprite) return glowSprite;
+  const [cv, g] = makeCanvas(64, 64);
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,255,255,0.9)"); gr.addColorStop(0.12, "rgba(220,232,255,0.4)");
+  gr.addColorStop(0.4, "rgba(170,196,255,0.09)"); gr.addColorStop(1, "rgba(170,196,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return (glowSprite = cv);
+}
+
+function buildSky(w: number, h: number, horizon: number) {
+  const [cv, g] = makeCanvas(w, h);
+  const u = Math.min(w / 1280, h / 800);
+  const hy = h * horizon;
+  const bg = g.createLinearGradient(0, 0, 0, hy);
+  bg.addColorStop(0, "#03050c"); bg.addColorStop(0.35, "#070b1a"); bg.addColorStop(0.72, "#0e1430"); bg.addColorStop(1, "#1a1c40");
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+
+  // the Milky Way and a little nebula colour, painted small and scaled up so it stays soft
+  const q = 4;
+  const [nv, n] = makeCanvas(w / q, h / q);
+  const nw = nv.width, nh = nv.height;
+  const R = rng(4107);
+  const ax = -0.12, ay = 0.0, bx = 1.12, by = 0.62 * horizon / 0.78;
+  n.globalCompositeOperation = "lighter";
+  const tints: [number, number, number][] = [[70, 96, 190], [104, 84, 176], [52, 120, 170], [168, 120, 130], [200, 170, 140]];
+  for (let i = 0; i < 150; i++) {
+    const t = R();
+    const off = (R() + R() + R() - 1.5) * 0.11;
+    const core = Math.exp(-off * off * 160);
+    const x = (ax + (bx - ax) * t - off * 0.45) * nw, y = (ay + (by - ay) * t + off) * nh;
+    const r = (0.05 + R() * 0.12) * nh;
+    const [cr, cg, cb] = tints[core > 0.6 && R() < 0.4 ? 3 + ((R() * 2) | 0) : (R() * 3) | 0];
+    const a = 0.045 + 0.065 * core * R();
+    const gr = n.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${cr},${cg},${cb},${a})`); gr.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+    n.fillStyle = gr; n.fillRect(x - r, y - r, r * 2, r * 2);
   }
+  // dark lanes of dust through the middle of the band
+  n.globalCompositeOperation = "source-over";
+  for (let i = 0; i < 26; i++) {
+    const t = R();
+    const off = (R() - 0.5) * 0.035;
+    const x = (ax + (bx - ax) * t - off * 0.45) * nw, y = (ay + (by - ay) * t + off) * nh;
+    const r = (0.018 + R() * 0.04) * nh;
+    const gr = n.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, "rgba(3,5,12,0.3)"); gr.addColorStop(1, "rgba(3,5,12,0)");
+    n.fillStyle = gr; n.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.filter = `blur(${q}px)`;
+  g.drawImage(nv, 0, 0, w, h);
+  g.filter = "none";
+
+  // the dust of faint stars: thick in the band, thin elsewhere
+  const px = Math.max(1, Math.round(u * 0.9));
+  for (let i = 0; i < 2600; i++) {
+    let x: number, y: number;
+    if (i < 1700) {
+      const t = R(), off = (R() + R() + R() - 1.5) * 0.1;
+      x = (ax + (bx - ax) * t - off * 0.45) * w; y = (ay + (by - ay) * t + off) * h;
+    } else { x = R() * w; y = R() * h; }
+    const a = 0.08 + R() * R() * 0.6;
+    g.fillStyle = `rgba(${STAR_TINTS[(R() * STAR_TINTS.length) | 0]},${a})`;
+    const s = R() < 0.12 ? px + 1 : px;
+    g.fillRect(Math.round(x), Math.round(y), s, s);
+  }
+
+  // dusk still on the horizon
+  const dg = g.createLinearGradient(0, hy - h * 0.42, 0, hy);
+  dg.addColorStop(0, "rgba(60,50,120,0)"); dg.addColorStop(0.4, "rgba(78,58,136,0.2)");
+  dg.addColorStop(0.72, "rgba(158,82,118,0.36)"); dg.addColorStop(0.9, "rgba(232,128,84,0.52)"); dg.addColorStop(1, "rgba(255,196,124,0.7)");
+  g.fillStyle = dg; g.fillRect(0, hy - h * 0.42, w, h * 0.42);
+  // brightest where the sun went down
+  g.save();
+  g.translate(w * 0.5, hy); g.scale(1, 0.26);
+  const sg = g.createRadialGradient(0, 0, 0, 0, 0, w * 0.6);
+  sg.addColorStop(0, "rgba(255,200,130,0.5)"); sg.addColorStop(0.4, "rgba(230,120,90,0.16)"); sg.addColorStop(1, "rgba(230,120,90,0)");
+  g.fillStyle = sg; g.fillRect(-w, -w, w * 2, w);
+  g.restore();
+  if (hy < h) { g.fillStyle = "#1a1423"; g.fillRect(0, hy, w, h - hy); }
+  return cv;
+}
+
+/**
+ * The night sky. `dim` 0..1 darkens it (behind a room). `horizon` is where the dusk glow sits,
+ * as a fraction of the height.
+ */
+export function drawSky(c: C, w: number, h: number, now: number, dim = 1, horizon = 1) {
+  const key = `${w}x${h}@${horizon}`;
+  if (!skyCache || skyCache.key !== key) skyCache = { key, cv: buildSky(w, h, horizon) };
+  c.drawImage(skyCache.cv, 0, 0);
+  const u = Math.min(w / 1280, h / 800);
+  const hy = h * horizon;
+  const glow = starGlow();
+  for (const s of STARS) {
+    const y = s.y * hy;
+    const tw = 0.5 + 0.5 * Math.sin(now * s.s + s.p);
+    const tw2 = 0.5 + 0.5 * Math.sin(now * s.s * 2.7 + s.p * 3.1);
+    const a = s.a * (0.38 + 0.62 * tw * (0.75 + 0.25 * tw2)) * dim * Math.min(1, (hy - y) / (h * 0.12) + 0.25);
+    const r = Math.max(0.6, s.r * u);
+    if (s.r > 1.25) {
+      const gr = r * (5 + 3 * tw);
+      c.globalAlpha = a * 0.9;
+      c.drawImage(glow, s.x * w - gr, y - gr, gr * 2, gr * 2);
+      c.globalAlpha = 1;
+    }
+    if (s.r > 1.75) {
+      // the brightest carry a small cross of light
+      const len = r * (5 + 4 * tw);
+      c.strokeStyle = `rgba(${s.col},${a * 0.45})`; c.lineWidth = Math.max(1, u * 0.7);
+      c.beginPath(); c.moveTo(s.x * w - len, y); c.lineTo(s.x * w + len, y); c.moveTo(s.x * w, y - len); c.lineTo(s.x * w, y + len); c.stroke();
+    }
+    c.fillStyle = `rgba(${s.col},${a})`;
+    c.beginPath(); c.arc(s.x * w, y, r, 0, 6.283); c.fill();
+  }
+
+  // a falling star now and then: each stretch of time holds at most one
+  const SLOT = 8.5;
+  const slot = Math.floor(now / SLOT);
+  const R = rng(slot * 7919 + 131);
+  R();
+  if (R() < 0.8) {
+    const at = 0.6 + R() * (SLOT - 2.2), life = 0.75 + R() * 0.5;
+    const k = (now - slot * SLOT - at) / life;
+    if (k > 0 && k < 1) {
+      const dir = R() < 0.5 ? -1 : 1;
+      const x0 = (0.2 + R() * 0.6) * w, y0 = (0.04 + R() * 0.24) * hy;
+      const len = u * (150 + R() * 120), ang = 0.32 + R() * 0.3;
+      const dx = Math.cos(ang) * dir, dy = Math.sin(ang);
+      const head = easeOut(k) * len * 1.7;
+      const hx = x0 + dx * head, hyy = y0 + dy * head;
+      const tail = Math.min(head, len * 0.6);
+      const a = Math.sin(Math.PI * Math.min(1, k * 1.15)) * dim;
+      const g = c.createLinearGradient(hx, hyy, hx - dx * tail, hyy - dy * tail);
+      g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.25, `rgba(190,220,255,${a * 0.5})`); g.addColorStop(1, "rgba(160,200,255,0)");
+      c.strokeStyle = g; c.lineWidth = Math.max(1, u * 1.6); c.lineCap = "round";
+      c.beginPath(); c.moveTo(hx, hyy); c.lineTo(hx - dx * tail, hyy - dy * tail); c.stroke();
+      c.lineCap = "butt";
+      const gr = u * 9;
+      c.globalAlpha = a; c.drawImage(glow, hx - gr, hyy - gr, gr * 2, gr * 2); c.globalAlpha = 1;
+    }
+  }
+  if (dim < 1) { c.fillStyle = `rgba(4,5,12,${(1 - dim) * 0.7})`; c.fillRect(0, 0, w, h); }
 }
 
 export function vignette(c: C, w: number, h: number, a = 0.55) {
-  const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) * 0.6);
-  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${a})`);
+  const g = c.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.3, w / 2, h * 0.48, Math.hypot(w, h) * 0.62);
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.55, `rgba(2,3,8,${a * 0.38})`); g.addColorStop(1, `rgba(2,3,8,${a})`);
   c.fillStyle = g; c.fillRect(0, 0, w, h);
 }
+
+// ---------------------------------------------------------------- the menu
 
 export interface MenuItem {
   label: string;
@@ -61,6 +311,14 @@ export class Menu {
   index = 0;
   private boxes: { y0: number; y1: number }[] = [];
   private glow: number[] = [];
+  private markY = NaN;
+  private markW = 0;
+  private pressed = -1;
+  private pressAt = -9;
+  private clock = 0;
+  /** Half the width the list took when it was last drawn, with its side marks. */
+  extent = 0;
+  private lastExtent = 0;
   constructor(public items: MenuItem[], public title = "") {}
 
   key(code: string): boolean {
@@ -68,14 +326,16 @@ export class Menu {
     if (code === "ArrowUp" || code === "KeyW") { this.index = (this.index + n - 1) % n; audio.sfx("move"); return true; }
     if (code === "ArrowDown" || code === "KeyS") { this.index = (this.index + 1) % n; audio.sfx("move"); return true; }
     const it = this.items[this.index];
-    if ((code === "ArrowLeft" || code === "KeyA") && it.adjust) { it.adjust(-1); audio.sfx("move"); return true; }
-    if ((code === "ArrowRight" || code === "KeyD") && it.adjust) { it.adjust(1); audio.sfx("move"); return true; }
+    if ((code === "ArrowLeft" || code === "KeyA") && it.adjust) { it.adjust(-1); audio.sfx("move"); this.press(); return true; }
+    if ((code === "ArrowRight" || code === "KeyD") && it.adjust) { it.adjust(1); audio.sfx("move"); this.press(); return true; }
     if (code === "Enter" || code === "Space") {
+      this.press();
       if (it.select) { audio.sfx("select"); it.select(); } else if (it.adjust) { it.adjust(1); audio.sfx("move"); }
       return true;
     }
     return false;
   }
+  private press() { this.pressed = this.index; this.pressAt = this.clock; }
   hover(_x: number, y: number) {
     this.boxes.forEach((b, i) => { if (y >= b.y0 && y < b.y1 && this.index !== i) { this.index = i; audio.sfx("move"); } });
   }
@@ -83,6 +343,7 @@ export class Menu {
     this.boxes.forEach((b, i) => {
       if (y < b.y0 || y >= b.y1) return;
       this.index = i;
+      this.press();
       const it = this.items[i];
       if (it.adjust && !it.select) { it.adjust(x < w / 2 ? -1 : 1); audio.sfx("move"); }
       else if (it.select) { audio.sfx("select"); it.select(); }
@@ -90,42 +351,112 @@ export class Menu {
   }
 
   /** Draws the list centred on cx, starting at y. Returns the y below the last item. */
-  draw(c: C, cx: number, y: number, u: number, now: number, dt: number): number {
+  draw(c: C, cx: number, y: number, u: number, now: number, dt: number, step = u * 46): number {
+    this.clock = now;
+    const alpha0 = c.globalAlpha;
     c.textAlign = "center"; c.textBaseline = "middle";
     if (this.title) {
       c.font = `600 ${u * 30}px ${FONT_DISPLAY}`;
-      c.fillStyle = GOLD;
-      spaced(c, this.title.toUpperCase(), cx, y, u * 8);
-      y += u * 34;
-      c.strokeStyle = rgba(GOLD, 0.5); c.lineWidth = Math.max(1, u);
-      c.beginPath(); c.moveTo(cx - u * 150, y); c.lineTo(cx + u * 150, y); c.stroke();
+      c.fillStyle = goldFill(c, y, u * 30);
+      c.shadowColor = rgba(GOLD, 0.45); c.shadowBlur = u * 18;
+      spaced(c, this.title.toUpperCase(), cx, y, u * 9);
+      c.shadowBlur = 0;
+      y += u * 36;
+      ornament(c, cx, y, u * 170, u, 1);
       y += u * 40;
     }
-    const step = u * 46;
     this.boxes = [];
+    this.extent = 0;
+    const ys = this.items.map((_, i) => y + i * step);
+    const selY = ys[this.index] ?? y;
+    if (Number.isNaN(this.markY) || Math.abs(this.markY - selY) > step * this.items.length) this.markY = selY;
+    this.markY += (selY - this.markY) * Math.min(1, dt * 16);
+
+    // a low band of light that slides to the chosen line
+    {
+      const bw = Math.max(u * 250, this.lastExtent + u * 60), bh = step * 0.84;
+      const g = c.createLinearGradient(cx - bw, 0, cx + bw, 0);
+      g.addColorStop(0, rgba(GOLD, 0)); g.addColorStop(0.5, rgba(GOLD, 0.085 + 0.02 * Math.sin(now * 2.2))); g.addColorStop(1, rgba(GOLD, 0));
+      c.fillStyle = g; c.fillRect(cx - bw, this.markY - bh / 2, bw * 2, bh);
+      for (const s of [-1, 1]) {
+        const lg = c.createLinearGradient(cx - bw * 0.8, 0, cx + bw * 0.8, 0);
+        lg.addColorStop(0, rgba(GOLD, 0)); lg.addColorStop(0.5, rgba(GOLD, 0.4)); lg.addColorStop(1, rgba(GOLD, 0));
+        c.fillStyle = lg; c.fillRect(cx - bw * 0.8, this.markY + s * bh / 2 - Math.max(1, u) / 2, bw * 1.6, Math.max(1, u * 0.9));
+      }
+    }
+
     this.items.forEach((it, i) => {
+      const iy = ys[i];
       const on = i === this.index;
       this.glow[i] = (this.glow[i] ?? 0) + ((on ? 1 : 0) - (this.glow[i] ?? 0)) * Math.min(1, dt * 12);
       const gl = this.glow[i];
-      const text = it.label + (it.value ? "   " + it.value() : "");
-      c.font = `${on ? 600 : 500} ${u * (22 + gl * 2)}px ${FONT_DISPLAY}`;
-      c.fillStyle = rgba(on ? "#ffe9b0" : "#b9a988", 0.6 + 0.4 * gl);
-      c.shadowColor = rgba(GOLD, 0.8 * gl); c.shadowBlur = u * 14 * gl;
-      const tw = spaced(c, text.toUpperCase(), cx, y, u * 4);
+      const punch = i === this.pressed ? Math.max(0, 1 - (now - this.pressAt) / 0.28) : 0;
+      const size = u * (21 + gl * 2.5 - punch * 1.2);
+      const sp = u * (4 + gl * 1.5);
+      const label = it.label.toUpperCase();
+      const value = it.value ? it.value() : "";
+      const pips = /^[■□]+$/.test(value);
+      const font = `${on ? 600 : 500} ${size}px ${FONT_DISPLAY}`;
+      const vfont = `500 ${size * 0.8}px ${FONT_DISPLAY}`;
+      c.font = font;
+      const lw = spacedWidth(c, label, sp);
+      const pipStep = u * 15;
+      c.font = vfont;
+      const vw = !value ? 0 : pips ? pipStep * value.length - u * 4 : spacedWidth(c, value.toUpperCase(), sp * 0.6);
+      // a line with a value is set in two columns that meet in the middle
+      const mid = u * 15;
+      const half = value ? Math.max(lw, vw) + mid : lw / 2;
+      const x0 = value ? cx - mid - lw : cx - lw / 2;
+
+      c.font = font;
+      c.fillStyle = gl > 0.5 ? goldFill(c, iy, size, 1) : rgba("#bfae8a", 0.62 + 0.38 * gl);
+      c.shadowColor = rgba(GOLD, 0.75 * gl); c.shadowBlur = u * (16 + punch * 14) * gl;
+      spacedLeft(c, label, x0, iy, sp);
       c.shadowBlur = 0;
-      if (gl > 0.05) {
-        // a small diamond on each side of the chosen line
-        c.fillStyle = rgba(GOLD, gl);
-        const b = Math.sin(now * 3) * u * 2;
-        for (const s of [-1, 1]) {
-          const dx = cx + s * (tw / 2 + u * 26 + b);
-          c.beginPath(); c.moveTo(dx, y - u * 6); c.lineTo(dx + u * 5, y); c.lineTo(dx, y + u * 6); c.lineTo(dx - u * 5, y); c.closePath(); c.fill();
+
+      if (value) {
+        const vx = cx + mid;
+        c.fillStyle = rgba(GOLD, 0.2 + 0.3 * gl);
+        c.fillRect(cx - Math.max(1, u) / 2, iy - u * 8, Math.max(1, u), u * 16);
+        if (pips) {
+          // a volume as a row of small lozenges
+          [...value].forEach((ch, k) => {
+            const px = vx + k * pipStep + u * 5, full = ch === "■";
+            diamond(c, px, iy, u * 4.4, 1.35);
+            if (full) { c.fillStyle = rgba(on ? TEAL : "#6fb9ae", 0.55 + 0.45 * gl); c.fill(); }
+            else { c.strokeStyle = rgba("#bfae8a", 0.3 + 0.25 * gl); c.lineWidth = Math.max(1, u); c.stroke(); }
+          });
+        } else {
+          c.font = vfont;
+          c.fillStyle = rgba(on ? TEAL : "#6fb9ae", 0.62 + 0.38 * gl);
+          spacedLeft(c, value.toUpperCase(), vx, iy + u * 0.5, sp * 0.6);
         }
       }
-      this.boxes.push({ y0: y - step / 2, y1: y + step / 2 });
-      y += step;
+      this.extent = Math.max(this.extent, half + u * 48);
+
+      if (gl > 0.05) {
+        // a lozenge on each side of the chosen line, with a hairline running out from it;
+        // where the line can be changed, the lozenges become arrowheads
+        const b = Math.sin(now * 2.6) * u * 2.5;
+        for (const s of [-1, 1]) {
+          const dx = cx + s * (half + u * 30 + b);
+          c.fillStyle = rgba(GOLD, gl);
+          c.shadowColor = rgba(GOLD, 0.8 * gl); c.shadowBlur = u * 8;
+          if (it.adjust) { c.beginPath(); c.moveTo(dx + s * u * 6, iy); c.lineTo(dx - s * u * 3, iy - u * 6); c.lineTo(dx - s * u * 3, iy + u * 6); c.closePath(); }
+          else diamond(c, dx, iy, u * 4.6);
+          c.fill();
+          c.shadowBlur = 0;
+          const lg = c.createLinearGradient(dx + s * u * 12, 0, dx + s * u * 76, 0);
+          lg.addColorStop(0, rgba(GOLD, 0.6 * gl)); lg.addColorStop(1, rgba(GOLD, 0));
+          c.fillStyle = lg;
+          c.fillRect(Math.min(dx + s * u * 12, dx + s * u * 76), iy - Math.max(1, u) / 2, u * 64, Math.max(1, u));
+        }
+      }
+      this.boxes.push({ y0: iy - step / 2, y1: iy + step / 2 });
     });
-    return y;
+    this.lastExtent = this.extent;
+    c.globalAlpha = alpha0;
+    return y + this.items.length * step;
   }
 }
 

@@ -3,26 +3,99 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { Ent } from "../core/sim";
 import { P } from "../core/words";
-import { TIERS, tierOpen } from "../levels";
+import { TIERS, Tier, tierOpen } from "../levels";
 import { drawEnt } from "../render/sprites";
-import { FONT_DISPLAY, GOLD, TEAL, palette, rgba } from "../render/theme";
+import { FONT_DISPLAY, GOLD, Palette, TEAL, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
-import { C, Scene, body, drawSky, spaced, vignette } from "./common";
+import { C, Scene, body, clamp01, diamond, drawSky, ease, easeOut, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
 import { PlayScene } from "./play";
 import { TitleScene } from "./title";
 
+// All in world units: one tier is BH high, the capstone CAP; a hall runs from CEIL to FLOOR inside its band.
 const BH = 150, CAP = 190, SLOPE = 1.05;
+const CEIL = 30, FLOOR = 129, HALL_MAX = 590;
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
+const bandTop = (n: number) => CAP + (TIERS.length - 1 - n) * BH;
+const floorY = (n: number) => bandTop(n) + FLOOR;
+const TOTAL = CAP + TIERS.length * BH;
+const hallHalf = (n: number) => Math.min(HALL_MAX, (bandTop(n) + CEIL) * SLOPE - 46);
+function doorX(n: number, j: number) {
+  const cnt = TIERS[n].rooms.length;
+  const dx = Math.min(74, (hallHalf(n) * 2 - 110) / Math.max(1, cnt));
+  return (j - (cnt - 1) / 2) * dx;
+}
+/** The stair from tier n to the one above: it climbs to the right at 45 degrees. */
+function stair(n: number) {
+  const xTop = hallHalf(Math.min(TIERS.length - 1, n + 1)) - 30;
+  return { xBot: xTop - BH, xTop, yBot: floorY(n), yTop: floorY(n) - BH };
+}
+
+interface Way { x: number; y: number; tier: number }
+
+const MOTES = (() => {
+  const R = rng(2203);
+  return Array.from({ length: 40 }, () => ({ x: R() * 2 - 1, y: R(), v: 0.02 + R() * 0.05, p: R() * 6.28, f: 0.4 + R() * 1.4 }));
+})();
+
+/** A tile of masonry for the mass of the pyramid; it repeats in both directions. */
+function buildStone(u: number) {
+  const bw = 64 * u, ch = 30 * u, cols = 8, rows = 10;
+  const tw = Math.round(bw * cols), th = Math.round(ch * rows);
+  const [cv, g] = makeCanvas(tw, th);
+  const R = rng(631);
+  g.fillStyle = "#4b3a27"; g.fillRect(0, 0, tw, th);
+  for (let r = 0; r < rows; r++) {
+    const y = (r * th) / rows, hh = th / rows;
+    const off = (r % 2) * bw * 0.5 + (R() - 0.5) * bw * 0.2;
+    for (let k = 0; k < cols; k++) {
+      const x = k * bw + off;
+      const v = R();
+      const tint = v < 0.5 ? `rgba(255,214,160,${R() * 0.075})` : `rgba(0,0,0,${R() * 0.16})`;
+      for (const xx of [x, x - tw]) {
+        g.fillStyle = tint; g.fillRect(xx, y, bw, hh);
+        // the joint: dark, with a little light on the edge that faces up and left
+        g.fillStyle = "rgba(0,0,0,0.34)"; g.fillRect(xx, y, Math.max(1, u * 1.2), hh);
+        g.fillStyle = "rgba(255,226,180,0.05)"; g.fillRect(xx + Math.max(1, u * 1.2), y, Math.max(1, u), hh);
+      }
+    }
+    g.fillStyle = "rgba(0,0,0,0.36)"; g.fillRect(0, y, tw, Math.max(1, u * 1.3));
+    g.fillStyle = "rgba(255,226,180,0.06)"; g.fillRect(0, y + Math.max(1, u * 1.3), tw, Math.max(1, u));
+  }
+  for (let i = 0; i < 2400; i++) {
+    g.fillStyle = R() < 0.5 ? `rgba(255,230,190,${R() * 0.06})` : `rgba(0,0,0,${R() * 0.12})`;
+    const s = Math.max(1, u * (0.8 + R() * 1.4));
+    g.fillRect(R() * tw, R() * th, s * (1 + R() * 2.5), s);
+  }
+  // a few cracks
+  g.strokeStyle = "rgba(0,0,0,0.2)"; g.lineWidth = Math.max(1, u * 0.8);
+  for (let i = 0; i < 4; i++) {
+    let x = R() * tw, y = R() * th;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 4; k++) { x += (R() - 0.3) * 9 * u; y += (0.4 + R()) * 9 * u; g.lineTo(x, y); }
+    g.stroke();
+  }
+  return cv;
+}
 
 export class MapScene implements Scene {
   private t = 0;
   private r = 0;
   private camY = 0;
-  private seekX = 0;
+  private seek: Way = { x: 0, y: 0, tier: 0 };
+  private path: Way[] = [];
+  private goal = "";
   private seekDir: 0 | 2 = 0;
+  private walking = 0;
+  private stride = 0;
   private doors: { t: number; r: number; x: number; y: number; w: number; h: number }[] = [];
   private banner = "";
   private bannerAt = -1;
   private first = true;
+  private panFrom = -1;
+  private selAt = -9;
+  private selKey = "";
+  private stone: { u: number; cv: HTMLCanvasElement } | null = null;
 
   constructor(focus: string | null = null, private justSolved = false) {
     const id = focus ?? save.last;
@@ -48,6 +121,8 @@ export class MapScene implements Scene {
         this.banner = `The stair to ${tier.name} is open`;
         this.bannerAt = app.now + 0.5;
         audio.sfx("stair");
+        // climb: the view pans up to the new floor
+        if (this.justSolved && tier.n === this.t + 1) { this.panFrom = this.t; this.t = tier.n; this.r = 0; }
       }
     }
   }
@@ -56,8 +131,8 @@ export class MapScene implements Scene {
 
   key(code: string) {
     const rooms = TIERS[this.t].rooms;
-    if (code === "ArrowLeft" || code === "KeyA") { if (this.r > 0) { this.r--; audio.sfx("move"); this.seekDir = 2; } }
-    else if (code === "ArrowRight" || code === "KeyD") { if (this.r < rooms.length - 1) { this.r++; audio.sfx("move"); this.seekDir = 0; } }
+    if (code === "ArrowLeft" || code === "KeyA") { if (this.r > 0) { this.r--; audio.sfx("move"); } }
+    else if (code === "ArrowRight" || code === "KeyD") { if (this.r < rooms.length - 1) { this.r++; audio.sfx("move"); } }
     else if (code === "ArrowUp" || code === "KeyW") {
       if (this.t < TIERS.length - 1 && this.open(this.t + 1)) { this.t++; this.r = Math.min(this.r, TIERS[this.t].rooms.length - 1); audio.sfx("select"); }
       else audio.sfx("locked");
@@ -76,194 +151,786 @@ export class MapScene implements Scene {
     for (const d of this.doors) {
       if (x >= d.x - d.w && x <= d.x + d.w && y >= d.y - d.h * 1.3 && y <= d.y + d.h * 0.3) {
         if (d.t === this.t && d.r === this.r) this.play();
-        else { this.seekDir = d.r < this.r ? 2 : 0; this.t = d.t; this.r = d.r; audio.sfx("move"); }
+        else { this.t = d.t; this.r = d.r; audio.sfx("move"); }
         return;
       }
     }
   }
 
+  /** The way on foot from where the Seeker is to the chosen door, by the stairs. */
+  private route() {
+    const pts: Way[] = [];
+    let k = this.seek.tier;
+    const next = this.path[0];
+    if (next && next.tier !== k) {
+      // on a stair: finish it in the direction of the goal
+      const lo = Math.min(k, next.tier);
+      const s = stair(lo);
+      if (this.t > lo) { pts.push({ x: s.xTop, y: s.yTop, tier: lo + 1 }); k = lo + 1; }
+      else { pts.push({ x: s.xBot, y: s.yBot, tier: lo }); k = lo; }
+    }
+    while (k < this.t) { const s = stair(k); pts.push({ x: s.xBot, y: s.yBot, tier: k }, { x: s.xTop, y: s.yTop, tier: k + 1 }); k++; }
+    while (k > this.t) { const s = stair(k - 1); pts.push({ x: s.xTop, y: s.yTop, tier: k }, { x: s.xBot, y: s.yBot, tier: k - 1 }); k--; }
+    pts.push({ x: doorX(this.t, this.r), y: floorY(this.t), tier: this.t });
+    this.path = pts;
+  }
+
+  private walk(dt: number) {
+    const key = `${this.t}/${this.r}`;
+    if (this.first) {
+      if (this.panFrom >= 0) { const s = stair(this.panFrom); this.seek = { x: s.xBot - 40, y: s.yBot, tier: this.panFrom }; }
+      else { this.seek = { x: doorX(this.t, this.r), y: floorY(this.t), tier: this.t }; this.goal = key; }
+    }
+    if (key !== this.goal) { this.goal = key; this.route(); }
+    let left = 0, px = this.seek.x, py = this.seek.y;
+    for (const p of this.path) { left += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; }
+    let go = Math.min(left, Math.max(430, left / 0.7, 0) * dt, left * Math.min(1, dt * 11) + 40 * dt);
+    this.walking += ((left > 1.5 ? 1 : 0) - this.walking) * Math.min(1, dt * 12);
+    this.stride += go / 30;
+    while (go > 0 && this.path.length) {
+      const p = this.path[0];
+      const d = Math.hypot(p.x - this.seek.x, p.y - this.seek.y);
+      if (Math.abs(p.x - this.seek.x) > 0.5) this.seekDir = p.x > this.seek.x ? 0 : 2;
+      if (d <= go) { this.seek = { ...p }; go -= d; this.path.shift(); }
+      else { this.seek.x += ((p.x - this.seek.x) / d) * go; this.seek.y += ((p.y - this.seek.y) / d) * go; go = 0; }
+    }
+  }
+
   draw(c: C, w: number, h: number, now: number, dt: number) {
     const u = app.u;
+    this.walk(dt);
+    const selKey = `${this.t}/${this.r}`;
+    if (selKey !== this.selKey) { this.selKey = selKey; if (!this.first) this.selAt = now; }
+
     drawSky(c, w, h, now);
-    const bandTop = (n: number) => CAP + (TIERS.length - 1 - n) * BH;
-    const total = CAP + TIERS.length * BH;
-    const target = bandTop(this.t) + BH / 2;
-    if (this.first) { this.camY = target; }
-    this.camY += (target - this.camY) * Math.min(1, dt * 5);
+    // the view follows the Seeker up and down the stairs
+    // ... but never so low that bare ground fills the screen: the base of the pyramid rests just above the foot band
+    const target = Math.min(this.seek.y - FLOOR + BH / 2, TOTAL - (h * 0.54 - u * 176) / u);
+    if (this.first) this.camY = target;
+    this.camY += (target - this.camY) * Math.min(1, dt * 4.5);
     const cx = w / 2;
-    const Y = (wy: number) => h * 0.5 + (wy - this.camY) * u;
+    const X = (wx: number) => cx + wx * u;
+    const Y = (wy: number) => h * 0.46 + (wy - this.camY) * u;
+    const lw = (k: number) => Math.max(1, u * k);
 
     // ---- the mass of the pyramid
-    const g = c.createLinearGradient(0, Y(0), 0, Y(total));
-    g.addColorStop(0, "#4a3a25"); g.addColorStop(1, "#2a1f12");
-    c.fillStyle = g;
-    c.beginPath();
-    c.moveTo(cx, Y(0)); c.lineTo(cx + total * SLOPE * u, Y(total)); c.lineTo(cx - total * SLOPE * u, Y(total)); c.closePath();
-    c.fill();
-    c.save(); c.clip();
-    // courses of stone
-    c.strokeStyle = "rgba(0,0,0,0.22)"; c.lineWidth = Math.max(1, u);
-    for (let wy = 0; wy < total; wy += BH / 4) { c.beginPath(); c.moveTo(0, Y(wy)); c.lineTo(w, Y(wy)); c.stroke(); }
-    // the right face in shade
-    c.fillStyle = "rgba(0,0,0,0.22)";
-    c.beginPath(); c.moveTo(cx, Y(0)); c.lineTo(cx + total * SLOPE * u, Y(total)); c.lineTo(cx, Y(total)); c.closePath(); c.fill();
+    if (!this.stone || this.stone.u !== u) this.stone = { u, cv: buildStone(u) };
+    const mass = () => { c.beginPath(); c.moveTo(cx, Y(0)); c.lineTo(X(TOTAL * SLOPE), Y(TOTAL)); c.lineTo(X(-TOTAL * SLOPE), Y(TOTAL)); c.closePath(); };
+    c.save(); mass(); c.clip();
+    const pat = c.createPattern(this.stone.cv, "repeat")!;
+    pat.setTransform(new DOMMatrix([1, 0, 0, 1, Math.round(cx), Math.round(Y(0))]));
+    c.fillStyle = pat; c.fillRect(0, Math.max(0, Y(0)), w, h);
+    const mg = c.createLinearGradient(0, Y(0), 0, Y(TOTAL));
+    mg.addColorStop(0, "rgba(255,206,140,0.14)"); mg.addColorStop(0.3, "rgba(60,40,20,0.02)"); mg.addColorStop(1, "rgba(4,3,8,0.42)");
+    c.fillStyle = mg; c.fillRect(0, Math.max(0, Y(0)), w, h);
+    // the casing stones along both faces catch the night
+    c.strokeStyle = "rgba(170,190,255,0.16)"; c.lineWidth = u * 14;
+    c.beginPath(); c.moveTo(X(-TOTAL * SLOPE), Y(TOTAL)); c.lineTo(cx, Y(0)); c.lineTo(X(TOTAL * SLOPE), Y(TOTAL)); c.stroke();
     c.restore();
-    // ground
-    c.fillStyle = "#1c150c"; c.fillRect(0, Y(total), w, h);
+    c.strokeStyle = "rgba(255,236,200,0.3)"; c.lineWidth = lw(1.2);
+    c.beginPath(); c.moveTo(X(-TOTAL * SLOPE), Y(TOTAL)); c.lineTo(cx, Y(0)); c.lineTo(X(TOTAL * SLOPE), Y(TOTAL)); c.stroke();
+
+    // ---- the ground it stands on
+    const gy = Y(TOTAL);
+    if (gy < h) {
+      const gg = c.createLinearGradient(0, gy, 0, gy + u * 300);
+      gg.addColorStop(0, "#2a1f14"); gg.addColorStop(0.12, "#1c150e"); gg.addColorStop(1, "#0b0907");
+      c.fillStyle = gg; c.fillRect(0, gy, w, h - gy);
+      c.fillStyle = "rgba(255,214,160,0.2)"; c.fillRect(0, gy, w, lw(1.2));
+      // layers of old sand and a few buried stones
+      const R = rng(88);
+      c.strokeStyle = "rgba(255,214,160,0.05)"; c.lineWidth = lw(1);
+      for (let i = 1; i <= 7; i++) {
+        const yy = gy + u * (i * 30 + R() * 12), ph = R() * 6.28, am = u * (2 + R() * 4);
+        c.beginPath();
+        for (let x = 0; x <= w; x += u * 40) { const y2 = yy + Math.sin(x / (u * 170) + ph) * am; x ? c.lineTo(x, y2) : c.moveTo(x, y2); }
+        c.stroke();
+      }
+      c.fillStyle = "rgba(255,214,160,0.03)";
+      for (let i = 0; i < 18; i++) {
+        const bx = cx + (R() * 2 - 1) * u * 720, by = gy + u * (16 + R() * 240), bs = u * (2 + R() * 5);
+        c.beginPath(); c.ellipse(bx, by, bs, bs * 0.55, R() * 0.6, 0, 6.283); c.fill();
+      }
+    }
 
     // ---- the capstone
+    this.capstone(c, cx, Y, u, now);
+
+    // ---- the floors
+    this.doors = [];
+    for (const tier of TIERS) {
+      const y0 = Y(bandTop(tier.n) + CEIL), yF = Y(floorY(tier.n));
+      if (yF < -u * 80 || y0 > h + u * 80) continue;
+      if (!tier.rooms.length) this.buried(c, tier, X, Y, u);
+      else if (!this.open(tier.n)) this.sealed(c, tier, X, Y, u, now);
+      else this.hall(c, tier, X, Y, u, now);
+    }
+    // the stairs go on top, since each one cuts through the stone between two floors
+    for (const tier of TIERS) {
+      if (!tier.rooms.length || !this.open(tier.n) || tier.n >= TIERS.length - 1) continue;
+      const yF = Y(floorY(tier.n));
+      if (yF < -u * 200 || yF - BH * u > h + u * 80) continue;
+      this.stairs(c, tier, X, Y, u, now);
+    }
+
+    // ---- the Seeker
+    {
+      const sx = X(this.seek.x), sy = Y(this.seek.y);
+      const T = u * 54;
+      c.save(); c.globalCompositeOperation = "lighter";
+      const lg = c.createRadialGradient(sx, sy - T * 0.45, 0, sx, sy - T * 0.45, T * 1.7);
+      lg.addColorStop(0, "rgba(255,206,130,0.2)"); lg.addColorStop(1, "rgba(255,206,130,0)");
+      c.fillStyle = lg; c.fillRect(sx - T * 2, sy - T * 2.4, T * 4, T * 4);
+      c.restore();
+      // a shadow underfoot
+      c.fillStyle = "rgba(0,0,0,0.4)";
+      c.beginPath(); c.ellipse(sx, sy + u * 1.5, T * 0.26, T * 0.055, 0, 0, 6.283); c.fill();
+      const me = { id: 1, kind: "seeker", x: 0, y: 0, dir: this.seekDir, props: P.YOU, lit: 0, neg: 0 } as Ent;
+      const idle = Math.sin(now * 1.8) * u * 0.8 * (1 - this.walking);
+      drawEnt(c, me, sx, sy - T * 0.38 + idle, T, { t: now, alpha: 1, moving: this.walking > 0.3 ? this.stride % 1 : 0 });
+      c.globalAlpha = 1;
+    }
+    this.first = false;
+
+    vignette(c, w, h, 0.5);
+    this.hud(c, w, h, u, now);
+  }
+
+  // ------------------------------------------------------------ the capstone
+  private capstone(c: C, cx: number, Y: (wy: number) => number, u: number, now: number) {
     const capY = Y(CAP * 0.72);
-    const halo = c.createRadialGradient(cx, Y(CAP * 0.4), 0, cx, Y(CAP * 0.4), u * 190);
-    halo.addColorStop(0, rgba(TEAL, 0.32 + 0.06 * Math.sin(now * 1.3))); halo.addColorStop(1, rgba(TEAL, 0));
-    c.fillStyle = halo; c.fillRect(cx - u * 200, Y(CAP * 0.4) - u * 200, u * 400, u * 400);
-    const cg = c.createLinearGradient(cx - u * 80, 0, cx + u * 80, 0);
-    cg.addColorStop(0, "#f3d58c"); cg.addColorStop(0.5, "#e5bd63"); cg.addColorStop(1, "#b98a3a");
+    if (capY < -u * 260) return;
+    const hw = CAP * 0.72 * SLOPE * u;
+    const breath = 0.5 + 0.5 * Math.sin(now * 0.9);
+    const hy = Y(CAP * 0.4), r = u * (250 + 20 * breath);
+    const halo = c.createRadialGradient(cx, hy, 0, cx, hy, r);
+    halo.addColorStop(0, rgba(TEAL, 0.5 + 0.1 * breath)); halo.addColorStop(0.3, rgba(TEAL, 0.2)); halo.addColorStop(1, rgba(TEAL, 0));
+    c.fillStyle = halo; c.fillRect(cx - r, hy - r, r * 2, r * 2);
+    const cg = c.createLinearGradient(cx - hw, 0, cx + hw, 0);
+    cg.addColorStop(0, "#fbe6a6"); cg.addColorStop(0.5, "#ecc670"); cg.addColorStop(1, "#b98a3a");
     c.fillStyle = cg;
-    c.beginPath(); c.moveTo(cx, Y(0)); c.lineTo(cx + CAP * 0.72 * SLOPE * u, capY); c.lineTo(cx - CAP * 0.72 * SLOPE * u, capY); c.closePath(); c.fill();
-    c.strokeStyle = rgba(TEAL, 0.9); c.lineWidth = Math.max(1, u * 1.6);
+    c.beginPath(); c.moveTo(cx, Y(0)); c.lineTo(cx + hw, capY); c.lineTo(cx - hw, capY); c.closePath(); c.fill();
+    const sg = c.createLinearGradient(0, Y(0), 0, capY);
+    sg.addColorStop(0, "rgba(255,255,255,0.25)"); sg.addColorStop(1, "rgba(120,70,10,0.25)");
+    c.fillStyle = sg; c.fill();
+    c.save();
+    c.strokeStyle = rgba(TEAL, 0.8 + 0.2 * breath); c.lineWidth = Math.max(1, u * 1.8); c.lineCap = "round";
+    c.shadowColor = TEAL; c.shadowBlur = u * (8 + 6 * breath);
     c.beginPath(); c.moveTo(cx, Y(CAP * 0.25)); c.lineTo(cx, Y(CAP * 0.62)); c.moveTo(cx - u * 38, Y(CAP * 0.62)); c.lineTo(cx + u * 38, Y(CAP * 0.62)); c.stroke();
     c.beginPath();
-    for (let i = 0; i <= 12; i++) {
-      const xx = cx + (i / 12 - 0.5) * 2 * CAP * 0.74 * SLOPE * u;
+    for (let i = 0; i <= 14; i++) {
+      const xx = cx + (i / 14 - 0.5) * 2 * (hw + u * 4);
       const yy = capY + u * 6 + (i % 2 ? -u * 3 : u * 3);
       i ? c.lineTo(xx, yy) : c.moveTo(xx, yy);
     }
     c.stroke();
+    c.restore();
+  }
 
-    // ---- the floors
-    this.doors = [];
-    const sel = { x: 0, y: 0 };
-    for (const tier of TIERS) {
-      const top = bandTop(tier.n);
-      const y0 = Y(top + BH * 0.2), yFloor = Y(top + BH * 0.86);
-      if (yFloor < -u * 60 || y0 > h + u * 60) continue;
-      const half = Math.min(u * 590, (top + BH * 0.2) * SLOPE * u - u * 46);
-      const open = this.open(tier.n);
-      const pal = palette(tier.alien);
-      // the hall
-      const hg = c.createLinearGradient(0, y0, 0, yFloor);
-      if (open) { hg.addColorStop(0, rgba(pal.wall, 0.95)); hg.addColorStop(1, rgba(pal.wallLight, 0.95)); }
-      else { hg.addColorStop(0, "#15100a"); hg.addColorStop(1, "#1b150d"); }
-      c.fillStyle = hg;
-      c.beginPath(); c.roundRect(cx - half, y0, half * 2, yFloor - y0 + u * 9, u * 5); c.fill();
-      c.strokeStyle = open ? rgba(GOLD, tier.n === this.t ? 0.55 : 0.22) : "rgba(255,255,255,0.05)";
-      c.lineWidth = Math.max(1, u * 1.2); c.stroke();
-      c.fillStyle = open ? pal.floorB : "#221a10";
-      c.fillRect(cx - half + u * 2, yFloor, half * 2 - u * 4, u * 7);
-      // its name
-      c.textBaseline = "middle"; c.textAlign = "left";
-      c.font = `600 ${u * 11}px ${FONT_DISPLAY}`;
-      c.fillStyle = open ? rgba(GOLD, tier.n === this.t ? 0.95 : 0.5) : "rgba(200,190,170,0.22)";
-      const label = open ? `TIER ${tier.n}  ·  ${tier.name.toUpperCase()}` : `TIER ${tier.n}  ·  SEALED`;
-      c.fillText(label.split("").join("\u200a"), cx - half + u * 14, y0 + u * 15);
-      if (!tier.rooms.length) {
-        c.textAlign = "center"; body(c, u, 17, true);
-        c.fillStyle = "rgba(200,190,170,0.28)";
-        c.fillText("still buried", cx, (y0 + yFloor) / 2 + u * 8);
-        continue;
+  // ------------------------------------------------------------ a hall that is still full of sand
+  private buried(c: C, tier: Tier, X: (x: number) => number, Y: (y: number) => number, u: number) {
+    const half = hallHalf(tier.n);
+    const x0 = X(-half), x1 = X(half), y0 = Y(bandTop(tier.n) + CEIL), yF = Y(floorY(tier.n));
+    const R = rng(900 + tier.n * 17);
+    c.save();
+    c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 9, u * 4); c.clip();
+    const g = c.createLinearGradient(0, y0, 0, yF);
+    g.addColorStop(0, "#0d0a08"); g.addColorStop(0.16, "#241a10"); g.addColorStop(1, "#2e2215");
+    c.fillStyle = g; c.fillRect(x0, y0, x1 - x0, yF - y0 + u * 9);
+    // the sand lies in layers, right up to the ceiling
+    c.lineWidth = Math.max(1, u);
+    for (let i = 0; i < 6; i++) {
+      const yy = y0 + u * (15 + i * 15 + R() * 5), ph = R() * 6.28, am = u * (1.5 + R() * 3);
+      c.strokeStyle = `rgba(255,214,160,${0.035 + R() * 0.04})`;
+      c.beginPath();
+      for (let x = x0; x <= x1 + u * 30; x += u * 30) { const y2 = yy + Math.sin(x / (u * 120) + ph) * am; x === x0 ? c.moveTo(x, y2) : c.lineTo(x, y2); }
+      c.stroke();
+    }
+    c.fillStyle = "rgba(255,214,160,0.05)";
+    for (let i = 0; i < 46; i++) c.fillRect(x0 + R() * (x1 - x0), y0 + u * 14 + R() * (yF - y0), u * (1 + R() * 2.5), u * (1 + R()));
+    c.restore();
+    c.strokeStyle = "rgba(255,226,180,0.07)"; c.lineWidth = Math.max(1, u);
+    c.setLineDash([u * 6, u * 6]);
+    c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 9, u * 4); c.stroke();
+    c.setLineDash([]);
+    c.textBaseline = "middle"; c.textAlign = "left";
+    c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(214,200,172,0.26)";
+    spacedLeft(c, `TIER ${tier.n}`, x0 + u * 16, y0 + u * 17, u * 2.2);
+    c.textAlign = "center"; body(c, u, 17, true);
+    c.fillStyle = "rgba(214,200,172,0.3)";
+    c.fillText("still buried", (x0 + x1) / 2, (y0 + yF) / 2 + u * 4);
+  }
+
+  // ------------------------------------------------------------ a hall behind a stair that has not opened
+  private sealed(c: C, tier: Tier, X: (x: number) => number, Y: (y: number) => number, u: number, now: number) {
+    const half = hallHalf(tier.n);
+    const x0 = X(-half), x1 = X(half), y0 = Y(bandTop(tier.n) + CEIL), yF = Y(floorY(tier.n));
+    const R = rng(300 + tier.n * 31);
+    c.save();
+    c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 9, u * 4); c.clip();
+    const g = c.createLinearGradient(0, y0, 0, yF);
+    g.addColorStop(0, "#0c0907"); g.addColorStop(1, "#1d1610");
+    c.fillStyle = g; c.fillRect(x0, y0, x1 - x0, yF - y0 + u * 9);
+    // the doorways wait in the dark
+    const n = tier.rooms.length;
+    for (let j = 0; j < n; j++) {
+      const x = X(doorX(tier.n, j)), big = tier.rooms[j].exam ? 1.22 : 1, dw = u * 15 * big, dh = u * 48 * big;
+      c.beginPath(); c.moveTo(x - dw, yF); c.lineTo(x - dw, yF - dh + dw); c.arc(x, yF - dh + dw, dw, Math.PI, 0); c.lineTo(x + dw, yF); c.closePath();
+      c.fillStyle = "rgba(0,0,0,0.5)"; c.fill();
+      c.strokeStyle = "rgba(255,226,180,0.08)"; c.lineWidth = Math.max(1, u); c.stroke();
+    }
+    // sand has run in from both ends, and still trickles from the ceiling
+    const heap = (side: number, reach: number, hgt: number, col: string) => {
+      const xs = side < 0 ? x0 : x1;
+      c.fillStyle = col;
+      c.beginPath(); c.moveTo(xs, yF + u * 10); c.lineTo(xs, yF - hgt);
+      c.bezierCurveTo(xs - side * reach * 0.3, yF - hgt * 0.95, xs - side * reach * 0.55, yF - hgt * 0.12, xs - side * reach, yF);
+      c.lineTo(xs - side * reach, yF + u * 10); c.closePath(); c.fill();
+    };
+    heap(-1, u * 300, u * 74, "#3a2c1b"); heap(-1, u * 200, u * 50, "#4a3923");
+    heap(1, u * 360, u * 82, "#3a2c1b"); heap(1, u * 230, u * 54, "#4a3923");
+    c.fillStyle = "#2c2115"; c.fillRect(x0, yF, x1 - x0, u * 10);
+    for (let k = 0; k < 3; k++) {
+      const tx = x0 + (x1 - x0) * (0.2 + 0.3 * k + (R() - 0.5) * 0.1);
+      const sg = c.createLinearGradient(0, y0, 0, yF);
+      sg.addColorStop(0, "rgba(214,178,120,0.36)"); sg.addColorStop(1, "rgba(214,178,120,0.08)");
+      c.fillStyle = sg; c.fillRect(tx - u * 0.8, y0, Math.max(1, u * 1.6), yF - y0);
+      for (let i = 0; i < 5; i++) {
+        const kk = (now * (0.7 + 0.1 * i) + i * 0.2 + k * 0.37) % 1;
+        c.fillStyle = `rgba(236,204,150,${0.5 * (1 - kk)})`;
+        c.fillRect(tx + Math.sin(i * 7 + k) * u * 2, y0 + kk * kk * (yF - y0), Math.max(1, u * 1.2), Math.max(1, u * 2.4));
       }
-      if (!open) {
-        c.textAlign = "center"; body(c, u, 17, true);
-        c.fillStyle = "rgba(200,190,170,0.35)";
-        const below = TIERS[tier.n - 1];
-        c.fillText(`light ${Math.min(below.need, below.rooms.length)} chambers of ${below.name} to open the stair`, cx, (y0 + yFloor) / 2 + u * 8);
-        continue;
-      }
-      const n = tier.rooms.length;
-      const dx = Math.min(u * 74, (half * 2 - u * 110) / n);
-      tier.rooms.forEach((def, j) => {
-        const x = cx + (j - (n - 1) / 2) * dx;
-        const big = def.exam ? 1.22 : 1;
-        const dw = u * 15 * big, dh = u * 48 * big;
-        const solved = def.id in save.solved;
-        const on = tier.n === this.t && j === this.r;
-        this.doors.push({ t: tier.n, r: j, x, y: yFloor, w: dw, h: dh });
-        if (on) { sel.x = x; sel.y = yFloor; }
-        // the doorway
-        c.beginPath();
-        c.moveTo(x - dw, yFloor); c.lineTo(x - dw, yFloor - dh + dw);
-        c.arc(x, yFloor - dh + dw, dw, Math.PI, 0); c.lineTo(x + dw, yFloor); c.closePath();
-        if (solved) {
-          const lg = c.createLinearGradient(0, yFloor - dh, 0, yFloor);
-          lg.addColorStop(0, "#fff3c9"); lg.addColorStop(1, "#e0a843");
-          c.fillStyle = lg; c.shadowColor = "#ffd27a"; c.shadowBlur = u * (14 + 4 * Math.sin(now * 2 + j));
-        } else c.fillStyle = "#0c0a10";
-        c.fill(); c.shadowBlur = 0;
-        c.strokeStyle = on ? "#fff1c4" : rgba(GOLD, solved ? 0.9 : 0.4);
-        c.lineWidth = Math.max(1, u * (on ? 2.4 : 1.3)); c.stroke();
-        if (solved) {
-          // a small ankh in the lit doorway
-          c.strokeStyle = "rgba(120,70,10,0.8)"; c.lineWidth = Math.max(1, u * 2); c.lineCap = "round";
-          const ay = yFloor - dh * 0.5;
-          c.beginPath(); c.ellipse(x, ay - u * 6, u * 3.2, u * 4.5, 0, 0, 6.283);
-          c.moveTo(x, ay - u * 1.5); c.lineTo(x, ay + u * 10); c.moveTo(x - u * 5, ay + u * 1.5); c.lineTo(x + u * 5, ay + u * 1.5); c.stroke();
-          c.lineCap = "butt";
+      c.fillStyle = "#4a3923";
+      c.beginPath(); c.moveTo(tx - u * 22, yF); c.quadraticCurveTo(tx, yF - u * 16, tx + u * 22, yF); c.closePath(); c.fill();
+    }
+    const ag = c.createLinearGradient(0, y0, 0, y0 + u * 22);
+    ag.addColorStop(0, "rgba(0,0,0,0.6)"); ag.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = ag; c.fillRect(x0, y0, x1 - x0, u * 22);
+    c.restore();
+    c.strokeStyle = "rgba(255,226,180,0.1)"; c.lineWidth = Math.max(1, u);
+    c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 9, u * 4); c.stroke();
+    c.textBaseline = "middle"; c.textAlign = "left";
+    c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(214,200,172,0.36)";
+    spacedLeft(c, `TIER ${tier.n}  ·  SEALED`, x0 + u * 16, y0 + u * 17, u * 2.2);
+    const below = TIERS[tier.n - 1];
+    const need = Math.min(below.need, below.rooms.length);
+    const lit = below.rooms.filter((q) => q.id in save.solved).length;
+    c.textAlign = "center"; body(c, u, 18, true);
+    c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = u * 8;
+    c.fillStyle = "rgba(226,212,184,0.62)";
+    c.fillText(`Light ${need} chambers of ${below.name} to open the stair  ·  ${Math.min(lit, need)} of ${need}`, (x0 + x1) / 2, y0 + u * 34);
+    c.shadowBlur = 0;
+  }
+
+  // ------------------------------------------------------------ an open hall
+  private hall(c: C, tier: Tier, X: (x: number) => number, Y: (y: number) => number, u: number, now: number) {
+    const half = hallHalf(tier.n);
+    const x0 = X(-half), x1 = X(half), y0 = Y(bandTop(tier.n) + CEIL), yF = Y(floorY(tier.n));
+    const pal: Palette = palette(tier.alien);
+    const here = tier.n === this.t;
+    const lw = (k: number) => Math.max(1, u * k);
+    const n = tier.rooms.length;
+    const dxs = tier.rooms.map((_, j) => X(doorX(tier.n, j)));
+    const gap = n > 1 ? dxs[1] - dxs[0] : u * 74;
+    const rowL = dxs[0] - gap / 2, rowR = dxs[n - 1] + gap / 2;
+    const frieze = y0 + u * 27;
+
+    // the cut in the stone, a little deeper than the wall
+    c.fillStyle = "#0b0806";
+    c.beginPath(); c.roundRect(x0 - u * 3, y0 - u * 3, x1 - x0 + u * 6, yF - y0 + u * 15, u * 5); c.fill();
+    c.save();
+    c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 10, u * 3); c.clip();
+    const wg = c.createLinearGradient(0, y0, 0, yF);
+    wg.addColorStop(0, pal.mortar); wg.addColorStop(0.3, pal.wall); wg.addColorStop(1, pal.wallLight);
+    c.fillStyle = wg; c.fillRect(x0, y0, x1 - x0, yF - y0);
+
+    // the courses of the wall
+    c.strokeStyle = rgba(pal.mortar, 0.55); c.lineWidth = lw(1);
+    c.beginPath();
+    const ch = (yF - frieze) / 4;
+    for (let i = 1; i < 4; i++) { c.moveTo(x0, frieze + i * ch); c.lineTo(x1, frieze + i * ch); }
+    const bwid = u * 46;
+    for (let i = 0; i < 4; i++) {
+      for (let x = x0 + ((i % 2) * bwid) / 2 + (X(0) - x0) % bwid; x < x1; x += bwid) { c.moveTo(x, frieze + i * ch); c.lineTo(x, frieze + (i + 1) * ch); }
+    }
+    c.stroke();
+
+    // rows of small carved signs on the open stretches of wall
+    {
+      const G = rng(4400 + tier.n * 13);
+      const rows = 3, rh = (yF - frieze - u * 26) / rows, cw = u * 13;
+      c.strokeStyle = rgba(pal.mortar, 0.5); c.fillStyle = rgba(pal.mortar, 0.42); c.lineWidth = lw(1.1);
+      c.beginPath();
+      const fills: (() => void)[] = [];
+      for (const [a, b] of [[x0 + u * 52, rowL - u * 12], [rowR + u * 12, x1 - u * 196]]) {
+        for (let x = a; x < b - cw; x += cw) {
+          for (let r = 0; r < rows; r++) {
+            const gx = x + cw / 2, gy = frieze + u * 16 + r * rh + rh / 2, k = (G() * 9) | 0, s = u * 3.4;
+            if (G() < 0.16) continue;
+            if (k === 0) { c.moveTo(gx - s, gy); c.lineTo(gx + s, gy); c.moveTo(gx, gy - s); c.lineTo(gx, gy + s); }
+            else if (k === 1) { c.moveTo(gx + s, gy); c.arc(gx, gy, s, 0, 6.283); }
+            else if (k === 2) { c.moveTo(gx - s, gy + s); c.lineTo(gx, gy - s); c.lineTo(gx + s, gy + s); c.closePath(); }
+            else if (k === 3) { c.moveTo(gx - s, gy - s * 0.4); c.lineTo(gx - s * 0.33, gy + s * 0.4); c.lineTo(gx + s * 0.33, gy - s * 0.4); c.lineTo(gx + s, gy + s * 0.4); }
+            else if (k === 4) { c.moveTo(gx - s, gy - s); c.lineTo(gx - s, gy + s); c.moveTo(gx, gy - s); c.lineTo(gx, gy + s); c.moveTo(gx + s, gy - s); c.lineTo(gx + s, gy + s); }
+            else if (k === 5) { c.moveTo(gx + s, gy - s * 0.3); c.ellipse(gx, gy - s * 0.3, s, s * 0.55, 0, 0, 6.283); c.moveTo(gx, gy + s * 0.25); c.lineTo(gx, gy + s); }
+            else if (k === 6) fills.push(() => c.rect(gx - s * 0.8, gy - s * 0.8, s * 1.6, s * 1.6));
+            else if (k === 7) fills.push(() => { c.moveTo(gx + s * 0.6, gy); c.arc(gx, gy, s * 0.6, 0, 6.283); });
+            else { c.moveTo(gx - s, gy + s); c.lineTo(gx + s, gy + s); c.moveTo(gx - s, gy + s); c.quadraticCurveTo(gx, gy - s * 1.6, gx + s, gy + s); }
+          }
         }
-        if (def.exam) {
-          c.fillStyle = rgba(GOLD, solved ? 1 : 0.55);
-          c.beginPath();
-          for (let i = 0; i < 8; i++) { const rr = u * (i % 2 ? 2.2 : 5.5); const a = (i / 8) * 6.283 - 1.571; c.lineTo(x + Math.cos(a) * rr, yFloor - dh - u * 10 + Math.sin(a) * rr); }
-          c.closePath(); c.fill();
-        }
-      });
-      // the stair up
-      if (tier.n < TIERS.length - 1) {
-        const up = this.open(tier.n + 1);
-        const sx = cx + half - u * 40;
-        c.strokeStyle = up ? rgba(GOLD, 0.9) : "rgba(255,255,255,0.12)"; c.lineWidth = Math.max(1, u * 2);
-        if (up) { c.shadowColor = GOLD; c.shadowBlur = u * 8; }
-        c.beginPath(); c.moveTo(sx - u * 24, yFloor);
-        for (let i = 0; i < 5; i++) { c.lineTo(sx - u * 24 + i * u * 8, yFloor - (i + 1) * u * 8); c.lineTo(sx - u * 16 + i * u * 8, yFloor - (i + 1) * u * 8); }
-        c.stroke(); c.shadowBlur = 0;
       }
+      c.stroke();
+      c.beginPath(); fills.forEach((f) => f()); c.fill();
     }
 
-    // ---- the Seeker stands at the chosen door
-    if (this.first) this.seekX = sel.x;
-    this.seekX += (sel.x - this.seekX) * Math.min(1, dt * 10);
-    const moving = Math.abs(sel.x - this.seekX) > u * 2;
-    const me = { id: 1, kind: "seeker", x: 0, y: 0, dir: this.seekDir, props: P.YOU, lit: 0, neg: 0 } as Ent;
-    const T = u * 54;
-    const lg = c.createRadialGradient(this.seekX, sel.y - T * 0.5, 0, this.seekX, sel.y - T * 0.5, T * 1.6);
-    lg.addColorStop(0, "rgba(255,200,120,0.22)"); lg.addColorStop(1, "rgba(255,200,120,0)");
-    c.fillStyle = lg; c.fillRect(this.seekX - T * 2, sel.y - T * 2.5, T * 4, T * 4);
-    drawEnt(c, me, this.seekX, sel.y - T * 0.38, T, { t: now, alpha: 1, moving: moving ? (now * 4) % 1 : 0 });
-    this.first = false;
+    // the lintel band, with a border of small teeth under it
+    const lg = c.createLinearGradient(0, y0, 0, frieze);
+    lg.addColorStop(0, "rgba(10,7,4,0.75)"); lg.addColorStop(1, "rgba(10,7,4,0.35)");
+    c.fillStyle = lg; c.fillRect(x0, y0, x1 - x0, frieze - y0);
+    c.fillStyle = rgba(GOLD, here ? 0.5 : 0.25); c.fillRect(x0, frieze - lw(1), x1 - x0, lw(1));
+    c.fillStyle = rgba(GOLD, here ? 0.22 : 0.1);
+    c.beginPath();
+    const tooth = u * 9;
+    for (let x = x0 + ((X(0) - x0) % tooth); x < x1; x += tooth) { c.moveTo(x, frieze); c.lineTo(x + tooth / 2, frieze + u * 4.5); c.lineTo(x + tooth, frieze); }
+    c.fill();
 
-    vignette(c, w, h, 0.5);
+    // ---- torches: the light first, the brackets later
+    const torches: number[] = [rowL - u * 62, rowR + u * 62];
+    if (rowL - u * 232 > x0 + u * 60) torches.unshift(rowL - u * 232);
+    const ty = y0 + u * 52;
+    c.globalCompositeOperation = "lighter";
+    torches.forEach((tx, i) => {
+      const f = 0.82 + 0.1 * Math.sin(now * 9.1 + i * 2.1) + 0.08 * Math.sin(now * 15.7 + i * 5);
+      const r = u * 150 * (0.94 + 0.06 * f);
+      const g = c.createRadialGradient(tx, ty, 0, tx, ty, r);
+      g.addColorStop(0, `rgba(255,186,96,${0.5 * f})`); g.addColorStop(0.3, `rgba(255,150,60,${0.2 * f})`); g.addColorStop(1, "rgba(255,140,50,0)");
+      c.fillStyle = g; c.fillRect(tx - r, y0, r * 2, yF - y0);
+    });
+    c.globalCompositeOperation = "source-over";
 
-    // ---- what is chosen
+    // the way in from outside, on the lowest floor
+    if (tier.n === 0) {
+      const ew = u * 30, eh = u * 62;
+      const eg = c.createLinearGradient(0, yF - eh, 0, yF);
+      eg.addColorStop(0, "#0b1230"); eg.addColorStop(0.7, "#27224e"); eg.addColorStop(1, "#6a4660");
+      c.fillStyle = eg;
+      c.beginPath(); c.moveTo(x0, yF); c.lineTo(x0, yF - eh); c.lineTo(x0 + ew, yF - eh); c.lineTo(x0 + ew, yF); c.closePath(); c.fill();
+      c.fillStyle = "rgba(255,255,255,0.8)";
+      for (const [sx, sy, a] of [[0.3, 0.2, 1], [0.7, 0.34, 0.6], [0.45, 0.52, 0.8]]) {
+        c.globalAlpha = a * (0.6 + 0.4 * Math.sin(now * 2 + sx * 9));
+        c.fillRect(x0 + ew * sx, yF - eh + eh * sy, lw(1.2), lw(1.2));
+      }
+      c.globalAlpha = 1;
+      // door posts and the night air that falls across the floor
+      c.fillStyle = pal.mortar; c.fillRect(x0 + ew, yF - eh - u * 5, u * 6, eh + u * 5); c.fillRect(x0, yF - eh - u * 5, ew + u * 6, u * 5);
+      c.fillStyle = rgba(pal.wallLight, 0.9); c.fillRect(x0 + ew, yF - eh - u * 5, u * 1.5, eh + u * 5);
+      const ng = c.createLinearGradient(x0 + ew, 0, x0 + ew + u * 130, 0);
+      ng.addColorStop(0, "rgba(120,140,255,0.2)"); ng.addColorStop(1, "rgba(120,140,255,0)");
+      c.fillStyle = ng;
+      c.beginPath(); c.moveTo(x0 + ew + u * 6, yF - eh); c.lineTo(x0 + ew + u * 130, yF); c.lineTo(x0 + ew + u * 6, yF); c.closePath(); c.fill();
+    }
+
+    // ---- pilasters between the doorways
+    for (let k = 0; k <= n; k++) {
+      const px = rowL + k * gap, pw = u * 6.5;
+      const pg = c.createLinearGradient(px - pw, 0, px + pw, 0);
+      pg.addColorStop(0, pal.wallLight); pg.addColorStop(0.35, rgba(pal.floorEdge, 1)); pg.addColorStop(1, pal.mortar);
+      c.fillStyle = pg; c.fillRect(px - pw, frieze + u * 5, pw * 2, yF - frieze - u * 5);
+      // flutes
+      c.fillStyle = "rgba(0,0,0,0.2)"; c.fillRect(px - pw * 0.25, frieze + u * 12, lw(1), yF - frieze - u * 18); c.fillRect(px + pw * 0.4, frieze + u * 12, lw(1), yF - frieze - u * 18);
+      // capital and base
+      c.fillStyle = rgba(pal.floorEdge, 1);
+      c.beginPath(); c.moveTo(px - pw * 1.7, frieze + u * 5); c.lineTo(px + pw * 1.7, frieze + u * 5); c.lineTo(px + pw, frieze + u * 12); c.lineTo(px - pw, frieze + u * 12); c.closePath(); c.fill();
+      c.fillRect(px - pw * 1.5, yF - u * 5, pw * 3, u * 5);
+      c.fillStyle = rgba(GOLD, 0.4); c.fillRect(px - pw * 1.7, frieze + u * 5, pw * 3.4, lw(1));
+      c.fillStyle = "rgba(0,0,0,0.25)"; c.fillRect(px + pw, frieze + u * 12, u * 4, yF - frieze - u * 17);
+    }
+
+    // ---- the doorways
+    tier.rooms.forEach((def, j) => {
+      const x = dxs[j];
+      const big = def.exam ? 1.22 : 1;
+      const dw = u * 15 * big, dh = u * 48 * big;
+      const solved = def.id in save.solved;
+      const on = here && j === this.r;
+      const pulse = 0.5 + 0.5 * Math.sin(now * 3.2);
+      this.doors.push({ t: tier.n, r: j, x, y: yF, w: dw, h: dh });
+      const arch = (grow: number) => {
+        const a = dw + grow;
+        c.beginPath(); c.moveTo(x - a, yF); c.lineTo(x - a, yF - dh + dw); c.arc(x, yF - dh + dw, a, Math.PI, 0); c.lineTo(x + a, yF); c.closePath();
+      };
+      if (solved) {
+        // the light of a lit chamber on the wall around its door
+        c.globalCompositeOperation = "lighter";
+        const r = u * (58 + 5 * Math.sin(now * 1.7 + j * 1.3)) * big;
+        const g = c.createRadialGradient(x, yF - dh * 0.5, 0, x, yF - dh * 0.5, r);
+        g.addColorStop(0, "rgba(255,206,110,0.42)"); g.addColorStop(1, "rgba(255,190,90,0)");
+        c.fillStyle = g; c.fillRect(x - r, yF - dh * 0.5 - r, r * 2, r * 2);
+        c.globalCompositeOperation = "source-over";
+      }
+      // the stone frame
+      arch(u * 4.5);
+      const fg = c.createLinearGradient(x - dw, 0, x + dw, 0);
+      fg.addColorStop(0, rgba(pal.floorEdge, 1)); fg.addColorStop(1, pal.mortar);
+      c.fillStyle = fg; c.fill();
+      c.strokeStyle = "rgba(0,0,0,0.4)"; c.lineWidth = lw(1); c.stroke();
+      arch(0);
+      if (solved) {
+        const g = c.createLinearGradient(0, yF - dh, 0, yF);
+        g.addColorStop(0, "#fff8dc"); g.addColorStop(0.5, "#f8d484"); g.addColorStop(1, "#dc9a3a");
+        c.fillStyle = g;
+      } else {
+        const g = c.createLinearGradient(0, yF - dh, 0, yF);
+        g.addColorStop(0, "#050409"); g.addColorStop(1, "#14101c");
+        c.fillStyle = g;
+      }
+      c.fill();
+      if (!solved) {
+        // depth: the inner side of the passage, and a first step catching a little light
+        c.save(); arch(0); c.clip();
+        c.fillStyle = "rgba(255,226,180,0.07)"; c.fillRect(x - dw, yF - dh, u * 3.5, dh);
+        c.fillStyle = "rgba(255,226,180,0.09)"; c.fillRect(x - dw, yF - u * 4, dw * 2, u * 4);
+        c.restore();
+      } else {
+        // an ankh in the lit doorway
+        c.strokeStyle = "rgba(122,70,12,0.85)"; c.lineWidth = lw(2); c.lineCap = "round";
+        const ay = yF - dh * 0.5;
+        c.beginPath(); c.ellipse(x, ay - u * 6, u * 3.2, u * 4.5, 0, 0, 6.283);
+        c.moveTo(x, ay - u * 1.5); c.lineTo(x, ay + u * 10); c.moveTo(x - u * 5, ay + u * 1.5); c.lineTo(x + u * 5, ay + u * 1.5); c.stroke();
+        c.lineCap = "butt";
+      }
+      arch(0);
+      c.strokeStyle = on ? rgba("#fff4cf", 0.85 + 0.15 * pulse) : rgba(GOLD, solved ? 0.9 : 0.38);
+      c.lineWidth = lw(on ? 2.2 : 1.2);
+      if (on) { c.shadowColor = GOLD; c.shadowBlur = u * (10 + 8 * pulse); }
+      c.stroke(); c.shadowBlur = 0;
+
+      if (def.exam) {
+        // the trial of the floor carries a star
+        const sy = yF - dh - u * 13, tw = 0.5 + 0.5 * Math.sin(now * 1.6);
+        c.fillStyle = rgba(GOLD, solved ? 1 : 0.55 + 0.2 * tw);
+        if (solved) { c.shadowColor = GOLD; c.shadowBlur = u * (6 + 6 * tw); }
+        c.beginPath();
+        for (let i = 0; i < 8; i++) { const rr = u * (i % 2 ? 2.2 : 6 + (solved ? tw : 0)); const a = (i / 8) * 6.283 - 1.571; c.lineTo(x + Math.cos(a) * rr, sy + Math.sin(a) * rr); }
+        c.closePath(); c.fill(); c.shadowBlur = 0;
+      }
+
+      if (on) {
+        // the chosen door: a ring of light that breathes, and a marker above it
+        const k = (now * 0.6) % 1;
+        arch(u * (5 + k * 12));
+        c.strokeStyle = rgba(GOLD, 0.5 * (1 - k)); c.lineWidth = lw(1.2); c.stroke();
+        const my = yF - dh - u * (def.exam ? 31 : 17) + Math.sin(now * 3) * u * 2.5;
+        c.fillStyle = "#fff1c4"; c.shadowColor = GOLD; c.shadowBlur = u * 10;
+        c.beginPath(); c.moveTo(x - u * 5.5, my - u * 4); c.lineTo(x + u * 5.5, my - u * 4); c.lineTo(x, my + u * 4); c.closePath(); c.fill();
+        c.shadowBlur = 0;
+        // motes rising in the doorway
+        for (let i = 0; i < 5; i++) {
+          const kk = (now * 0.35 + i / 5) % 1;
+          c.fillStyle = solved ? `rgba(150,90,20,${0.7 * Math.sin(kk * Math.PI)})` : `rgba(255,226,160,${0.75 * Math.sin(kk * Math.PI)})`;
+          c.beginPath(); c.arc(x + Math.sin(i * 2.3 + now * 1.3) * dw * 0.55, yF - u * 4 - kk * (dh - u * 12), lw(1.1), 0, 6.283); c.fill();
+        }
+      }
+    });
+
+    // ---- the floor: a lit top face and a darker edge towards us
+    const fg = c.createLinearGradient(0, yF, 0, yF + u * 10);
+    fg.addColorStop(0, pal.floorA); fg.addColorStop(0.42, pal.floorB); fg.addColorStop(0.44, pal.floorEdge); fg.addColorStop(1, pal.mortar);
+    c.fillStyle = fg; c.fillRect(x0, yF, x1 - x0, u * 10);
+    c.fillStyle = "rgba(0,0,0,0.38)"; c.fillRect(x0, yF, x1 - x0, u * 10);
+    c.strokeStyle = "rgba(0,0,0,0.3)"; c.lineWidth = lw(1);
+    c.beginPath();
+    for (let x = x0 + ((X(0) - x0) % (u * 37)); x < x1; x += u * 37) { c.moveTo(x, yF + u * 4.4); c.lineTo(x, yF + u * 10); }
+    c.stroke();
+    c.globalCompositeOperation = "lighter";
+    // light on the floor: under each torch, and spilling out of every lit door
+    torches.forEach((tx, i) => {
+      const f = 0.82 + 0.1 * Math.sin(now * 9.1 + i * 2.1) + 0.08 * Math.sin(now * 15.7 + i * 5);
+      const g = c.createLinearGradient(tx - u * 120, 0, tx + u * 120, 0);
+      g.addColorStop(0, "rgba(255,170,80,0)"); g.addColorStop(0.5, `rgba(255,180,90,${0.3 * f})`); g.addColorStop(1, "rgba(255,170,80,0)");
+      c.fillStyle = g; c.fillRect(tx - u * 120, yF, u * 240, u * 4.4);
+    });
+    tier.rooms.forEach((def, j) => {
+      const on = here && j === this.r;
+      if (!(def.id in save.solved) && !on) return;
+      const x = dxs[j], s = def.exam ? 1.22 : 1, lit = def.id in save.solved;
+      const a = lit ? 0.62 + 0.1 * Math.sin(now * 1.7 + j * 1.3) : 0.2;
+      const g = c.createLinearGradient(x - u * 42 * s, 0, x + u * 42 * s, 0);
+      g.addColorStop(0, "rgba(255,206,110,0)"); g.addColorStop(0.5, `rgba(255,214,130,${a})`); g.addColorStop(1, "rgba(255,206,110,0)");
+      c.fillStyle = g; c.fillRect(x - u * 42 * s, yF, u * 84 * s, u * 4.4);
+      if (lit) { c.fillStyle = `rgba(255,214,130,${a * 0.35})`; c.fillRect(x - u * 15 * s, yF + u * 4.4, u * 30 * s, u * 5.6); }
+    });
+    c.globalCompositeOperation = "source-over";
+
+    // shade under the ceiling and at both ends
+    const ag = c.createLinearGradient(0, y0, 0, y0 + u * 16);
+    ag.addColorStop(0, "rgba(0,0,0,0.55)"); ag.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = ag; c.fillRect(x0, y0, x1 - x0, u * 16);
+    for (const s of [0, 1]) {
+      const sg = c.createLinearGradient(s ? x1 : x0, 0, s ? x1 - u * 70 : x0 + u * 70, 0);
+      sg.addColorStop(0, "rgba(0,0,0,0.5)"); sg.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = sg; c.fillRect(s ? x1 - u * 70 : x0, y0, u * 70, yF - y0);
+    }
+
+    // ---- torch brackets and their flames
+    torches.forEach((tx, i) => {
+      c.fillStyle = "#1a120a";
+      c.beginPath(); c.moveTo(tx - u * 4.5, ty + u * 3); c.lineTo(tx + u * 4.5, ty + u * 3); c.lineTo(tx + u * 1.6, ty + u * 20); c.lineTo(tx - u * 1.6, ty + u * 20); c.closePath(); c.fill();
+      c.fillStyle = rgba(GOLD, 0.55); c.fillRect(tx - u * 5.5, ty + u * 2, u * 11, lw(1.6));
+      this.flame(c, tx, ty + u * 2, u * 7, now, i * 3.7 + tier.n);
+    });
+    // dust in the torchlight
+    c.globalCompositeOperation = "lighter";
+    for (let i = tier.n % 2; i < MOTES.length; i += 2) {
+      const m = MOTES[i];
+      const mx = (x0 + x1) / 2 + m.x * (x1 - x0) * 0.48 + Math.sin(now * m.f + m.p) * u * 6;
+      const my = yF - ((m.y + now * m.v) % 1) * (yF - y0 - u * 10);
+      let near = 0;
+      for (const tx of torches) near = Math.max(near, 1 - Math.abs(mx - tx) / (u * 150));
+      if (near <= 0) continue;
+      c.fillStyle = `rgba(255,214,150,${0.5 * near * (0.5 + 0.5 * Math.sin(now * m.f * 2 + m.p))})`;
+      c.fillRect(mx, my, lw(1.2), lw(1.2));
+    }
+    c.globalCompositeOperation = "source-over";
+    if (!here) { c.fillStyle = "rgba(6,5,10,0.34)"; c.fillRect(x0, y0, x1 - x0, yF - y0 + u * 10); }
+    c.restore();
+
+    // the gold line around the hall you stand in
+    c.strokeStyle = rgba(GOLD, here ? 0.5 : 0.16); c.lineWidth = lw(1.2);
+    c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 10, u * 3); c.stroke();
+
+    // its name, cut into the lintel
+    c.textBaseline = "middle"; c.textAlign = "left";
+    c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`;
+    c.fillStyle = rgba(TEAL, here ? 0.9 : 0.4);
+    const tw = spacedLeft(c, `TIER ${tier.n}`, x0 + u * 16, y0 + u * 14.5, u * 2.2);
+    c.fillStyle = rgba(GOLD, here ? 0.6 : 0.3);
+    diamond(c, x0 + u * 16 + tw + u * 11, y0 + u * 14, u * 2.4); c.fill();
+    c.fillStyle = rgba(GOLD, here ? 0.95 : 0.45);
+    spacedLeft(c, tier.name.toUpperCase(), x0 + u * 16 + tw + u * 22, y0 + u * 14.5, u * 2.2);
+
+    // numerals under the doors
+    c.textAlign = "center"; c.font = `600 ${u * 8.5}px ${FONT_DISPLAY}`;
+    tier.rooms.forEach((_, j) => {
+      const on = here && j === this.r;
+      c.fillStyle = on ? rgba(GOLD, 0.95) : "rgba(214,200,172,0.3)";
+      c.fillText(ROMAN[j] ?? String(j + 1), dxs[j], yF + u * 20);
+    });
+  }
+
+  private flame(c: C, x: number, y: number, r: number, now: number, seed: number) {
+    const f = 1 + 0.14 * Math.sin(now * 17 + seed) + 0.09 * Math.sin(now * 29.3 + seed * 2);
+    const sway = Math.sin(now * 6.3 + seed) * r * 0.22;
+    c.save(); c.globalCompositeOperation = "lighter";
+    const g = c.createRadialGradient(x, y - r * 0.5, 0, x, y - r * 0.5, r * 3.4);
+    g.addColorStop(0, "rgba(255,190,90,0.55)"); g.addColorStop(1, "rgba(255,150,50,0)");
+    c.fillStyle = g; c.fillRect(x - r * 3.5, y - r * 4, r * 7, r * 7);
+    c.restore();
+    const tongue = (k: number, hgt: number, col: string) => {
+      c.fillStyle = col;
+      c.beginPath(); c.moveTo(x - r * 0.55 * k, y);
+      c.bezierCurveTo(x - r * 0.75 * k, y - hgt * 0.45, x + sway * 0.4 - r * 0.2 * k, y - hgt * 0.7, x + sway, y - hgt);
+      c.bezierCurveTo(x + sway * 0.4 + r * 0.3 * k, y - hgt * 0.65, x + r * 0.75 * k, y - hgt * 0.4, x + r * 0.55 * k, y);
+      c.closePath(); c.fill();
+    };
+    tongue(1, r * 2.1 * f, "#ff8a2a"); tongue(0.7, r * 1.5 * f, "#ffc64a"); tongue(0.38, r * 0.95 * f, "#fff6d0");
+  }
+
+  // ------------------------------------------------------------ the stair up from a hall
+  private stairs(c: C, tier: Tier, X: (x: number) => number, Y: (y: number) => number, u: number, now: number) {
+    const s = stair(tier.n);
+    const up = this.open(tier.n + 1);
+    const pal = palette(tier.alien);
+    const here = tier.n === this.t, above = tier.n + 1 === this.t;
+    const lw = (k: number) => Math.max(1, u * k);
+    const hallH = FLOOR - CEIL, STEP = 10, steps = BH / STEP;
+    const ceilX = s.xBot + hallH;               // where the flight meets the ceiling
+    const yC = Y(s.yBot - hallH), yUp = Y(s.yTop);
+    const run = up ? steps : Math.floor(hallH / STEP);
+
+    if (up) {
+      // the shaft through the stone, lit from both ends
+      const head = 46;
+      c.beginPath(); c.moveTo(X(ceilX - head), yC + u); c.lineTo(X(ceilX + 2), yC + u); c.lineTo(X(s.xTop + 2), yUp - u); c.lineTo(X(s.xTop - head), yUp - u); c.closePath();
+      const g = c.createLinearGradient(0, yC, 0, yUp);
+      g.addColorStop(0, rgba(pal.wallLight, 1)); g.addColorStop(0.5, "#3a2a18"); g.addColorStop(1, rgba(palette(TIERS[tier.n + 1].alien).wallLight, 1));
+      c.fillStyle = g; c.fill();
+      c.strokeStyle = "rgba(0,0,0,0.5)"; c.lineWidth = lw(1.5); c.stroke();
+      // the opening in the floor above
+      c.fillStyle = "#0a0705"; c.fillRect(X(s.xTop - head), yUp - u, u * head, u * 11);
+      c.fillStyle = rgba(GOLD, 0.35); c.fillRect(X(s.xTop - head) - u * 2, yUp - u * 12, lw(1.5), u * 12);
+      c.fillRect(X(s.xTop - head) - u * 5, yUp - u * 13, u * 8, lw(1.6));
+    }
+    // the flight itself: solid under the steps while it is still in the hall
+    const yB = Y(s.yBot);
+    c.beginPath(); c.moveTo(X(s.xBot), yB);
+    for (let i = 0; i < run; i++) { c.lineTo(X(s.xBot + i * STEP), yB - (i + 1) * STEP * u); c.lineTo(X(s.xBot + (i + 1) * STEP), yB - (i + 1) * STEP * u); }
+    if (up) { c.lineTo(X(s.xTop + 2), yUp + u * 12); c.lineTo(X(ceilX + 14), yC); c.lineTo(X(ceilX), yC); }
+    c.lineTo(X(up ? ceilX : s.xBot + run * STEP), yB); c.closePath();
+    const sg = c.createLinearGradient(0, yUp, 0, yB);
+    sg.addColorStop(0, pal.wall); sg.addColorStop(1, rgba(pal.floorEdge, 1));
+    c.fillStyle = sg; c.fill();
+    c.fillStyle = `rgba(0,0,0,${here ? 0.18 : 0.42})`; c.fill();
+    // treads
+    c.beginPath(); c.moveTo(X(s.xBot), yB);
+    for (let i = 0; i < run; i++) { c.lineTo(X(s.xBot + i * STEP), yB - (i + 1) * STEP * u); c.lineTo(X(s.xBot + (i + 1) * STEP), yB - (i + 1) * STEP * u); }
+    c.strokeStyle = up ? rgba(GOLD, here || above ? 0.9 : 0.4) : "rgba(255,226,180,0.16)";
+    c.lineWidth = lw(1.5); c.lineJoin = "miter";
+    if (up && (here || above)) { c.shadowColor = GOLD; c.shadowBlur = u * 7; }
+    c.stroke(); c.shadowBlur = 0;
+
+    if (up) {
+      // a glimmer that climbs the steps, to say: this way
+      if (here) {
+        const k = (now * 0.45) % 1;
+        const i = Math.floor(k * steps);
+        c.fillStyle = rgba("#fff4cf", 0.9 * Math.sin(k * Math.PI));
+        c.shadowColor = GOLD; c.shadowBlur = u * 10;
+        c.fillRect(X(s.xBot + i * STEP), yB - (i + 1) * STEP * u - lw(1), u * STEP, lw(2));
+        c.shadowBlur = 0;
+      }
+    } else {
+      // not open yet: sand has poured down the flight
+      c.beginPath(); c.moveTo(X(ceilX - 40), yC);
+      c.quadraticCurveTo(X(ceilX - 44), yC + u * 30, X(s.xBot + 30), yB - u * 30);
+      c.lineTo(X(s.xBot + 40), yB - u * 40); c.lineTo(X(ceilX), yC); c.closePath();
+      const dg = c.createLinearGradient(0, yC, 0, yB - u * 30);
+      dg.addColorStop(0, "#4a3923"); dg.addColorStop(1, "#7a6040");
+      c.fillStyle = dg; c.fill();
+      for (let i = 0; i < 4; i++) {
+        const kk = (now * 0.8 + i * 0.25) % 1;
+        c.fillStyle = `rgba(236,204,150,${0.5 * (1 - kk)})`;
+        c.fillRect(X(s.xBot + 30 - kk * 26 + i * 2), yB - u * (30 - kk * 26 + i * 2) - lw(2), lw(1.3), lw(1.3));
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ panels, hints, the banner
+  private hud(c: C, w: number, h: number, u: number, now: number) {
     const tier = TIERS[this.t];
     const def = tier.rooms[this.r];
     const lit = tier.rooms.filter((q) => q.id in save.solved).length;
-    const px = u * 44, py = h - u * 128;
-    c.fillStyle = "rgba(8,9,16,0.72)";
-    c.beginPath(); c.roundRect(px - u * 20, py - u * 30, u * 520, u * 136, u * 8); c.fill();
-    c.strokeStyle = rgba(GOLD, 0.3); c.lineWidth = Math.max(1, u); c.stroke();
-    c.textAlign = "left"; c.textBaseline = "middle";
-    c.font = `600 ${u * 11}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.9);
-    c.fillText(`TIER ${tier.n}  ·  ${tier.name.toUpperCase()}`.split("").join("\u200a"), px, py - u * 8);
-    c.font = `600 ${u * 28}px ${FONT_DISPLAY}`; c.fillStyle = GOLD;
-    c.fillText(def.name.toUpperCase().split("").join("\u200a"), px, py + u * 24);
-    body(c, u, 18, true); c.fillStyle = "rgba(226,212,184,0.8)";
-    const best = save.solved[def.id];
-    c.fillText(best !== undefined ? `Lit in ${best} moves` : def.exam ? "The trial of this floor. Unlit." : "Unlit", px, py + u * 56);
-    c.font = `500 ${u * 11}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(200,188,160,0.6)";
-    c.fillText(`${lit} OF ${tier.rooms.length} CHAMBERS LIT   ·   ${Math.min(tier.need, tier.rooms.length)} OPEN THE STAIR`, px, py + u * 84);
+    const need = Math.min(tier.need, tier.rooms.length);
+    c.textBaseline = "middle";
 
-    c.textAlign = "right";
-    c.fillText("ARROWS  CHOOSE     ENTER  GO IN     ESC  TITLE", w - u * 28, h - u * 24);
-    c.textAlign = "left"; c.font = `600 ${u * 16}px ${FONT_DISPLAY}`; c.fillStyle = rgba(GOLD, 0.7);
-    c.fillText("P E N U M R A", u * 28, u * 34);
+    // ---- the foot of the screen: one dark band with a gold line along its top
+    const sy = h - u * 112;
+    {
+      const g = c.createLinearGradient(0, sy - u * 46, 0, h);
+      g.addColorStop(0, "rgba(5,6,12,0)"); g.addColorStop(0.3, "rgba(5,6,12,0.86)"); g.addColorStop(1, "rgba(4,5,10,0.97)");
+      c.fillStyle = g; c.fillRect(0, sy - u * 46, w, h - sy + u * 46);
+      ornament(c, w / 2, sy, w / 2 - u * 170, u, 0.8);
+    }
+
+    // what is chosen (left)
+    const tx = u * 36;
+    const k = ease((now - this.selAt) / 0.28);
+    c.textAlign = "left";
+    c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.92);
+    spacedLeft(c, `TIER ${tier.n}  ·  ${tier.name.toUpperCase()}  ·  CHAMBER ${ROMAN[this.r] ?? this.r + 1}`, tx, sy + u * 26, u * 2.2);
+    c.globalAlpha = k;
+    const slide = (1 - k) * u * 8;
+    c.font = `600 ${u * 27}px ${FONT_DISPLAY}`;
+    c.fillStyle = goldFill(c, sy + u * 56, u * 27);
+    const nw = spacedLeft(c, def.name.toUpperCase(), tx + slide, sy + u * 56, u * 2.5);
+    const best = save.solved[def.id];
+    body(c, u, 19, true); c.fillStyle = "rgba(232,218,190,0.8)";
+    c.fillText(best !== undefined ? `lit in ${best} moves` : def.exam ? "the trial of this floor, unlit" : "unlit", tx + slide + nw + u * 20, sy + u * 58);
+    c.globalAlpha = 1;
+    // one lozenge for each chamber of the floor
+    const y2 = sy + u * 88;
+    tier.rooms.forEach((q, j) => {
+      const dx = tx + u * 5 + j * u * 15, on = j === this.r;
+      diamond(c, dx, y2, u * (on ? 4.6 : 3.8), 1.3);
+      if (q.id in save.solved) { c.fillStyle = rgba(GOLD, 0.95); c.fill(); }
+      else { c.strokeStyle = rgba(GOLD, 0.45); c.lineWidth = Math.max(1, u); c.stroke(); }
+      if (on) { c.fillStyle = rgba("#fff4cf", 0.9); c.fillRect(dx - u * 3.5, y2 + u * 9, u * 7, Math.max(1, u * 1.2)); }
+      if (j === need - 1 && need < tier.rooms.length) {
+        // the mark after the last chamber needed for the stair
+        c.fillStyle = rgba(TEAL, 0.7); c.fillRect(dx + u * 7, y2 - u * 7, Math.max(1, u), u * 14);
+      }
+    });
+    c.font = `500 ${u * 10}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(206,194,166,0.7)";
+    const stairOpen = tier.n < TIERS.length - 1 && this.open(tier.n + 1);
+    const note = `${lit} OF ${tier.rooms.length} LIT   ·   ` + (stairOpen ? "THE STAIR IS OPEN" : lit >= need ? "THE STAIR GOES ON INTO SAND" : `${need - lit} MORE OPEN THE STAIR`);
+    spacedLeft(c, note, tx + tier.rooms.length * u * 15 + u * 14, y2 + u * 0.5, u * 1.6);
+
+    // where you are in the pyramid (right)
+    const pcx = w - u * 98;
+    {
+      const top = sy - u * 26, bot = sy + u * 82, hw = u * 62;
+      const capB = top + (bot - top) * 0.16;
+      const n = TIERS.length, sh = (bot - capB) / n;
+      const wAt = (y: number) => ((y - top) / (bot - top)) * hw;
+      const breath = 0.5 + 0.5 * Math.sin(now * 0.9);
+      const hg = c.createRadialGradient(pcx, top + u * 5, 0, pcx, top + u * 5, u * 30);
+      hg.addColorStop(0, rgba(TEAL, 0.42 + 0.14 * breath)); hg.addColorStop(1, rgba(TEAL, 0));
+      c.fillStyle = hg; c.fillRect(pcx - u * 30, top - u * 25, u * 60, u * 60);
+      c.fillStyle = rgba(GOLD, 0.95);
+      c.beginPath(); c.moveTo(pcx, top); c.lineTo(pcx + wAt(capB - u), capB - u); c.lineTo(pcx - wAt(capB - u), capB - u); c.closePath(); c.fill();
+      for (const tr of TIERS) {
+        const ya = capB + (n - 1 - tr.n) * sh + u * 0.7, yb = ya + sh - u * 1.4;
+        const open = this.open(tr.n), cur = tr.n === this.t;
+        const slice = () => { c.beginPath(); c.moveTo(pcx - wAt(ya), ya); c.lineTo(pcx + wAt(ya), ya); c.lineTo(pcx + wAt(yb), yb); c.lineTo(pcx - wAt(yb), yb); c.closePath(); };
+        slice();
+        c.fillStyle = open ? rgba(GOLD, cur ? 0.28 : 0.16) : tr.rooms.length ? "rgba(214,200,172,0.16)" : "rgba(214,200,172,0.08)";
+        c.fill();
+        if (open && tr.rooms.length) {
+          // filled from the left as its chambers are lit
+          const frac = tr.rooms.filter((q) => q.id in save.solved).length / tr.rooms.length;
+          c.save(); slice(); c.clip();
+          c.fillStyle = rgba(GOLD, cur ? 0.95 : 0.6);
+          c.fillRect(pcx - wAt(yb), ya, wAt(yb) * 2 * frac, yb - ya);
+          c.restore();
+        }
+        if (cur) {
+          slice(); c.strokeStyle = rgba("#fff4cf", 0.95); c.lineWidth = Math.max(1, u * 1.1);
+          c.shadowColor = GOLD; c.shadowBlur = u * 8; c.stroke(); c.shadowBlur = 0;
+          // a pointer at its side
+          const my = (ya + yb) / 2, mx = pcx - wAt(yb) - u * (9 + 1.5 * Math.sin(now * 3));
+          c.fillStyle = "#fff1c4";
+          c.beginPath(); c.moveTo(mx + u * 5, my); c.lineTo(mx, my - u * 3.6); c.lineTo(mx, my + u * 3.6); c.closePath(); c.fill();
+        }
+      }
+      c.textAlign = "center";
+      c.font = `600 ${u * 9}px ${FONT_DISPLAY}`; c.fillStyle = rgba(GOLD, 0.8);
+      spaced(c, `TIER ${tier.n} OF ${TIERS.length - 1}`, pcx, sy + u * 98, u * 1.8);
+    }
+    // what this floor is, and the keys
+    const rx = w - u * 196;
+    c.textAlign = "right"; body(c, u, 18, true); c.fillStyle = "rgba(226,212,184,0.6)";
+    c.fillText(tier.blurb, rx, sy + u * 34);
+    keyHints(c, u, rx, sy + u * 80, [["ARROWS", "CHOOSE"], ["ENTER", "GO IN"], ["ESC", "TITLE"]]);
+
+    // ---- the name of the game, top left, on a shade of its own
+    {
+      const g = c.createLinearGradient(0, 0, 0, u * 84);
+      g.addColorStop(0, "rgba(4,5,10,0.92)"); g.addColorStop(0.5, "rgba(4,5,10,0.6)"); g.addColorStop(1, "rgba(4,5,10,0)");
+      c.fillStyle = g; c.fillRect(0, 0, w, u * 84);
+    }
+    c.textAlign = "left"; c.font = `600 ${u * 16}px ${FONT_DISPLAY}`;
+    c.fillStyle = rgba(GOLD, 0.8);
+    c.shadowColor = "rgba(0,0,0,0.8)"; c.shadowBlur = u * 6;
+    diamond(c, u * 34, u * 33, u * 4); c.fill();
+    spacedLeft(c, "PENUMRA", u * 50, u * 34, u * 9);
+    c.shadowBlur = 0;
 
     if (this.banner && now > this.bannerAt) {
       const t = now - this.bannerAt;
-      const a = Math.min(1, t / 0.5) * Math.max(0, Math.min(1, (6 - t) / 1));
+      const a = ease(t / 0.6) * clamp01((6 - t) / 1);
       if (a > 0) {
-        c.globalAlpha = a; c.textAlign = "center";
-        c.fillStyle = "rgba(6,6,12,0.7)"; c.fillRect(0, u * 86, w, u * 64);
-        c.font = `600 ${u * 22}px ${FONT_DISPLAY}`; c.fillStyle = "#fff1c4"; c.shadowColor = GOLD; c.shadowBlur = u * 20;
-        spaced(c, this.banner.toUpperCase(), w / 2, u * 118, u * 4);
+        const by = u * 120, bh = u * 74;
+        c.globalAlpha = a;
+        const g = c.createLinearGradient(0, 0, w, 0);
+        g.addColorStop(0, "rgba(6,6,12,0)"); g.addColorStop(0.25, "rgba(6,6,12,0.82)"); g.addColorStop(0.75, "rgba(6,6,12,0.82)"); g.addColorStop(1, "rgba(6,6,12,0)");
+        c.fillStyle = g; c.fillRect(0, by - bh / 2, w, bh);
+        const open = easeOut(t / 1.2);
+        ornament(c, w / 2, by - bh / 2, u * 420 * open, u, a);
+        ornament(c, w / 2, by + bh / 2, u * 420 * open, u, a);
+        c.textAlign = "center";
+        c.font = `600 ${u * 22}px ${FONT_DISPLAY}`;
+        c.fillStyle = goldFill(c, by, u * 22, 1); c.shadowColor = GOLD; c.shadowBlur = u * 20;
+        spaced(c, this.banner.toUpperCase(), w / 2, by + u, u * (4 + (1 - open) * 4));
         c.shadowBlur = 0; c.globalAlpha = 1;
       }
     }
