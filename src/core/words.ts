@@ -1,11 +1,12 @@
 // The vocabulary. A word's part of speech is its color: nouns red, properties blue, modifiers green.
 
-export type Color = "red" | "blue" | "green" | "white";
+export type Color = "red" | "blue" | "green" | "white" | "fire";
 
 export const NOUNS = [
   "SEEKER", "WALL", "ROCK", "ANKH", "STATUE", "SCARAB", "DOOR", "STAR", "RATS",
   "WATER", "SAND", "LAMP", "MIRROR", "GLASS", "GLYPH", "SLEEPER", "SHADOW",
   "CRYSTAL", "PLATE", "GATE",
+  "ICE", "COAL", "WOOD", "STEAM", "FLOE", "BRAZIER",
 ] as const;
 
 export const PROPS = [
@@ -41,7 +42,9 @@ export function reverseWord(text: string): string {
 export type Kind =
   | "seeker" | "rock" | "ankh" | "statue" | "scarab" | "door" | "star" | "rats"
   | "water" | "sand" | "lamp" | "mirror" | "glass" | "glyph" | "sleeper"
-  | "crystal" | "plate" | "gate";
+  | "crystal" | "plate" | "gate"
+  // materials: things that react with things (see "Materials" in docs/PUZZLE_BRIEF.md)
+  | "ice" | "coal" | "wood" | "steam" | "floe" | "brazier";
 
 /** The noun that names each kind of object. */
 export const NOUN_OF: Record<Kind, string> = {
@@ -49,9 +52,13 @@ export const NOUN_OF: Record<Kind, string> = {
   door: "DOOR", star: "STAR", rats: "RATS", water: "WATER", sand: "SAND", lamp: "LAMP",
   mirror: "MIRROR", glass: "GLASS", glyph: "GLYPH", sleeper: "SLEEPER",
   crystal: "CRYSTAL", plate: "PLATE", gate: "GATE",
+  ice: "ICE", coal: "COAL", wood: "WOOD", steam: "STEAM", floe: "FLOE", brazier: "BRAZIER",
 };
 
 /** Tall things stop light and cast shadows (rule 7). */
-export const TALL_KINDS = new Set<Kind>(["seeker", "rock", "statue", "lamp", "sleeper"]);
+export const TALL_KINDS = new Set<Kind>(["seeker", "rock", "statue", "lamp", "sleeper", "ice", "wood", "steam", "brazier"]);
 /** Things you cannot walk into without a rule saying so. */
-export const SOLID_KINDS = new Set<Kind>(["seeker", "rock", "statue", "lamp", "sleeper", "glass", "mirror", "crystal"]);
+export const SOLID_KINDS = new Set<Kind>(["seeker", "rock", "statue", "lamp", "sleeper", "glass", "mirror", "crystal", "ice", "coal", "wood", "brazier"]);
+
+/** Materials: the kinds whose nature can change in play (ice melts, water freezes, wood burns...). */
+export const MATERIAL_KINDS = new Set<Kind>(["water", "ice", "coal", "wood", "steam", "floe", "brazier"]);

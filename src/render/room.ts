@@ -197,7 +197,7 @@ export class RoomView {
     b.clearRect(0, 0, st.width, st.height);
     b.drawImage(st, 0, 0);
     b.setTransform(1, 0, 0, 1, pad - ox, pad - oy);
-    for (const e of s.ents) if (e.kind === "water") {
+    for (const e of s.ents) if (e.kind === "water" || e.kind === "floe") {
       const [x, y, v] = pos(e);
       if (v.alpha < 0.02) continue;
       b.globalAlpha = v.alpha; drawWater(b, x, y, T, now, e.id); b.globalAlpha = 1;
@@ -279,10 +279,10 @@ export class RoomView {
     }
     const look = (e: Ent, v: Vis) => {
       const d = Math.abs(e.x - v.x) + Math.abs(e.y - v.y);
-      const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && o.kind !== "water" && o.kind !== "sand" && o.kind !== "gate");
+      const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && o.kind !== "water" && o.kind !== "sand" && o.kind !== "gate" && o.kind !== "steam" && o.kind !== "floe");
       return { t: now, alpha: v.alpha, active: glyphLit.has(e.id), open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held };
     };
-    const LOW = new Set(["plate", "gate", "door", "sand", "ankh", "star", "rats", "scarab", "glyph"]);
+    const LOW = new Set(["plate", "gate", "door", "sand", "ankh", "star", "rats", "scarab", "glyph", "floe", "coal"]);
     const reach = (now - this.born) * 16 - 4;
     this.words(c, ox, oy, win, reach);
     this.beams(c, ox, oy, now, win, reach);
@@ -469,7 +469,8 @@ export class RoomView {
       if (e.dead) continue;
       const v = this.vis.get(e.id);
       const x = o + ((v?.x ?? e.x) + 0.5) * LM, y = o + ((v?.y ?? e.y) + 0.5) * LM;
-      if (e.kind === "lamp") glow(x, y, LM * 2.2, BEAM_RGB[e.color!], 0.55);
+      if (e.kind === "lamp" || (e.kind === "brazier" && e.burning)) glow(x, y, LM * 2.2, BEAM_RGB[e.color!], 0.55);
+      else if (e.kind === "coal" && has(e, P.HOT)) glow(x, y, LM * 1.6, [255, 130, 50], 0.45);
       else if (e.kind === "ankh") glow(x, y, LM * 1.5, [255, 215, 120], 0.35);
       else if (e.kind === "star") glow(x, y, LM * 1.6, [255, 245, 170], 0.4);
       else if (e.kind === "crystal") glow(x, y, LM * 1.4, [170, 235, 255], 0.3);
