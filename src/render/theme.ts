@@ -83,20 +83,22 @@ export function hashText(text: string) {
 }
 
 /**
- * The sign that joins a rule: a ray of light with a lozenge at its heart. It stands where a word
- * would ("SCARAB ◇ YOU"), in the slot from x to x + w, centred on y.
+ * What joins the two words of a rule: no word, only a beam of light running from one to the other.
+ * It fills the slot from x to x + w, centred on y.
  */
 export function beamMark(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color = "#fff1c4") {
   c.save();
-  const cx = x + w / 2, r = h * 0.3;
-  const g = c.createLinearGradient(x, 0, x + w, 0);
-  g.addColorStop(0, rgba(color, 0)); g.addColorStop(0.25, rgba(color, 0.9)); g.addColorStop(0.75, rgba(color, 0.9)); g.addColorStop(1, rgba(color, 0));
-  c.shadowColor = color; c.shadowBlur = h * 0.5;
-  c.fillStyle = g; c.fillRect(x - w * 0.08, y - Math.max(0.75, h * 0.055), w * 1.16, Math.max(1.5, h * 0.11));
-  c.fillStyle = color;
-  c.beginPath(); c.moveTo(cx - r * 0.72, y); c.lineTo(cx, y - r); c.lineTo(cx + r * 0.72, y); c.lineTo(cx, y + r); c.closePath(); c.fill();
+  const x0 = x - w * 0.12, x1 = x + w * 1.12, t = Math.max(1.5, h * 0.13);
+  const g = c.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, rgba(color, 0)); g.addColorStop(0.18, rgba(color, 0.95)); g.addColorStop(0.82, rgba(color, 0.95)); g.addColorStop(1, rgba(color, 0));
+  // the glow, then the ray, then its white core
+  c.globalAlpha *= 0.35; c.fillStyle = g; c.fillRect(x0, y - t * 2, x1 - x0, t * 4);
+  c.globalAlpha /= 0.35;
+  c.shadowColor = color; c.shadowBlur = h * 0.55;
+  c.fillRect(x0, y - t / 2, x1 - x0, t);
   c.shadowBlur = 0;
-  c.fillStyle = "rgba(255,255,255,0.9)";
-  c.beginPath(); c.arc(cx, y, Math.max(0.6, r * 0.22), 0, Math.PI * 2); c.fill();
+  const k = c.createLinearGradient(x0, 0, x1, 0);
+  k.addColorStop(0.15, "rgba(255,255,255,0)"); k.addColorStop(0.5, "rgba(255,255,255,0.95)"); k.addColorStop(0.85, "rgba(255,255,255,0)");
+  c.fillStyle = k; c.fillRect(x0, y - t * 0.2, x1 - x0, t * 0.4);
   c.restore();
 }
