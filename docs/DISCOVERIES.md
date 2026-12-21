@@ -174,10 +174,10 @@ machinery (tier 5 up). Steam goes anywhere water and heat meet.
 | X13 | A ring and its twin are one place: step in, step out of the other | high | 5 | m-6 | Taught |
 | X14 | Sliding ice keeps going out of the twin ring, so you can throw it where you could never push it | high | 5 or 6 | m-6 | Taught |
 | X15 | A beam goes into a ring and out of its twin, word and all; something tall on the twin stops it | high | 6 | *(room to be set)* | Taught |
-| X16 | Wood is a crate you can push, and next to heat it becomes a coal where you put it | low | 3 or 4 | *(room to be set)* | Taught |
-| X17 | Fire runs down a touching line of wood in one turn: a fuse | low | 4 | *(room to be set)* | Taught |
-| X18 | A cold brazier is kindled by heat and then is a lamp, and hot itself | low | 4 | *(room to be set)* | Taught |
-| X19 | Burnt wood is coal: low, so light passes, but solid, so you can wall yourself out with your own fuse | low | 4 or 5 | *(room to be set)* | Demanded |
+| X16 | Wood is a crate you can push, and next to heat it becomes a coal where you put it | low | 3 or 4 | m-5 | Taught |
+| X17 | Fire runs down a touching line of wood in one turn: a fuse | low | 4 | m-5 | Taught |
+| X18 | A cold brazier is kindled by heat and then is a lamp, and hot itself | low | 4 | m-5 | Taught |
+| X19 | Burnt wood is coal: low, so light passes, but solid, so you can wall yourself out with your own fuse | low | 4 or 5 | m-5 | Demanded |
 | X20 | Sand stops a slide | low | 4 | *(room to be set)* | Offered |
 | X21 | Heat melts a floe back to water, and whatever stood on it drowns (or fills it, if it is a rock) | high | 6 | *(room to be set)* | Taught |
 | X22 | The light can give heat: a rock lit HOT melts ice, and your hands can no longer push it | high | 6 or 7 | *(room to be set)* | Taught |
