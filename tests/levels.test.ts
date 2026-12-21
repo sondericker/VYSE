@@ -10,7 +10,7 @@ describe("every room can be solved", () => {
   const only = process.env.ROOMS;
   for (const def of ALL_LEVELS.filter((d) => !only || d.id.startsWith(only))) {
     it(`${def.id} ${def.name}`, () => {
-      const r = solve(buildState(def));
+      const r = solve(buildState(def), 1500000);
       lines.push(`${def.id.padEnd(5)} ${def.name.padEnd(22)} ${r.solved ? String(r.moves.length).padStart(3) + " moves  " + movesText(r.moves) : "NOT SOLVED"}  (${r.states} positions)`);
       expect(r.solved).toBe(true);
     }, 120000);

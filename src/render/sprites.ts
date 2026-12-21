@@ -1512,6 +1512,42 @@ function portal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 }
 
 /** Draw one object centred on (x, y) in a tile of size T. Water is drawn with the floor. */
+/** A star-well (tier 4): a round shaft rimmed with gold stars; twins share the colour of their iris. */
+function well(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const lw = Math.max(1.2, T * 0.03);
+  const R = T * 0.4;
+  // the shaft
+  const g = c.createRadialGradient(x, y, T * 0.02, x, y, R);
+  g.addColorStop(0, "#02030a"); g.addColorStop(0.7, "#0b1020"); g.addColorStop(1, "#2a2236");
+  c.fillStyle = g; c.strokeStyle = "#1a1208"; c.lineWidth = lw;
+  c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill(); c.stroke();
+  // the rim of gold stars
+  c.fillStyle = "#f0d48a";
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * TAU, sx = x + Math.cos(a) * R * 0.86, sy = y + Math.sin(a) * R * 0.86;
+    c.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const b = a + (i / 5) * TAU, rr2 = T * 0.028;
+      c.lineTo(sx + Math.cos(b) * rr2, sy + Math.sin(b) * rr2);
+      c.lineTo(sx + Math.cos(b + TAU / 10) * rr2 * 0.45, sy + Math.sin(b + TAU / 10) * rr2 * 0.45);
+    }
+    c.closePath(); c.fill();
+  }
+  // the iris: six blades of teal light turning in the dark
+  const hue = hashPair(e.word ?? "h");
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  c.strokeStyle = `hsla(${hue},90%,65%,0.75)`; c.lineWidth = Math.max(1, T * 0.03); c.lineCap = "round";
+  const turn = L.t * 0.8;
+  for (let k = 0; k < 6; k++) {
+    const a = turn + (k / 6) * TAU;
+    c.beginPath(); c.arc(x, y, R * 0.45, a, a + 0.7); c.stroke();
+  }
+  glow(c, x, y, R * 0.5, [80, 230, 220], 0.25 + 0.1 * Math.sin(L.t * 2.3 + e.id));
+  c.restore();
+}
+const hashPair = (p: string) => { let h = 0; for (const ch of p) h = (h * 31 + ch.charCodeAt(0)) % 360; return (170 + h) % 360; };
+
 export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   c.save();
   GA = L.alpha;
@@ -1540,6 +1576,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "steam": steam(c, e, x, y, T, L); break;
     case "brazier": brazier(c, e, x, y, T, L); break;
     case "portal": portal(c, e, x, y, T, L); break;
+    case "well": well(c, e, x, y, T, L); break;
   }
   c.restore(); // line caps, joins, shadows, clips and composite mode all go back
   c.globalAlpha = 1;

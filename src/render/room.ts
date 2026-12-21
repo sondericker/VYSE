@@ -297,7 +297,7 @@ export class RoomView {
       const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && o.kind !== "water" && o.kind !== "sand" && o.kind !== "gate" && o.kind !== "steam" && o.kind !== "floe");
       return { t: now, alpha: v.alpha, active: glyphLit.has(e.id), open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held };
     };
-    const LOW = new Set(["plate", "gate", "door", "sand", "ankh", "star", "rats", "scarab", "glyph", "floe", "coal", "portal"]);
+    const LOW = new Set(["plate", "gate", "door", "sand", "ankh", "star", "rats", "scarab", "glyph", "floe", "coal", "portal", "well"]);
     const reach = (now - this.born) * 16 - 4;
     this.words(c, ox, oy, win, reach);
     this.beams(c, ox, oy, now, win, reach);
@@ -476,7 +476,7 @@ export class RoomView {
     for (const q of s.segs) {
       const col = BEAM_RGB[q.color];
       const [x0, y0, x1, y1] = segLine(q, LM, o, o);
-      c.strokeStyle = rgba(col, q.text ? 0.15 : 0.07);
+      c.strokeStyle = rgba(col, q.text ? 0.15 : q.color === "fire" ? 0.22 : 0.07);
       c.lineWidth = LM * 1.25;
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
     }
@@ -544,12 +544,19 @@ export class RoomView {
       const garbled = q.text && !q.word;
       let a = q.text ? 1 : 0.42;
       if (garbled) a = 0.45 + 0.12 * Math.sin(now * 31 + q.x * 3 + q.y);
+      const fire = q.color === "fire";
+      if (fire) {
+        // the killing light: full strength, a wide red heat around it, and it never holds still
+        a = 0.9 + 0.1 * Math.sin(now * 37 + q.x * 5 + q.y * 3) + 0.06 * Math.sin(now * 61 + q.y);
+        c.strokeStyle = `rgba(255,60,20,${0.13 * a * kindle})`; c.lineWidth = T * (0.62 + 0.05 * Math.sin(now * 23 + q.x));
+        c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      }
       a *= kindle;
       c.strokeStyle = rgba(col, 0.07 * a); c.lineWidth = T * 0.36;
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
       c.strokeStyle = rgba(col, 0.16 * a); c.lineWidth = T * 0.16;
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-      c.strokeStyle = rgba(col, 0.55 * a); c.lineWidth = T * 0.07;
+      c.strokeStyle = rgba(col, 0.55 * a); c.lineWidth = T * (fire ? 0.11 : 0.07);
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
       c.strokeStyle = `rgba(255,255,255,${0.6 * a})`; c.lineWidth = Math.max(1, T * 0.022);
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();

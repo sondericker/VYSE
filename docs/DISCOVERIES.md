@@ -154,7 +154,7 @@ The piece the first players never understood. Its uses must be necessary, not de
 
 Light is one system among several. These pieces react with each other on their own, and the light
 can add to them or take from them. The rules are in [PUZZLE_BRIEF.md](PUZZLE_BRIEF.md) under
-"Materials". The showcase rooms `m-1` to `m-8` are in `levels/materials.ts`; they are proofs of the
+"Materials". The showcase rooms are now in the game: Kindling is 3-2, and the rest are tier 5 (5-1 to 5-7); they are proofs of the
 system, not yet placed in a tier, so the Room column names the showcase room that teaches it and the
 Tier column says where it should be found.
 
@@ -166,30 +166,30 @@ machinery (tier 5 up). Steam goes anywhere water and heat meet.
 
 | # | The player finds out that... | Low / high | Tier | Room | Kind |
 | --- | --- | --- | --- | --- | --- |
-| X1 | Pushed ice slides until something stops it, so you have to give it something to stop against | high | 4 | m-1 | Taught |
-| X2 | Hands do not touch a coal; pushing a rock into it moves it | low | 3 or 4 | m-2 | Taught |
-| X3 | Coal melts the ice beside it (ice never comes to rest next to a coal) | low + high | 4 | m-2 | Taught |
-| X4 | Ice pushed into water is not lost: it freezes the first water it meets into a floe you can cross | high | 4 | m-3 | Taught |
-| X5 | A second ice glides over the first floe and freezes the next water; so does anything over a floe | high | 4 | m-3 | Taught |
-| X6 | A floe is slippery: you slide across it and off the far side, into the river if that is what is there | high | 4 | m-3 | Taught |
-| X7 | A coal pushed into water boils it away and goes out; the steam it leaves can be walked through | low | 3 or 4 | m-4 | Taught |
-| X8 | Steam stops light: a shadow you can put where there was water | low | 4 | m-4 | Taught |
-| X9 | Some light kills: standing in it burns you; a rock in it is shelter, and pushing a rock up the beam shelters you as you go | high | 4 or 5 | m-4, m-7 | Taught |
-| X10 | Killing light melts ice and burns wood to coal, so neither is shelter; a sinking rock is no shelter either | high | 5 | m-4, m-7 | Taught |
-| X11 | Killing light is heat: it melts what you need melted, if you let it reach | high | 5 | m-7 | Taught |
-| X12 | Ice is a pusher that can go where you cannot stand: it shoves a rock out of a beam and melts there | high | 5 | m-7 | Taught |
-| X13 | A ring and its twin are one place: step in, step out of the other | high | 5 | m-6 | Taught |
-| X14 | Sliding ice keeps going out of the twin ring, so you can throw it where you could never push it | high | 5 or 6 | m-6 | Taught |
+| X1 | Pushed ice slides until something stops it, so you have to give it something to stop against | high | 4 | 5-1 | Taught |
+| X2 | Hands do not touch a coal; pushing a rock into it moves it | low | 3 or 4 | 5-2 | Taught |
+| X3 | Coal melts the ice beside it (ice never comes to rest next to a coal) | low + high | 4 | 5-2 | Taught |
+| X4 | Ice pushed into water is not lost: it freezes the first water it meets into a floe you can cross | high | 4 | 5-3 | Taught |
+| X5 | A second ice glides over the first floe and freezes the next water; so does anything over a floe | high | 4 | 5-3 | Taught |
+| X6 | A floe is slippery: you slide across it and off the far side, into the river if that is what is there | high | 4 | 5-3 | Taught |
+| X7 | A coal pushed into water boils it away and goes out; the steam it leaves can be walked through | low | 3 or 4 | 5-4 | Taught |
+| X8 | Steam stops light: a shadow you can put where there was water | low | 4 | 5-4 | Taught |
+| X9 | Some light kills: standing in it burns you; a rock in it is shelter, and pushing a rock up the beam shelters you as you go | high | 4 or 5 | 5-4, 5-6 | Taught |
+| X10 | Killing light melts ice and burns wood to coal, so neither is shelter; a sinking rock is no shelter either | high | 5 | 5-4, 5-6 | Taught |
+| X11 | Killing light is heat: it melts what you need melted, if you let it reach | high | 5 | 5-6 | Taught |
+| X12 | Ice is a pusher that can go where you cannot stand: it shoves a rock out of a beam and melts there | high | 5 | 5-6 | Taught |
+| X13 | A ring and its twin are one place: step in, step out of the other | high | 5 | 5-5 | Taught |
+| X14 | Sliding ice keeps going out of the twin ring, so you can throw it where you could never push it | high | 5 or 6 | 5-5 | Taught |
 | X15 | A beam goes into a ring and out of its twin, word and all; something tall on the twin stops it | high | 6 | *(room to be set)* | Taught |
-| X16 | Wood is a crate you can push, and next to heat it becomes a coal where you put it | low | 3 or 4 | m-5 | Taught |
-| X17 | Fire runs down a touching line of wood in one turn: a fuse | low | 4 | m-5 | Taught |
-| X18 | A cold brazier is kindled by heat and then is a lamp, and hot itself | low | 4 | m-5 | Taught |
-| X19 | Burnt wood is coal: low, so light passes, but solid, so you can wall yourself out with your own fuse | low | 4 or 5 | m-5 | Demanded |
+| X16 | Wood is a crate you can push, and next to heat it becomes a coal where you put it | low | 3 or 4 | 3-2 | Taught |
+| X17 | Fire runs down a touching line of wood in one turn: a fuse | low | 4 | 3-2 | Taught |
+| X18 | A cold brazier is kindled by heat and then is a lamp, and hot itself | low | 4 | 3-2 | Taught |
+| X19 | Burnt wood is coal: low, so light passes, but solid, so you can wall yourself out with your own fuse | low | 4 or 5 | 3-2 | Demanded |
 | X20 | Sand stops a slide | low | 4 | *(room to be set)* | Offered |
 | X21 | Heat melts a floe back to water, and whatever stood on it drowns (or fills it, if it is a rock) | high | 6 | *(room to be set)* | Taught |
 | X22 | The light can give heat: a rock lit HOT melts ice, and your hands can no longer push it | high | 6 or 7 | *(room to be set)* | Taught |
 | X23 | White light can take heat away: a coal that is NOT HOT can be carried by hand, and melts nothing | high | 7 | *(room to be set)* | Taught |
-| X24 | Boil to shade, then bridge in the shade: the order of the reactions is the puzzle | high | 7 or 8 | m-8 | Demanded |
+| X24 | Boil to shade, then bridge in the shade: the order of the reactions is the puzzle | high | 7 or 8 | 5-7 | Demanded |
 
 ## Things a player may never find (and that is fine)
 
@@ -214,3 +214,7 @@ something new.
   room 3-6 left open; both are reserved for material rooms. L6, M6, M7, N3, A4 and A5 are not
   taught by any room yet. The game is now called Vyse.
 - 2026-12-20: the Materials table (X1 to X24) and the showcase rooms m-1 to m-8 in `levels/materials.ts`.
+- 2026-12-20 (late): first release. Draft tiers 0-4 moved into `src/levels/`; the materials rooms placed as
+  3-2 (Kindling) and tier 5 (the rest, in their old order). Tier 4's sun became the fire lamp, which now
+  spares low things; its star-wells stay a separate piece from portals. 2-4 and 3-6 are still empty;
+  Cage (3-7) and The Barque (4-7) are no longer called exams. 4-3 and 4-7 are known to be weak.

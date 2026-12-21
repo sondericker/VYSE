@@ -67,6 +67,34 @@ export function entsAt(s: State, x: number, y: number): Ent[] {
 
 export const has = (e: Ent, p: number) => (e.props & p) !== 0;
 
+/** The star-well on a tile, if any. */
+function wellAt(s: State, x: number, y: number): Ent | undefined {
+  for (const e of s.ents) if (!e.dead && e.kind === "well" && e.x === x && e.y === y) return e;
+  return undefined;
+}
+/** A well's twin: the other well with the same name. */
+export function wellTwin(s: State, w: Ent): Ent | undefined {
+  return s.ents.find((o) => !o.dead && o.kind === "well" && o !== w && o.word === w.word);
+}
+
+/**
+ * Where a step from (x, y) in direction dir lands. A step into a star-well comes out of its twin and
+ * lands on the tile beyond it, still going the same way: nothing ever stands on a well. A well with
+ * no twin cannot be entered (null). With no wells in the room this is just the next tile.
+ * (A portal is different: what comes onto a portal stands on its twin.)
+ */
+export function landing(s: State, x: number, y: number, dir: Dir): { x: number; y: number } | null {
+  let nx = x + DX[dir], ny = y + DY[dir];
+  for (let k = 0; k < 4; k++) {
+    const w = wellAt(s, nx, ny);
+    if (!w) return { x: nx, y: ny };
+    const q = wellTwin(s, w);
+    if (!q) return null;
+    nx = q.x + DX[dir]; ny = q.y + DY[dir];
+  }
+  return null;
+}
+
 /**
  * What a material is by nature: properties it has with no rule at all. They count like carved
  * rules (light can add to them, white light can take them away).
@@ -104,10 +132,12 @@ function castLight(s: State): Seg[] {
   const mirrors: (Ent | undefined)[] = new Array(n);
   const crystals = new Uint8Array(n);
   const portals: (Ent | undefined)[] = new Array(n);
+  const wells: (Ent | undefined)[] = new Array(n);
   for (const e of s.ents) {
     if (e.dead) continue;
     const i = idx(s, e.x, e.y);
     if (e.kind === "portal") portals[i] = e;
+    if (e.kind === "well") wells[i] = e;
     if (e.kind === "glyph") glyphs[i] = e;
     else if (e.kind === "mirror") mirrors[i] = e;
     else if (e.kind === "crystal") crystals[i] = 1;
@@ -130,6 +160,20 @@ function castLight(s: State): Seg[] {
       const key = i * 4 + dir;
       if (seen.has(key)) break;
       seen.add(key);
+      const wl = wells[i];
+      if (wl) {
+        // a beam that falls into a star-well comes out of its twin, going the same way, word and all
+        const word = wordColor(text) ? text : null;
+        segs.push({ x, y, din: dir, dout: -1, color, text, word });
+        const q = wellTwin(s, wl);
+        if (!q) break;
+        x = q.x; y = q.y;
+        const pk = idx(s, x, y) * 4 + dir;
+        if (seen.has(pk)) break;
+        seen.add(pk);
+        segs.push({ x, y, din: -1, dout: dir, color, text, word: null });
+        continue;
+      }
       const m = mirrors[i];
       if (m) {
         // '/' sends east to north and south to west; '\' sends east to south and north to west
@@ -251,7 +295,9 @@ export function solveLight(s: State): void {
 
 function canMove(s: State, e: Ent, dir: Dir, depth = 0): boolean {
   if (depth > 40) return false;
-  const nx = e.x + DX[dir], ny = e.y + DY[dir];
+  const to = landing(s, e.x, e.y, dir);
+  if (!to) return false;
+  const nx = to.x, ny = to.y;
   if (tileAt(s, nx, ny) !== FLOOR) return false;
   for (const o of entsAt(s, nx, ny)) {
     if (isPush(o)) { if (!canMove(s, o, dir, depth + 1)) return false; }
@@ -264,7 +310,8 @@ function canMove(s: State, e: Ent, dir: Dir, depth = 0): boolean {
 }
 
 function doMove(s: State, e: Ent, dir: Dir, ev: Event[], pushed: boolean, moved?: Map<Ent, Dir>): void {
-  const nx = e.x + DX[dir], ny = e.y + DY[dir];
+  const to = landing(s, e.x, e.y, dir)!;
+  const nx = to.x, ny = to.y;
   for (const o of entsAt(s, nx, ny)) if (isPush(o)) doMove(s, o, dir, ev, true, moved);
   ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: nx, ty: ny, pushed });
   e.x = nx; e.y = ny;
@@ -315,7 +362,9 @@ function slide(s: State, e: Ent, dir: Dir, ev: Event[]): void {
     }
     if (water || under.some((o) => o.kind === "sand")) return;
     if (e.kind !== "ice" && !under.some((o) => o.kind === "floe")) return;
-    const nx = e.x + DX[dir], ny = e.y + DY[dir];
+    const to = landing(s, e.x, e.y, dir);
+    if (!to) return;
+    const nx = to.x, ny = to.y;
     if (tileAt(s, nx, ny) !== FLOOR) return;
     if (entsAt(s, nx, ny).some((o) => isSolid(o) || isPush(o))) return;
     ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: nx, ty: ny, pushed: true });
@@ -379,7 +428,8 @@ export function step(s: State, input: Input): Event[] {
     for (const e of yous) {
       if (e.dead) continue;
       e.dir = dir;
-      const ahead = entsAt(s, e.x + DX[dir], e.y + DY[dir]);
+      const to = landing(s, e.x, e.y, dir);
+      const ahead = to ? entsAt(s, to.x, to.y) : [];
       if (ahead.some((o) => has(o, P.EVIL) && isSolid(o) && !isPush(o))) { kill(e, "evil", ev); continue; }
       // bare hands do not touch a HOT thing: it can only be pushed by pushing something into it
       if (ahead.some((o) => isPush(o) && has(o, P.HOT))) { ev.push({ t: "bump", id: e.id, dir }); continue; }
@@ -409,10 +459,10 @@ export function step(s: State, input: Input): Event[] {
 
   // 5. Effects
   let again = false;
-  // killing light burns anything VYSE that stands in it
+  // killing light burns anything VYSE that stands up in it; like all light it passes over low things
   for (const g of s.segs) {
     if (g.color !== "fire" || (g.din < 0 && g.dout >= 0)) continue;
-    for (const e of entsAt(s, g.x, g.y)) if (has(e, P.YOU)) { kill(e, "burn", ev); again = true; }
+    for (const e of entsAt(s, g.x, g.y)) if (has(e, P.YOU) && isTall(e)) { kill(e, "burn", ev); again = true; }
   }
   for (const a of s.ents) {
     if (a.dead) continue;

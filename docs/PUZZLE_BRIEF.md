@@ -190,8 +190,9 @@ light. The tile it stands on is lit; the tiles behind it are in shadow.
 
 **Killing light** (`lamp fire E`). Its beam is orange and carries no words (stencils, mirrors and
 crystals treat it like any beam: a mirror turns it, a crystal splits it, a stencil does nothing).
-At Effects it burns anything VYSE on a tile it lights. Since Vyse is tall, standing in the beam is
-being lit. Shelter is anything tall upstream that does not burn or melt: a rock, a statue, steam.
+At Effects it burns anything VYSE that stands up in it: like all light it passes over low things,
+so a low VYSE body (a scarab) is not burnt. Since Vyse is tall, standing in the beam is being lit.
+Tier 4's Eye of Ra is this same lamp (it was a separate "sun" colour before the merge). Shelter is anything tall upstream that does not burn or melt: a rock, a statue, steam.
 Ice melts in it and wood burns to coal, which is low, so neither shelters for longer than a turn.
 
 **Portals** come in twins with the same name. Anything that comes onto a portal by moving (walking,
@@ -200,6 +201,13 @@ nothing solid or pushable; otherwise it stays on the near ring. A slider keeps s
 twin. A beam that reaches a portal comes out of the twin in the same direction with the same word
 (something tall standing on the twin stops it there). Portals are low and not solid; nothing can
 push them.
+
+**Star-wells** (`h`, or `"well A"` in a legend; twins share a name) are tier 4's older, Egyptian
+cousin of the portal, and they behave differently. Nothing ever stands on a well: a step (or push,
+or slide) into one comes out of its twin and lands on the tile **beyond** it, still going the same
+way, so the side you enter decides where you come out. A well with no twin cannot be entered.
+Light falls through a well and climbs out of its twin, word and all. A portal, by contrast, puts
+what arrives **on** its twin.
 
 **Plates** are not held by water, sand, steam or floes.
 

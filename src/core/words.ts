@@ -5,7 +5,7 @@ export type Color = "red" | "blue" | "green" | "white" | "fire";
 export const NOUNS = [
   "SEEKER", "WALL", "ROCK", "ANKH", "STATUE", "SCARAB", "DOOR", "STAR", "RATS",
   "WATER", "SAND", "LAMP", "MIRROR", "GLASS", "GLYPH", "SLEEPER", "SHADOW",
-  "CRYSTAL", "PLATE", "GATE",
+  "CRYSTAL", "PLATE", "GATE", "WELL",
   "ICE", "COAL", "WOOD", "STEAM", "FLOE", "BRAZIER", "PORTAL",
 ] as const;
 
@@ -46,14 +46,14 @@ export type Kind =
   // materials: things that react with things (see "Materials" in docs/PUZZLE_BRIEF.md)
   | "ice" | "coal" | "wood" | "steam" | "floe" | "brazier"
   // the ship: a ring that is the same place as its twin
-  | "portal";
+  | "portal" | "well";
 
 /** The noun that names each kind of object. */
 export const NOUN_OF: Record<Kind, string> = {
   seeker: "SEEKER", rock: "ROCK", ankh: "ANKH", statue: "STATUE", scarab: "SCARAB",
   door: "DOOR", star: "STAR", rats: "RATS", water: "WATER", sand: "SAND", lamp: "LAMP",
   mirror: "MIRROR", glass: "GLASS", glyph: "GLYPH", sleeper: "SLEEPER",
-  crystal: "CRYSTAL", plate: "PLATE", gate: "GATE",
+  crystal: "CRYSTAL", plate: "PLATE", gate: "GATE", well: "WELL",
   ice: "ICE", coal: "COAL", wood: "WOOD", steam: "STEAM", floe: "FLOE", brazier: "BRAZIER",
   portal: "PORTAL",
 };

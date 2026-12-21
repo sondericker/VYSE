@@ -1,19 +1,20 @@
-// The materials showcase rooms (levels/materials.ts) stay solvable, in the number of moves the lab found.
+// The materials rooms stay solvable, in the number of moves the lab found.
 import { describe, expect, it } from "vitest";
 import { buildState } from "../src/core/level";
 import { solve } from "../src/core/solver";
-import { MATERIALS } from "../levels/materials";
+import { ALL_LEVELS } from "../src/levels";
 
 const SHORTEST: Record<string, number> = {
-  "m-1": 16, "m-2": 20, "m-3": 17, "m-4": 19, "m-5": 28, "m-6": 17, "m-7": 24, "m-8": 22,
+  "3-2": 28, "5-1": 16, "5-2": 20, "5-3": 17, "5-4": 19, "5-5": 17, "5-6": 24, "5-7": 22,
 };
 
-describe("materials showcase rooms", () => {
-  for (const def of MATERIALS) {
-    it(`${def.id} ${def.name}`, () => {
+describe("materials rooms", () => {
+  for (const [id, n] of Object.entries(SHORTEST)) {
+    const def = ALL_LEVELS.find((d) => d.id === id)!;
+    it(`${id} ${def.name}`, () => {
       const r = solve(buildState(def), 1500000);
       expect(r.solved).toBe(true);
-      if (SHORTEST[def.id]) expect(r.moves.length).toBe(SHORTEST[def.id]);
+      expect(r.moves.length).toBe(n);
     }, 120000);
   }
 });
