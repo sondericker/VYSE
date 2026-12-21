@@ -14,7 +14,7 @@ export interface Ent {
   x: number;
   y: number;
   dir: Dir;
-  word?: string;          // glyph: the word cut through it
+  word?: string;          // glyph: the word cut through it; portal: the name it shares with its twin
   color?: Color;          // lamp
   shape?: "/" | "\\";     // mirror
   dead?: boolean;
@@ -48,7 +48,7 @@ export interface State {
 }
 
 export type Event =
-  | { t: "move"; id: number; fx: number; fy: number; tx: number; ty: number; pushed: boolean }
+  | { t: "move"; id: number; fx: number; fy: number; tx: number; ty: number; pushed: boolean; warp?: boolean }
   | { t: "bump"; id: number; dir: Dir }
   | { t: "turn"; id: number }
   | { t: "die"; id: number; x: number; y: number; cause: "sink" | "evil" | "melt" | "burn" | "quench" }
@@ -103,9 +103,11 @@ function castLight(s: State): Seg[] {
   const glyphs: (Ent | undefined)[] = new Array(n);
   const mirrors: (Ent | undefined)[] = new Array(n);
   const crystals = new Uint8Array(n);
+  const portals: (Ent | undefined)[] = new Array(n);
   for (const e of s.ents) {
     if (e.dead) continue;
     const i = idx(s, e.x, e.y);
+    if (e.kind === "portal") portals[i] = e;
     if (e.kind === "glyph") glyphs[i] = e;
     else if (e.kind === "mirror") mirrors[i] = e;
     else if (e.kind === "crystal") crystals[i] = 1;
@@ -149,6 +151,18 @@ function castLight(s: State): Seg[] {
       if (tall[i]) {
         segs.push({ x, y, din: dir, dout: -1, color, text, word });
         break;
+      }
+      const p = portals[i];
+      const q = p && twin(s, p);
+      if (q) {
+        // the beam goes into the ring and comes out of its twin, the same way, with the same word
+        segs.push({ x, y, din: dir, dout: -1, color, text, word });
+        x = q.x; y = q.y;
+        const j = idx(s, x, y);
+        if (tall[j] || seen.has(j * 4 + dir)) { segs.push({ x, y, din: -1, dout: -1, color, text, word }); break; }
+        seen.add(j * 4 + dir);
+        segs.push({ x, y, din: -1, dout: dir, color, text, word });
+        continue;
       }
       segs.push({ x, y, din: dir, dout: dir, color, text, word });
       if (crystals[i]) {
@@ -260,6 +274,22 @@ function doMove(s: State, e: Ent, dir: Dir, ev: Event[], pushed: boolean, moved?
 
 // ---------------------------------------------------------------- materials
 
+/** A portal's twin: the other ring with the same name. */
+function twin(s: State, p: Ent): Ent | undefined {
+  return s.ents.find((o) => !o.dead && o.kind === "portal" && o !== p && o.word === p.word);
+}
+
+/** A thing that has just come onto a portal steps out of its twin, if the twin is clear. */
+function warp(s: State, e: Ent, ev: Event[]): boolean {
+  if (e.kind === "portal") return false;
+  const p = entsAt(s, e.x, e.y).find((o) => o.kind === "portal");
+  const q = p && twin(s, p);
+  if (!q || entsAt(s, q.x, q.y).some((o) => o !== e && (isSolid(o) || isPush(o)))) return false;
+  ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: q.x, ty: q.y, pushed: true, warp: true });
+  e.x = q.x; e.y = q.y;
+  return true;
+}
+
 const near = (a: Ent, b: Ent) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= 1;
 
 function change(e: Ent, to: Kind, ev: Event[]) {
@@ -290,6 +320,7 @@ function slide(s: State, e: Ent, dir: Dir, ev: Event[]): void {
     if (entsAt(s, nx, ny).some((o) => isSolid(o) || isPush(o))) return;
     ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: nx, ty: ny, pushed: true });
     e.x = nx; e.y = ny;
+    warp(s, e, ev);
   }
 }
 
@@ -368,7 +399,7 @@ export function step(s: State, input: Input): Event[] {
   }
 
   // 2b. Sliding: moved ice, and anything moved on a floe, keeps going (front ones first)
-  for (const [e, dir] of moved) slide(s, e, dir, ev);
+  for (const [e, dir] of moved) { warp(s, e, ev); slide(s, e, dir, ev); }
 
   // 3 + 4. Light and law
   solveLight(s);

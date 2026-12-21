@@ -1477,6 +1477,40 @@ function brazier(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   c.restore();
 }
 
+/**
+ * A portal: a ring of something that is not bronze, set flush in the floor, its middle a turning dark
+ * that is the same place as its twin. Its name is cut small on the rim so twins can be matched.
+ */
+function portal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const lw = outline(T);
+  const R = T * 0.4;
+  glow(c, x, y, T * 0.65, [70, 230, 210], 0.22 + 0.08 * Math.sin(L.t * 2 + e.id));
+  c.fillStyle = OUT; c.beginPath(); c.arc(x, y, R + lw, 0, TAU); c.fill();
+  const g = c.createRadialGradient(x, y, 0, x, y, R);
+  g.addColorStop(0, "#020608"); g.addColorStop(0.7, "#0b2a30"); g.addColorStop(1, "#1d5d62");
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill();
+  // the dark turns
+  c.save(); c.beginPath(); c.arc(x, y, R * 0.92, 0, TAU); c.clip();
+  c.lineCap = "round";
+  for (let k = 0; k < 3; k++) {
+    const a0 = L.t * (1.2 + k * 0.3) + k * 2.1 + e.id;
+    c.strokeStyle = `rgba(110,250,230,${0.5 - k * 0.12})`; c.lineWidth = Math.max(1, T * (0.03 - k * 0.006));
+    c.beginPath(); c.arc(x, y, R * (0.3 + k * 0.2), a0, a0 + 2.2); c.stroke();
+  }
+  c.restore();
+  // the rim, with its name
+  c.strokeStyle = "#8ff3e4"; c.lineWidth = Math.max(1, T * 0.04);
+  c.beginPath(); c.arc(x, y, R, 0, TAU); c.stroke();
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * TAU + 0.3;
+    c.fillStyle = "#d6fff8"; c.beginPath(); c.arc(x + Math.cos(a) * R, y + Math.sin(a) * R, T * 0.018, 0, TAU); c.fill();
+  }
+  if (e.word) {
+    c.font = `800 ${Math.round(T * 0.18)}px ${FONT_MONO}`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillStyle = "rgba(200,255,245,0.85)"; c.fillText(e.word, x, y + R * 0.02);
+  }
+}
+
 /** Draw one object centred on (x, y) in a tile of size T. Water is drawn with the floor. */
 export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   c.save();
@@ -1505,6 +1539,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "wood": wood(c, e, x, y, T, L); break;
     case "steam": steam(c, e, x, y, T, L); break;
     case "brazier": brazier(c, e, x, y, T, L); break;
+    case "portal": portal(c, e, x, y, T, L); break;
   }
   c.restore(); // line caps, joins, shadows, clips and composite mode all go back
   c.globalAlpha = 1;

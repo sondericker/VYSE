@@ -117,7 +117,22 @@ export class RoomView {
 
   onEvents(ev: Event[], now: number) {
     for (const e of ev) {
-      if (e.t === "move") {
+      if (e.t === "move" && e.warp) {
+        // through the ring: the thing is simply elsewhere, in a flash of the ship's teal
+        const v = this.vis.get(e.id);
+        if (v) { v.x = e.tx; v.y = e.ty; v.vx = 0; v.vy = 0; }
+        for (const [px, py] of [[e.fx, e.fy], [e.tx, e.ty]]) for (let k = 0; k < 14; k++) {
+          const a = Math.random() * TAU, sp = 0.4 + Math.random() * 1.2;
+          this.parts.push({ x: px + 0.5, y: py + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: 0.4 + Math.random() * 0.3, size: 0.03 + Math.random() * 0.03, color: "rgba(90,240,220,0.85)", glow: true });
+        }
+      } else if (e.t === "change") {
+        // melting, freezing, burning, boiling: a puff of steam or a scatter of sparks
+        const hot = e.to === "coal" || e.to === "steam" || e.to === "brazier";
+        for (let k = 0; k < 16; k++) {
+          const a = Math.random() * TAU, sp = 0.3 + Math.random() * 0.9;
+          this.parts.push({ x: e.x + 0.5, y: e.y + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.8, life: 0, max: 0.6 + Math.random() * 0.5, size: 0.04 + Math.random() * 0.05, color: hot ? "rgba(255,170,80,0.8)" : "rgba(235,248,255,0.8)", glow: hot });
+        }
+      } else if (e.t === "move") {
         const n = e.pushed ? 6 : 2;
         for (let k = 0; k < n; k++) this.parts.push({
           x: e.fx + 0.5 + (Math.random() - 0.5) * 0.5, y: e.fy + 0.8, vx: (Math.random() - 0.5) * 0.8,
@@ -282,7 +297,7 @@ export class RoomView {
       const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && o.kind !== "water" && o.kind !== "sand" && o.kind !== "gate" && o.kind !== "steam" && o.kind !== "floe");
       return { t: now, alpha: v.alpha, active: glyphLit.has(e.id), open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held };
     };
-    const LOW = new Set(["plate", "gate", "door", "sand", "ankh", "star", "rats", "scarab", "glyph", "floe", "coal"]);
+    const LOW = new Set(["plate", "gate", "door", "sand", "ankh", "star", "rats", "scarab", "glyph", "floe", "coal", "portal"]);
     const reach = (now - this.born) * 16 - 4;
     this.words(c, ox, oy, win, reach);
     this.beams(c, ox, oy, now, win, reach);

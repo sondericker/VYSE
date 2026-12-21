@@ -27,7 +27,7 @@ if (!file) { console.log("usage: npx tsx tools/lab.ts <levels.ts> [id ...] [--pl
 const CH: Record<string, string> = {
   seeker: "@", rock: "o", ankh: "a", statue: "T", scarab: "s", door: "D", star: "*", rats: "r", water: "~", sand: ":",
   lamp: "L", mirror: "/", glass: "g", glyph: "W", sleeper: "Z", crystal: "c", plate: "_", gate: "G",
-  ice: "i", coal: "k", wood: "w", floe: "f", steam: "^", brazier: "B",
+  ice: "i", coal: "k", wood: "w", floe: "f", steam: "^", brazier: "B", portal: "O",
 };
 
 function draw(s: State): string {
@@ -40,7 +40,7 @@ function draw(s: State): string {
       if (t !== FLOOR) { r += " "; continue; }
       const es = s.ents.filter((e) => !e.dead && e.x === x && e.y === y);
       // the thing on top: anything over a plate or water
-      const top = es.find((e) => e.kind !== "plate" && e.kind !== "water" && e.kind !== "gate" && e.kind !== "floe" && e.kind !== "steam" && e.kind !== "sand") ?? es[0];
+      const top = es.find((e) => e.kind !== "plate" && e.kind !== "water" && e.kind !== "gate" && e.kind !== "floe" && e.kind !== "steam" && e.kind !== "sand" && e.kind !== "portal") ?? es[0];
       if (!top) { r += s.segs.some((q) => q.x === x && q.y === y) ? "·" : "."; continue; }
       r += top.kind === "mirror" ? (top.shape === "/" ? "/" : "%") : top.kind === "gate" ? (top.closed ? "G" : "=") : top.kind === "lamp" ? ">v<^"[top.dir] : top.kind === "brazier" ? (top.burning ? "b" : "B") : CH[top.kind];
     }

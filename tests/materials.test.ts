@@ -157,3 +157,24 @@ describe("heat by light", () => {
     expect(kinds(hot, 3, 2)).toBe("coal");
   });
 });
+
+describe("portals", () => {
+  const legend = { A: "portal 1", B: "portal 1" };
+  it("what steps onto one steps out of its twin", () => {
+    const s = play(room(["#########", "#@A.#.B.#", "#########"], { legend }), "E");
+    expect([seeker(s).x, seeker(s).y]).toEqual([6, 1]);
+  });
+  it("does not let you through when the twin is blocked", () => {
+    const s = play(room(["#########", "#@A.#.Bo#", "#########"].map((r, i) => (i === 1 ? "#@A.#.C.#" : r)), { legend: { A: "portal 1", C: "portal 1+rock" } }), "E");
+    expect(seeker(s).x).toBe(2);
+  });
+  it("sliding ice goes through and keeps sliding", () => {
+    const s = play(room(["##########", "#@iA.#B..#", "##########"], { legend }), "E");
+    expect(kinds(s, 8, 1)).toBe("ice");
+  });
+  it("a beam goes in one ring and out of the other, with its word", () => {
+    const s = room(["##########", "R.KA.#B.@#", "##########"], { legend: { R: "lamp red E", K: "glyph SEEKER", ...legend } });
+    expect(s.segs.some((g) => g.x === 7 && g.word === "SEEKER")).toBe(true);
+    expect(s.segs.some((g) => g.x === 4)).toBe(false);
+  });
+});

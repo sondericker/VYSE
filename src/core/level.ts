@@ -40,7 +40,7 @@ export function buildState(def: LevelDef): State {
       const [kind, a, b] = part.trim().split(/\s+/);
       const e: Ent = { id: id++, kind: kind as Kind, x, y, dir: 1, props: 0, lit: 0, neg: 0 };
       if (kind === "lamp" || kind === "brazier") { e.color = a as Color; e.dir = DIRS[b]; }
-      else if (kind === "glyph") e.word = a;
+      else if (kind === "glyph" || kind === "portal") e.word = a;
       else if (kind === "mirror") e.shape = a as "/" | "\\";
       else if (a && a in DIRS) e.dir = DIRS[a];
       ents.push(e);

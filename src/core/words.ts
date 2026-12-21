@@ -6,7 +6,7 @@ export const NOUNS = [
   "SEEKER", "WALL", "ROCK", "ANKH", "STATUE", "SCARAB", "DOOR", "STAR", "RATS",
   "WATER", "SAND", "LAMP", "MIRROR", "GLASS", "GLYPH", "SLEEPER", "SHADOW",
   "CRYSTAL", "PLATE", "GATE",
-  "ICE", "COAL", "WOOD", "STEAM", "FLOE", "BRAZIER",
+  "ICE", "COAL", "WOOD", "STEAM", "FLOE", "BRAZIER", "PORTAL",
 ] as const;
 
 export const PROPS = [
@@ -44,7 +44,9 @@ export type Kind =
   | "water" | "sand" | "lamp" | "mirror" | "glass" | "glyph" | "sleeper"
   | "crystal" | "plate" | "gate"
   // materials: things that react with things (see "Materials" in docs/PUZZLE_BRIEF.md)
-  | "ice" | "coal" | "wood" | "steam" | "floe" | "brazier";
+  | "ice" | "coal" | "wood" | "steam" | "floe" | "brazier"
+  // the ship: a ring that is the same place as its twin
+  | "portal";
 
 /** The noun that names each kind of object. */
 export const NOUN_OF: Record<Kind, string> = {
@@ -53,6 +55,7 @@ export const NOUN_OF: Record<Kind, string> = {
   mirror: "MIRROR", glass: "GLASS", glyph: "GLYPH", sleeper: "SLEEPER",
   crystal: "CRYSTAL", plate: "PLATE", gate: "GATE",
   ice: "ICE", coal: "COAL", wood: "WOOD", steam: "STEAM", floe: "FLOE", brazier: "BRAZIER",
+  portal: "PORTAL",
 };
 
 /** Tall things stop light and cast shadows (rule 7). */
