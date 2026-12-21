@@ -88,13 +88,13 @@ export function hashText(text: string) {
  */
 export function beamMark(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color = "#fff1c4") {
   c.save();
-  const x0 = x - w * 0.12, x1 = x + w * 1.12, t = Math.max(1.5, h * 0.13);
+  const x0 = x - w * 0.12, x1 = x + w * 1.12, t = Math.max(2, h * 0.17);
   const g = c.createLinearGradient(x0, 0, x1, 0);
   g.addColorStop(0, rgba(color, 0)); g.addColorStop(0.18, rgba(color, 0.95)); g.addColorStop(0.82, rgba(color, 0.95)); g.addColorStop(1, rgba(color, 0));
   // the glow, then the ray, then its white core
-  c.globalAlpha *= 0.35; c.fillStyle = g; c.fillRect(x0, y - t * 2, x1 - x0, t * 4);
-  c.globalAlpha /= 0.35;
-  c.shadowColor = color; c.shadowBlur = h * 0.55;
+  c.globalAlpha *= 0.4; c.fillStyle = g; c.fillRect(x0, y - t * 2.2, x1 - x0, t * 4.4);
+  c.globalAlpha /= 0.4;
+  c.shadowColor = color; c.shadowBlur = h * 0.8;
   c.fillRect(x0, y - t / 2, x1 - x0, t);
   c.shadowBlur = 0;
   const k = c.createLinearGradient(x0, 0, x1, 0);

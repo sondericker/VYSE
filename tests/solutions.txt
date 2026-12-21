@@ -9,6 +9,6 @@
 1-1   Eclipse                  8 moves  EEEENEEE  (55 positions)
 1-2   Low Company              7 moves  EEENNEE  (199 positions)
 1-3   Wrong Color              9 moves  NNEEEESEN  (249 positions)
-1-4   Standing Stone          13 moves  WWWWWNNEEEEEE  (1756 positions)
+1-4   Standing Stone          19 moves  SSWWWWWNNNSEENNEEEE  (10832 positions)
 1-5   Passing the Crown        2 moves  SE  (9 positions)
 1-6   Unsaid                   3 moves  ESE  (16 positions)

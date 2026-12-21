@@ -276,7 +276,7 @@ export class PlayScene implements Scene {
     if (!rules.length) return;
     c.font = `800 ${u * 15}px ${FONT_MONO}`;
     const gap = u * 8, padX = u * 20, hgt = u * 36;
-    const sizes = rules.map((r) => r.split(" ").reduce((p, wd) => p + c.measureText(wd).width, 0) + gap * 2 + padX * 2);
+    const sizes = rules.map((r) => r.split(" ").reduce((p, wd) => p + (wd === "IS" ? u * 32 : c.measureText(wd).width), 0) + gap * 2 + padX * 2);
     const total = sizes.reduce((p, v) => p + v, 0) + u * 16 * (rules.length - 1);
     let x = w / 2 - total / 2;
     c.textBaseline = "middle";
@@ -301,9 +301,10 @@ export class PlayScene implements Scene {
       let cx = x + padX;
       for (const word of r.split(" ")) {
         const col = wordColor(word);
-        if (word === "IS") beamMark(c, cx, y, c.measureText(word).width, u * 15);
+        const ww = word === "IS" ? u * 32 : c.measureText(word).width;
+        if (word === "IS") beamMark(c, cx, y, ww, u * 15);
         else { c.fillStyle = col ? BEAM[col] : "#fff"; c.fillText(word, cx, y + u); }
-        cx += c.measureText(word).width + gap;
+        cx += ww + gap;
       }
       x += wd + u * 16;
     });

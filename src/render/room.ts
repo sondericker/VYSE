@@ -600,7 +600,7 @@ export class RoomView {
     c.font = `800 ${px}px ${FONT_MONO}`;
     const words = text.split(" ");
     const gap = px * 0.45;
-    const widths = words.map((w) => c.measureText(w).width);
+    const widths = words.map((w) => (w === "IS" ? px * 2.1 : c.measureText(w).width)); // the beam is longer than the word it stands for
     const total = widths.reduce((p, w) => p + w, 0) + gap * (words.length - 1);
     const w = total + px * 1.2, h = px * 1.8;
     const left = Math.max(this.ox + 2, Math.min(this.ox + this.s.w * T - w - 2, x - w / 2));
