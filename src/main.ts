@@ -7,16 +7,17 @@ import "@fontsource/jetbrains-mono/700.css";
 import "@fontsource/jetbrains-mono/800.css";
 import "./style.css";
 import { app } from "./app";
-import { audio } from "./audio/audio";
+import { AudioEngine, Mood } from "./audio/audio";
 import { ALL_LEVELS } from "./levels";
 import { loadSave, save } from "./save";
 import { EndScene } from "./ui/end";
 import { MapScene } from "./ui/map";
 import { PlayScene } from "./ui/play";
+import { applyAudio } from "./ui/settings";
 import { TitleScene } from "./ui/title";
 
 loadSave();
-audio.sfxVol = save.sfx; audio.musicVol = save.music;
+applyAudio();
 
 const fonts = [
   '700 20px "Cinzel"', '600 20px "Cinzel"', '500 20px "Cinzel"',
@@ -38,6 +39,27 @@ async function boot() {
   document.getElementById("boot")?.remove();
 }
 boot();
+
+// For measuring the mix without ears: renders some seconds of the score offline and returns 16-bit mono PCM.
+(window as any).__render = async (mood: Mood, alien: number, secs: number, sfx: string[] = []) => {
+  const sr = 32000;
+  const ctx = new OfflineAudioContext(2, sr * secs, sr);
+  const e = new AudioEngine();
+  const only = (mood as string) === "sfxonly";
+  e.alien = alien;
+  if (only) { e.musicVol = 0; e.ambVol = 0; }
+  e.boot(ctx, false);
+  if (!only) { e.setMood(mood); e.schedule(secs); }
+  for (const n of sfx) e.sfx(n);
+  const buf = await ctx.startRendering();
+  const L = buf.getChannelData(0), R = buf.getChannelData(1);
+  const out = new Int16Array(L.length);
+  let peak = 0;
+  for (let i = 0; i < L.length; i++) { const v = (L[i] + R[i]) / 2; peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); out[i] = Math.max(-1, Math.min(1, v)) * 32767; }
+  let bin = ""; const u8 = new Uint8Array(out.buffer);
+  for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode(...u8.subarray(i, i + 8192));
+  return { sr, peak, pcm: btoa(bin) };
+};
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("./sw.js").catch(() => {});

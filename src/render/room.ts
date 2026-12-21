@@ -1,6 +1,7 @@
 // Draws one chamber: stone, darkness, beams, the words on the floor, the objects and the little things.
 import { DX, DY, Ent, Event, FLOOR, State, VOID, WALL, anyYou, has, litRules, tileAt } from "../core/sim";
 import { P, wordColor } from "../core/words";
+import { save } from "../save";
 import { drawEnt, drawWater, fitWord } from "./sprites";
 import { BEAM, BEAM_RGB, EXCEPTION, FONT_MONO, LAW, Palette, hashText, palette, rgba, rng } from "./theme";
 
@@ -233,7 +234,7 @@ export class RoomView {
       } else if (e.t === "bump") {
         const v = this.vis.get(e.id);
         if (v) { v.bump = 1; v.bdir = e.dir; }
-        this.shake = 1;
+        if (save.shake) this.shake = 1;
       } else if (e.t === "die") {
         const col = e.cause === "sink" ? "rgba(150,215,255,0.9)" : e.cause === "evil" ? "rgba(255,80,60,0.9)" : "rgba(255,200,90,0.9)";
         for (let k = 0; k < 22; k++) {
@@ -435,7 +436,7 @@ export class RoomView {
     }
 
     // dust in the air, and embers off the torch of whoever is YOU
-    if (this.parts.length < 380) {
+    if (save.motes && this.parts.length < 380) {
       if (Math.random() < 0.08) {
         const fx = Math.floor(Math.random() * s.w), fy = Math.floor(Math.random() * s.h);
         if (tileAt(s, fx, fy) === FLOOR) this.parts.push({

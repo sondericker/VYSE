@@ -16,18 +16,8 @@ const MOVE: Record<string, Dir> = {
   ArrowRight: 0, KeyD: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowUp: 3, KeyW: 3,
 };
 
-export function settingsMenu(back: () => void): Menu {
-  const adj = (k: "sfx" | "music") => (d: number) => {
-    save[k] = Math.max(0, Math.min(1, Math.round((save[k] + d * 0.1) * 10) / 10));
-    audio.sfxVol = save.sfx; audio.musicVol = save.music; audio.volumes(); storeSave();
-  };
-  return new Menu([
-    { label: "Sound", value: () => bar(save.sfx), adjust: adj("sfx") },
-    { label: "Music", value: () => bar(save.music), adjust: adj("music") },
-    { label: "Full screen", select: () => app.fullscreen() },
-    { label: "Back", select: back },
-  ], "Settings");
-}
+import { paceMs, settingsMenu } from "./settings";
+export { settingsMenu };
 
 export class PlayScene implements Scene {
   private s: State;
@@ -45,6 +35,7 @@ export class PlayScene implements Scene {
   private shut = "";
   private tone = "";
   private bornAt = -1;
+  private muffled = false;
   private buttons: { x: number; y: number; r: number; code: string; icon: string }[] = [];
   /** Moves to play back at once, for screenshots and tests ("EEN.S"). */
   constructor(private def: LevelDef, auto = "") {
@@ -63,7 +54,7 @@ export class PlayScene implements Scene {
     save.last = def.id; storeSave();
   }
 
-  enter() { this.bornAt = app.now; audio.sfx("enter"); }
+  enter() { this.bornAt = app.now; audio.setMood("room"); audio.sfx("enter"); }
 
   private doorKey() {
     return this.s.ents.filter((e) => e.kind === "door").map((e) => (has(e, P.SHUT) && !has(e, P.OPEN) ? "s" : "o")).join("");
@@ -139,7 +130,7 @@ export class PlayScene implements Scene {
     }
     if (code === "Escape") { audio.sfx("select"); this.pause.index = 0; this.menu = this.pause; return; }
     const t = performance.now();
-    if (repeat && t - this.lastAct < 105) return;
+    if (repeat && t - this.lastAct < paceMs()) return;
     if (code in MOVE) { this.lastAct = t; this.act(MOVE[code]); }
     else if (code === "Space") { this.lastAct = t; this.act("wait"); }
     else if (code === "KeyZ" || code === "KeyU" || code === "Backspace") { this.lastAct = t - 30; this.undoOne(); }
@@ -180,7 +171,10 @@ export class PlayScene implements Scene {
     if (tone !== this.tone) { this.tone = tone; audio.beams(this.menu ? {} : lv); }
     const you = anyYou(s);
     if (!you && this.hadYou && !s.won) { audio.sfx("dark"); this.darkAt = now; }
+    else if (you && !this.hadYou && !s.won) audio.sfx("light");
     this.hadYou = you;
+    audio.setMood(s.won ? "won" : you ? "room" : "tense");
+    if (!!this.menu !== this.muffled) { this.muffled = !!this.menu; audio.muffle(this.muffled); }
 
     vignette(c, w, h, 0.6);
 
@@ -195,7 +189,7 @@ export class PlayScene implements Scene {
     c.fillStyle = GOLD; c.shadowColor = rgba(GOLD, 0.5); c.shadowBlur = u * 16;
     spaced(c, this.def.name.toUpperCase(), w / 2, u * 60 + (1 - intro) * u * 6, u * 7);
     c.shadowBlur = 0;
-    if (this.def.hint) {
+    if (this.def.hint && save.hints) {
       body(c, u, 19, true);
       c.fillStyle = "rgba(226,212,184,0.72)";
       c.fillText(this.def.hint, w / 2, u * 92);
@@ -210,7 +204,7 @@ export class PlayScene implements Scene {
     c.fillStyle = "rgba(200,188,160,0.5)";
     c.textAlign = "left";
     c.fillText(`MOVES  ${this.moves}`, u * 28, h - u * 24);
-    keycaps(c, [["Z", "UNDO"], ["R", "RESTART"], ["SPACE", "WAIT"], ["TAB", "READ THE LIGHT"], ["ESC", "MENU"]], w - u * 28, h - u * 24, u);
+    if (save.prompts) keycaps(c, [["Z", "UNDO"], ["R", "RESTART"], ["SPACE", "WAIT"], ["TAB", "READ THE LIGHT"], ["ESC", "MENU"]], w - u * 28, h - u * 24, u);
 
     // ---- buttons for mouse and touch
     this.buttons = [

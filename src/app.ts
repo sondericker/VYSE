@@ -115,6 +115,7 @@ class App {
     this.fade = Math.max(0, Math.min(1, this.fade + this.fadeDir * dt * 3.2));
     if (this.fade >= 1 && this.next) {
       this.scene = this.next; this.next = null; this.fadeDir = -1;
+      audio.setMood("menu"); audio.muffle(false); audio.beams({});
       this.scene.enter?.();
     }
     if (this.fade > 0) {
