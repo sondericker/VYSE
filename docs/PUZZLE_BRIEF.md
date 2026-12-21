@@ -121,6 +121,87 @@ If nothing is VYSE the player can still wait and undo.
   sand). Gates (`G`) are open while **every** plate in the room is held. A gate does not come down on
   something standing in it. A closed gate is solid and tall. Gates change at the end of the turn.
 
+## Materials: things that react with things
+
+Light is one system among several. Materials are things a player understands by looking: ice
+slides, coal is hot, water drowns, wood burns. They react with each other on their own, with no rule
+in the light, and the light can still add to them or take from them. Read `src/core/sim.ts`
+(`natureOf`, `slide`, `warp`, `heat`) if anything here is unclear.
+
+**Turn order with materials:** Act → World → **Slide** (sliders slide; anything that came onto a
+portal steps out of its twin) → Light and Law → **Heat** (repeated, relighting after each pass, until
+nothing more changes) → Effects (killing light burns, then SINK, EVIL, HOT/MELT) → Judgment.
+
+**Nature.** Some materials have properties with no rule at all. They count exactly like carved
+rules: light can add to them, and white light (NOT) takes them away.
+
+| Material | Map | Solid | Tall | By nature | Belongs |
+| --- | --- | --- | --- | --- | --- |
+| Coal | `k` | yes | no (embers: light passes over) | PUSH, HOT | low: the river and the temple |
+| Wood (a crate) | `w` | yes | yes | PUSH | low |
+| Water | `~` | no | no | (nothing; carve or light SINK to make it drown) | low |
+| Sand | `:` | no | no | (nothing) | low |
+| Brazier | `"brazier red S"` | yes | yes | HOT once kindled | low |
+| Ice | `i` | yes | yes | PUSH | high: the ship's cold, in a desert |
+| Floe (frozen water) | `f` | no | no | (nothing) | high |
+| Steam | `^` | no | yes | (nothing) | either |
+| Killing light | `"lamp fire E"` | as a lamp | as a lamp | its beam burns | high: the ship's defences |
+| Portal | `"portal 1"` (twins share a name) | no | no | (nothing) | high: ship machinery |
+
+**Bare hands do not touch a HOT thing.** When something VYSE moves into a pushable thing that is HOT,
+it bumps and nothing moves. A HOT thing can still be moved by pushing something else into it (a rock
+that is PUSH, a stencil), by something LIVE, or by a chain: only the first thing in front of VYSE is
+checked. `COAL ━ NOT HOT` lets hands push a coal (and stops it melting anything) while the rule holds;
+`ROCK ━ HOT` makes a rock that hands can no longer push.
+
+**Sliding.**
+- Ice that moves for any reason (pushed by Vyse, pushed in a chain, pushed by something LIVE, or
+  moving because ICE is VYSE) keeps moving the same way after the push. So does *anything* that
+  moves while it stands on a floe, Vyse included.
+- A slider moves one tile at a time and stops: before a wall or void; before anything solid or
+  pushable (it never pushes); on sand; when it enters water; and, if it is not ice, as soon as it
+  stands on anything but a floe (so you slide off a floe onto the first dry tile and stop there).
+- It slides over things that are not solid: plates (they are not held in passing), ankhs, open
+  doors, steam, floes.
+- Ice that enters water (pushed or sliding) freezes it: the water becomes a floe and the ice is used
+  up. So ice freezes **the first water it meets**; a second ice glides over that floe and freezes the
+  next water.
+- Things that slid are moved in the order they were first moved this turn (in a pushed chain, the
+  front one first).
+- Floes are walked on like floor and are never SINK.
+
+**Heat.** Every HOT thing (coal by nature, a kindled brazier, anything lit or carved HOT) warms its
+own tile and the four tiles beside it. Killing light warms each tile it lights (not the lamp's own
+tile). Then, all at once:
+- Ice and floes that are warmed become water. (A floe melting under something leaves it standing in
+  water: where water is SINK it drowns at Effects.)
+- Wood that is warmed becomes coal. Coal is HOT, so fire runs down a touching line of wood in one
+  turn. Wood cannot push a coal: it would catch the moment it touched it.
+- A brazier that is warmed is kindled, for good. A kindled brazier is a lamp of its colour, and HOT.
+- Water boils into steam only when a HOT thing stands **in** it (heat beside water does nothing). A
+  coal that boils water goes out and is gone; anything else HOT that boils water stays.
+- Heat happens before Effects, so a coal pushed into sinking water boils it instead of sinking.
+- Because ice is solid and heat reaches beside, ice can never come to rest next to a coal: a slide
+  that a coal stops ends with the ice melting into a puddle at that spot.
+
+**Steam** is a cloud: walked through, never pushed, does not hold a plate, and is tall: it stops
+light. The tile it stands on is lit; the tiles behind it are in shadow.
+
+**Killing light** (`lamp fire E`). Its beam is orange and carries no words (stencils, mirrors and
+crystals treat it like any beam: a mirror turns it, a crystal splits it, a stencil does nothing).
+At Effects it burns anything VYSE on a tile it lights. Since Vyse is tall, standing in the beam is
+being lit. Shelter is anything tall upstream that does not burn or melt: a rock, a statue, steam.
+Ice melts in it and wood burns to coal, which is low, so neither shelters for longer than a turn.
+
+**Portals** come in twins with the same name. Anything that comes onto a portal by moving (walking,
+pushed, sliding) steps out of its twin at once, still facing the same way, if the twin's tile holds
+nothing solid or pushable; otherwise it stays on the near ring. A slider keeps sliding out of the
+twin. A beam that reaches a portal comes out of the twin in the same direction with the same word
+(something tall standing on the twin stops it there). Portals are low and not solid; nothing can
+push them.
+
+**Plates** are not held by water, sand, steam or floes.
+
 ## Room files
 
 ```ts
@@ -142,7 +223,7 @@ export const TIER2: LevelDef[] = [
 
 Map characters: `#` wall, `.` floor, space = nothing, `@` Vyse (the seeker), `a` ankh, `o` rock,
 `s` scarab, `T` statue, `D` door, `~` water, `/` and `%` mirrors, `g` glass, `c` crystal, `_` plate,
-`G` gate, `*` star, `r` rats, `:` sand. Anything else needs a legend entry: `"lamp red E"` (colour,
+`G` gate, `*` star, `r` rats, `:` sand, `i` ice, `k` coal, `w` wood, `f` floe, `^` steam. Anything else needs a legend entry: `"lamp red E"` (colour,
 then the way it shines: E S W N), `"glyph WORD"`, `"statue E"` (facing), and stacks with `+`
 (`"plate+rock"`, `"water+scarab"`). Lamps stand on floor tiles; put them in a niche in the wall.
 Rooms must fit 13 wide by 9 tall including walls; smaller is better.
