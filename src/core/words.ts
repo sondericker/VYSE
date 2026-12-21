@@ -5,6 +5,7 @@ export type Color = "red" | "blue" | "green" | "white";
 export const NOUNS = [
   "SEEKER", "WALL", "ROCK", "ANKH", "STATUE", "SCARAB", "DOOR", "STAR", "RATS",
   "WATER", "SAND", "LAMP", "MIRROR", "GLASS", "GLYPH", "SLEEPER", "SHADOW",
+  "CRYSTAL", "PLATE", "GATE",
 ] as const;
 
 export const PROPS = [
@@ -39,16 +40,18 @@ export function reverseWord(text: string): string {
 
 export type Kind =
   | "seeker" | "rock" | "ankh" | "statue" | "scarab" | "door" | "star" | "rats"
-  | "water" | "sand" | "lamp" | "mirror" | "glass" | "glyph" | "sleeper";
+  | "water" | "sand" | "lamp" | "mirror" | "glass" | "glyph" | "sleeper"
+  | "crystal" | "plate" | "gate";
 
 /** The noun that names each kind of object. */
 export const NOUN_OF: Record<Kind, string> = {
   seeker: "SEEKER", rock: "ROCK", ankh: "ANKH", statue: "STATUE", scarab: "SCARAB",
   door: "DOOR", star: "STAR", rats: "RATS", water: "WATER", sand: "SAND", lamp: "LAMP",
   mirror: "MIRROR", glass: "GLASS", glyph: "GLYPH", sleeper: "SLEEPER",
+  crystal: "CRYSTAL", plate: "PLATE", gate: "GATE",
 };
 
 /** Tall things stop light and cast shadows (rule 7). */
 export const TALL_KINDS = new Set<Kind>(["seeker", "rock", "statue", "lamp", "sleeper"]);
 /** Things you cannot walk into without a rule saying so. */
-export const SOLID_KINDS = new Set<Kind>(["seeker", "rock", "statue", "lamp", "sleeper", "glass", "mirror"]);
+export const SOLID_KINDS = new Set<Kind>(["seeker", "rock", "statue", "lamp", "sleeper", "glass", "mirror", "crystal"]);

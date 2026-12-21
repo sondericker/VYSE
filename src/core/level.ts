@@ -20,6 +20,7 @@ const DIRS: Record<string, Dir> = { E: 0, S: 1, W: 2, N: 3 };
 const PLAIN: Record<string, string> = {
   "@": "seeker", a: "ankh", o: "rock", s: "scarab", T: "statue", D: "door", "~": "water",
   "/": "mirror /", "%": "mirror \\", g: "glass", "*": "star", r: "rats", ":": "sand",
+  c: "crystal", _: "plate", G: "gate",
 };
 
 export function parseRule(text: string): Rule {

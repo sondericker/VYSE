@@ -21,6 +21,7 @@ export interface Ent {
   props: number;          // every property in force on it now
   lit: number;            // the part of props that comes from light on its tile
   neg: number;            // properties negated on it by white light
+  closed?: boolean;       // gate: down across the way (no plate is held, and nothing stands in it)
 }
 
 /** One tile of one beam, for the law and for drawing. din/dout -1 = starts / ends in this tile. */
@@ -68,13 +69,13 @@ const shut = (e: Ent) => has(e, P.SHUT) && !has(e, P.OPEN);
 /** Does this object stop a beam (and get lit) instead of letting it pass over? */
 export function isTall(e: Ent): boolean {
   if (has(e, P.CLEAR) || has(e, P.LOW)) return false;
-  return TALL_KINDS.has(e.kind) || shut(e) || has(e, P.TALL);
+  return TALL_KINDS.has(e.kind) || shut(e) || has(e, P.TALL) || (e.kind === "gate" && !!e.closed);
 }
 export function isPush(e: Ent): boolean {
   return (e.kind === "glyph" || has(e, P.PUSH)) && !has(e, P.TON);
 }
 export function isSolid(e: Ent): boolean {
-  return SOLID_KINDS.has(e.kind) || e.kind === "glyph" || has(e, P.STOP) || has(e, P.TON) || shut(e);
+  return SOLID_KINDS.has(e.kind) || e.kind === "glyph" || has(e, P.STOP) || has(e, P.TON) || shut(e) || (e.kind === "gate" && !!e.closed);
 }
 
 // ---------------------------------------------------------------- light
@@ -85,21 +86,24 @@ function castLight(s: State): Seg[] {
   const tall = new Uint8Array(n);
   const glyphs: (Ent | undefined)[] = new Array(n);
   const mirrors: (Ent | undefined)[] = new Array(n);
+  const crystals = new Uint8Array(n);
   for (const e of s.ents) {
     if (e.dead) continue;
     const i = idx(s, e.x, e.y);
     if (e.kind === "glyph") glyphs[i] = e;
     else if (e.kind === "mirror") mirrors[i] = e;
+    else if (e.kind === "crystal") crystals[i] = 1;
     if (isTall(e)) tall[i] = 1;
   }
   for (const lamp of s.ents) {
     if (lamp.dead || lamp.kind !== "lamp") continue;
-    let color = lamp.color!;
-    let text = "";
-    let dir: number = lamp.dir;
-    let x = lamp.x, y = lamp.y;
-    segs.push({ x, y, din: -1, dout: dir, color, text, word: null });
+    segs.push({ x: lamp.x, y: lamp.y, din: -1, dout: lamp.dir, color: lamp.color!, text: "", word: null });
     const seen = new Set<number>();
+    // a crystal sends a copy of the beam out of each side, so one lamp can make several rays
+    const rays: { x: number; y: number; dir: number; color: Color; text: string }[] = [{ x: lamp.x, y: lamp.y, dir: lamp.dir, color: lamp.color!, text: "" }];
+    while (rays.length) {
+    const ray = rays.pop()!;
+    let { x, y, dir, color, text } = ray;
     for (;;) {
       x += DX[dir]; y += DY[dir];
       const t = tileAt(s, x, y);
@@ -131,6 +135,13 @@ function castLight(s: State): Seg[] {
         break;
       }
       segs.push({ x, y, din: dir, dout: dir, color, text, word });
+      if (crystals[i]) {
+        for (const side of [(dir + 1) % 4, (dir + 3) % 4]) {
+          segs.push({ x, y, din: -1, dout: side, color, text, word: null });
+          rays.push({ x, y, dir: side, color, text });
+        }
+      }
+    }
     }
   }
   return segs;
@@ -183,6 +194,11 @@ export function solveLight(s: State): void {
   const carved = carvedMask(s);
   const seen: string[] = [];
   s.flicker = false;
+  // gates: up while every plate has something resting on it; a gate never comes down on what stands in it
+  const plates = s.ents.filter((e) => !e.dead && e.kind === "plate");
+  const weighs = (o: Ent) => !o.dead && o.kind !== "plate" && o.kind !== "gate" && o.kind !== "water" && o.kind !== "sand";
+  const held = plates.length > 0 && plates.every((p) => s.ents.some((o) => o.x === p.x && o.y === p.y && weighs(o)));
+  for (const e of s.ents) if (e.kind === "gate") e.closed = !held && !s.ents.some((o) => o !== e && o.x === e.x && o.y === e.y && weighs(o));
   for (let pass = 0; pass < 8; pass++) {
     s.segs = castLight(s);
     const sig = applyLaw(s, s.segs, carved);
