@@ -234,6 +234,7 @@ Rooms must fit 13 wide by 9 tall including walls; smaller is better.
 npx tsx tools/lab.ts <file.ts> [id ...]            full report
 npx tsx tools/lab.ts <file.ts> 2-3 --quick         shortest solution only
 npx tsx tools/lab.ts <file.ts> 2-3 --play EENNW.   draw the room after each move, with the lit rules
+npx tsx tools/gen.ts tools/specs/s3.ts 1500         search random walls/pieces around a template (see tools/specs)
 ```
 
 The report gives the shortest solution, how many positions can be reached, `accident` and `stumble`

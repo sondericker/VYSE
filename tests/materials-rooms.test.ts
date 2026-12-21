@@ -5,7 +5,7 @@ import { solve } from "../src/core/solver";
 import { MATERIALS } from "../levels/materials";
 
 const SHORTEST: Record<string, number> = {
-  "m-1": 16, "m-2": 20, "m-3": 17, "m-4": 19, "m-5": 0, "m-6": 17, "m-7": 24, "m-8": 22,
+  "m-1": 16, "m-2": 20, "m-3": 17, "m-4": 19, "m-5": 28, "m-6": 17, "m-7": 24, "m-8": 22,
 };
 
 describe("materials showcase rooms", () => {

@@ -75,6 +75,25 @@ export const MATERIALS: LevelDef[] = [
     legend: { F: "lamp fire E" },
   },
   {
+    // Hands cannot carry a coal, but wood pushed beside heat becomes a coal where it stands, and
+    // fire runs down a touching line of wood at once. Burnt wood cannot be pushed, so the fuse is
+    // laid from the far end: light the near end first and the far end can never be reached.
+    id: "m-5", name: "Kindling",
+    hint: "Lay the far end first.",
+    carved: ["SEEKER IS VYSE", "GLYPH IS TON"],
+    map: [
+      "###B####",
+      "###...k#",
+      "##.W..##",
+      "RA.a...#",
+      "##..ww.#",
+      "##...w.#",
+      "##@....#",
+      "########",
+    ],
+    legend: { B: "brazier blue S", W: "glyph WIN", R: "lamp red E", A: "glyph ANKH" },
+  },
+  {
     // A ring and its twin are one place. Walk through and you are stranded on the island; throw
     // ice through and it keeps sliding out of the twin and freezes the water you could not reach.
     id: "m-6", name: "Ring Ford",
