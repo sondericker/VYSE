@@ -4,6 +4,13 @@ This is the living map of the game's discoveries. Penumra is a game about findin
 things you have do more than you thought. This document says, for every piece, what the player is
 meant to find out about it and where in the game that happens.
 
+**The guiding principle is the player's discovery.** Not every room reveals a new ability of a
+piece. Many rooms should ask the player to use what they already know in a way they had not
+considered, or to bring two known things together. A room's "aha" can be a new ability, a new use
+of a known one, or a meeting of two; what every room must have is a moment where the player sees
+something they did not see before. The tables below say where each new ability is first found;
+the rooms between those are the ones where the player finds out what the abilities are good for.
+
 How to read it:
 
 - **Taught** means a room cannot be finished without the discovery. The player will have it after
