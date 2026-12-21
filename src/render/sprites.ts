@@ -75,6 +75,7 @@ export interface Look {
   active?: boolean; // glyph: a beam of its color passes through it
   open?: number;    // door: 0 shut .. 1 open
   moving?: number;  // 0..1 how far through a step, for the little hop
+  held?: boolean;   // plate: something rests on it
 }
 
 export function drawFlame(c: C, x: number, y: number, r: number, t: number, seed = 0) {
@@ -1194,6 +1195,117 @@ export function drawWater(c: C, x: number, y: number, T: number, t: number, seed
   c.restore();
 }
 
+// -------------------------------------------------------------------------------------- crystal
+/** A quartz point seen from above: six facets round a bright table. Light goes through and out of both sides. */
+function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const lw = outline(T);
+  const R = T * 0.36, r = T * 0.17;
+  const rot = Math.PI / 6;
+  const pt = (i: number, rad: number): [number, number] => [x + Math.cos(rot + (i / 6) * TAU) * rad, y + Math.sin(rot + (i / 6) * TAU) * rad * 0.94];
+  shadow(c, x, y + T * 0.06, T, 0.3, 0.26);
+  glow(c, x, y, T * 0.62, [150, 235, 255], 0.16 + 0.06 * Math.sin(L.t * 1.7 + e.id));
+  c.lineJoin = "round";
+  // the body
+  c.beginPath(); for (let i = 0; i < 6; i++) { const [px, py] = pt(i, R); if (i) c.lineTo(px, py); else c.moveTo(px, py); } c.closePath();
+  c.strokeStyle = OUT; c.lineWidth = lw * 2; c.stroke();
+  c.fillStyle = "#7fd6ee"; c.fill();
+  // facets, each with its own tone; one of them flashes as a slow light goes round
+  const turn = (L.t * 0.35 + e.id * 0.61) % 6;
+  const tones = ["#c9f6ff", "#9be6f7", "#58bfe0", "#3a9fca", "#4fb4d8", "#a6ecfb"];
+  for (let i = 0; i < 6; i++) {
+    const [ax, ay] = pt(i, R), [bx, by] = pt(i + 1, R), [cx2, cy2] = pt(i + 1, r), [dx, dy] = pt(i, r);
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.lineTo(cx2, cy2); c.lineTo(dx, dy); c.closePath();
+    c.fillStyle = tones[(i + 4) % 6]; c.fill();
+    const d = Math.min(Math.abs(turn - i), 6 - Math.abs(turn - i));
+    if (d < 1) { c.fillStyle = `rgba(255,255,255,${0.55 * (1 - d)})`; c.fill(); }
+    c.strokeStyle = "rgba(235,253,255,0.55)"; c.lineWidth = Math.max(0.75, lw * 0.4); c.stroke();
+  }
+  // the table
+  c.beginPath(); for (let i = 0; i < 6; i++) { const [px, py] = pt(i, r); if (i) c.lineTo(px, py); else c.moveTo(px, py); } c.closePath();
+  const g = c.createLinearGradient(x - r, y - r, x + r, y + r);
+  g.addColorStop(0, "#ffffff"); g.addColorStop(0.6, "#bff2ff"); g.addColorStop(1, "#7fd6ee");
+  c.fillStyle = g; c.fill();
+  c.strokeStyle = "rgba(255,255,255,0.9)"; c.lineWidth = Math.max(0.75, lw * 0.5); c.stroke();
+  const tw = 0.4 + 0.6 * Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.3)), 5);
+  glint(c, x - r * 0.5, y - r * 0.55, T * 0.1 * tw, 0.95 * tw);
+}
+
+// ---------------------------------------------------------------------------------------- plate
+/** A bronze plate let into the floor, with the sun cut in it. It sinks and the sun lights when something rests on it. */
+function plate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const s = T * 0.7, lw = outline(T);
+  const held = !!L.held;
+  const x0 = x - s / 2, y0 = y - s / 2;
+  // the socket in the stone
+  c.fillStyle = "rgba(20,10,0,0.55)"; rr(c, x0 - T * 0.035, y0 - T * 0.035, s + T * 0.07, s + T * 0.07, T * 0.07); c.fill();
+  const off = held ? T * 0.022 : 0;
+  const g = c.createLinearGradient(x0, y0, x0 + s, y0 + s);
+  if (held) { g.addColorStop(0, "#8f6a2c"); g.addColorStop(1, "#5e431a"); } else { g.addColorStop(0, "#d9ab5a"); g.addColorStop(0.5, "#b98738"); g.addColorStop(1, "#84591f"); }
+  c.fillStyle = g; rr(c, x0 + off, y0 + off, s - off, s - off, T * 0.05); c.fill();
+  c.strokeStyle = rgba(OUT, 0.8); c.lineWidth = lw * 0.8; c.stroke();
+  if (!held) {
+    c.strokeStyle = "rgba(255,240,200,0.5)"; c.lineWidth = Math.max(0.75, lw * 0.5);
+    c.beginPath(); c.moveTo(x0 + T * 0.05, y0 + s - T * 0.06); c.lineTo(x0 + T * 0.05, y0 + T * 0.05); c.lineTo(x0 + s - T * 0.06, y0 + T * 0.05); c.stroke();
+  }
+  // the sun and its rays
+  const cx = x + off / 2, cy = y + off / 2;
+  const col = held ? `rgba(120,255,235,${0.75 + 0.2 * Math.sin(L.t * 3)})` : "rgba(70,42,10,0.75)";
+  if (held) glow(c, cx, cy, T * 0.42, [70, 230, 210], 0.3);
+  c.strokeStyle = col; c.lineWidth = Math.max(1, T * 0.028); c.lineCap = "round";
+  c.beginPath(); c.arc(cx, cy, T * 0.09, 0, TAU);
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; c.moveTo(cx + Math.cos(a) * T * 0.14, cy + Math.sin(a) * T * 0.14); c.lineTo(cx + Math.cos(a) * T * 0.21, cy + Math.sin(a) * T * 0.21); }
+  c.stroke();
+  for (const [px, py] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
+    c.fillStyle = held ? "#5e431a" : "#f2d08a"; c.beginPath(); c.arc(x0 + s * px + off / 2, y0 + s * py + off / 2, T * 0.02, 0, TAU); c.fill();
+  }
+}
+
+// ----------------------------------------------------------------------------------------- gate
+/** A bronze grille between two stone posts. Open, its bars have gone down into the sill. */
+function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const open = Math.max(0, Math.min(1, L.open ?? 0));
+  const lw = outline(T);
+  const w = T * 0.92, h = T * 0.86, x0 = x - w / 2, y0 = y - h / 2 - T * 0.02, y1 = y0 + h;
+  const post = T * 0.13;
+  // the sill, with the slots the bars drop into
+  c.fillStyle = "rgba(20,10,0,0.5)"; rr(c, x0 + post * 0.6, y1 - T * 0.1, w - post * 1.2, T * 0.1, T * 0.03); c.fill();
+  // the bars: they sink as the gate opens
+  const top = y0 + T * 0.1 + (h - T * 0.16) * open;
+  if (open < 0.98) {
+    c.save();
+    c.beginPath(); c.rect(x0, y0, w, h - T * 0.03); c.clip();
+    const n = 5;
+    for (let i = 0; i < n; i++) {
+      const bx = x0 + post + ((w - post * 2) * (i + 0.5)) / n, bw = T * 0.055;
+      c.fillStyle = OUT; c.beginPath(); c.moveTo(bx - bw - lw * 0.5, y1); c.lineTo(bx - bw - lw * 0.5, top + T * 0.05); c.lineTo(bx, top - T * 0.05 - lw * 0.5); c.lineTo(bx + bw + lw * 0.5, top + T * 0.05); c.lineTo(bx + bw + lw * 0.5, y1); c.closePath(); c.fill();
+      const g = c.createLinearGradient(bx - bw, 0, bx + bw, 0);
+      g.addColorStop(0, "#f0cd7c"); g.addColorStop(0.45, "#c0903c"); g.addColorStop(1, "#6f4c1c");
+      c.fillStyle = g; c.beginPath(); c.moveTo(bx - bw, y1); c.lineTo(bx - bw, top + T * 0.055); c.lineTo(bx, top - T * 0.035); c.lineTo(bx + bw, top + T * 0.055); c.lineTo(bx + bw, y1); c.closePath(); c.fill();
+    }
+    for (const f of [0.3, 0.68]) {
+      const by = top + (y1 - top) * f;
+      if (by > y1 - T * 0.08) continue;
+      c.fillStyle = OUT; c.fillRect(x0 + post * 0.8, by - T * 0.035 - lw * 0.5, w - post * 1.6, T * 0.07 + lw);
+      const g = c.createLinearGradient(0, by - T * 0.035, 0, by + T * 0.035);
+      g.addColorStop(0, "#e8c070"); g.addColorStop(1, "#8a6126");
+      c.fillStyle = g; c.fillRect(x0 + post * 0.8, by - T * 0.035, w - post * 1.6, T * 0.07);
+    }
+    c.restore();
+  }
+  // the posts
+  for (const px of [x0, x0 + w - post]) {
+    const g = c.createLinearGradient(px, 0, px + post, 0);
+    g.addColorStop(0, "#c9ad7c"); g.addColorStop(1, "#7d6642");
+    c.fillStyle = g; c.strokeStyle = OUT; c.lineWidth = lw;
+    rr(c, px, y0, post, h, T * 0.025); c.fill(); c.stroke();
+    c.fillStyle = "#e9c468"; c.fillRect(px + lw * 0.5, y0 + T * 0.04, post - lw, T * 0.045);
+    // a small lamp on each post: teal when the way is open
+    const lit = open > 0.5;
+    c.fillStyle = lit ? "#7dfbe6" : "#6b2a1c"; c.beginPath(); c.arc(px + post / 2, y0 + h * 0.3, T * 0.028, 0, TAU); c.fill();
+    if (lit) glow(c, px + post / 2, y0 + h * 0.3, T * 0.16, [70, 230, 210], 0.5 + 0.15 * Math.sin(L.t * 4));
+  }
+}
+
 /** Draw one object centred on (x, y) in a tile of size T. Water is drawn with the floor. */
 export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   c.save();
@@ -1213,6 +1325,9 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "star": star(c, e, x, y, T, L); break;
     case "rats": rats(c, e, x, y, T, L); break;
     case "sand": sand(c, e, x, y, T, L); break;
+    case "crystal": crystal(c, e, x, y, T, L); break;
+    case "plate": plate(c, e, x, y, T, L); break;
+    case "gate": gate(c, e, x, y, T, L); break;
   }
   c.restore(); // line caps, joins, shadows, clips and composite mode all go back
   c.globalAlpha = 1;

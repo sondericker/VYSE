@@ -30,7 +30,8 @@ async function boot() {
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   // ?room=0-3&moves=EEN opens a chamber directly, ?map opens the map: for screenshots and checks
   const q = new URLSearchParams(location.search);
-  const def = ALL_LEVELS.find((l) => l.id === q.get("room"));
+  // ?json={...} plays a room given in the address itself (a LevelDef), for trying pieces out
+  const def = q.has("json") ? { id: "0-1", name: "Trial", ...JSON.parse(q.get("json")!) } : ALL_LEVELS.find((l) => l.id === q.get("room"));
   if (q.has("solved")) for (const id of q.get("solved")!.split(",")) save.solved[id] = 9;
   const first = q.has("end") ? new EndScene() : def ? new PlayScene(def, q.get("moves") ?? "") : q.has("map") ? new MapScene(q.get("map") || null) : new TitleScene();
   if (q.has("inspect")) first.key?.("Tab", false);

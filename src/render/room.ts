@@ -46,7 +46,7 @@ export class RoomView {
   constructor(private s: State, id: string, public alien: number) {
     this.pal = palette(alien);
     this.seed = hashText(id);
-    for (const e of s.ents) this.vis.set(e.id, { x: e.x, y: e.y, alpha: 1, open: has(e, P.SHUT) ? 0 : 1, bump: 0, bdir: 0 });
+    for (const e of s.ents) this.vis.set(e.id, { x: e.x, y: e.y, alpha: 1, open: (e.kind === "gate" ? e.closed : has(e, P.SHUT)) ? 0 : 1, bump: 0, bdir: 0 });
   }
 
   setState(s: State) { this.s = s; }
@@ -178,8 +178,8 @@ export class RoomView {
       if (Math.abs(e.x - v.x) < 0.003 && Math.abs(v.vx) < 0.05) { v.x = e.x; v.vx = 0; }
       if (Math.abs(e.y - v.y) < 0.003 && Math.abs(v.vy) < 0.05) { v.y = e.y; v.vy = 0; }
       v.alpha += ((e.dead ? 0 : 1) - v.alpha) * Math.min(1, dt * 9);
-      const shut = has(e, P.SHUT) && !has(e, P.OPEN);
-      v.open += ((shut ? 0 : 1) - v.open) * Math.min(1, dt * 10);
+      const shut = e.kind === "gate" ? !!e.closed : has(e, P.SHUT) && !has(e, P.OPEN);
+      v.open += ((shut ? 0 : 1) - v.open) * Math.min(1, dt * (e.kind === "gate" ? 6 : 10));
       v.bump = Math.max(0, v.bump - dt * 7);
     }
     const pos = (e: Ent): [number, number, Vis] => {
@@ -279,9 +279,10 @@ export class RoomView {
     }
     const look = (e: Ent, v: Vis) => {
       const d = Math.abs(e.x - v.x) + Math.abs(e.y - v.y);
-      return { t: now, alpha: v.alpha, active: glyphLit.has(e.id), open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0 };
+      const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && o.kind !== "water" && o.kind !== "sand" && o.kind !== "gate");
+      return { t: now, alpha: v.alpha, active: glyphLit.has(e.id), open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held };
     };
-    const LOW = new Set(["door", "sand", "ankh", "star", "rats", "scarab", "glyph"]);
+    const LOW = new Set(["plate", "gate", "door", "sand", "ankh", "star", "rats", "scarab", "glyph"]);
     const reach = (now - this.born) * 16 - 4;
     this.words(c, ox, oy, win, reach);
     this.beams(c, ox, oy, now, win, reach);
@@ -298,7 +299,8 @@ export class RoomView {
         c.restore();
       } else drawEnt(c, e, x, y, T, look(e, v));
     };
-    for (const e of s.ents) if (LOW.has(e.kind)) put(e);
+    for (const e of s.ents) if (e.kind === "plate") put(e);
+    for (const e of s.ents) if (LOW.has(e.kind) && e.kind !== "plate") put(e);
 
     const tall = s.ents.filter((e) => !LOW.has(e.kind) && e.kind !== "water").sort((a, b) => a.y - b.y);
     for (const e of tall) put(e);
@@ -470,6 +472,7 @@ export class RoomView {
       if (e.kind === "lamp") glow(x, y, LM * 2.2, BEAM_RGB[e.color!], 0.55);
       else if (e.kind === "ankh") glow(x, y, LM * 1.5, [255, 215, 120], 0.35);
       else if (e.kind === "star") glow(x, y, LM * 1.6, [255, 245, 170], 0.4);
+      else if (e.kind === "crystal") glow(x, y, LM * 1.4, [170, 235, 255], 0.3);
       if (has(e, P.YOU)) {
         const f = 1 + 0.05 * Math.sin(now * 13 + e.id) + 0.04 * Math.sin(now * 23.7);
         glow(x, y, LM * 3.4 * f, [255, 196, 120], 0.62);
@@ -482,7 +485,7 @@ export class RoomView {
   private words(c: C, ox: number, oy: number, win: number, reach: number) {
     const { s, T } = this;
     const busy = new Set<number>();
-    for (const e of s.ents) if (!e.dead && (e.kind === "glyph" || e.kind === "lamp" || e.kind === "mirror")) busy.add(e.y * s.w + e.x);
+    for (const e of s.ents) if (!e.dead && (e.kind === "glyph" || e.kind === "lamp" || e.kind === "mirror" || e.kind === "crystal")) busy.add(e.y * s.w + e.x);
     c.save();
     c.textAlign = "center"; c.textBaseline = "middle";
     let n = 0;
@@ -518,7 +521,10 @@ export class RoomView {
       if (kindle <= 0) continue;
       const base = BEAM_RGB[q.color];
       const col = base.map((v) => v + (255 - v) * win) as [number, number, number];
-      const [x0, y0, x1, y1] = segLine(q, T, ox, oy);
+      let [x0, y0, x1, y1] = segLine(q, T, ox, oy);
+      // a beam that meets a mirror runs to its middle, where the turned beam begins
+      const onMirror = q.dout < 0 && q.din >= 0 && s.ents.some((e) => !e.dead && e.kind === "mirror" && e.x === q.x && e.y === q.y);
+      if (onMirror) { x1 = ox + (q.x + 0.5) * T; y1 = oy + (q.y + 0.5) * T; }
       const garbled = q.text && !q.word;
       let a = q.text ? 1 : 0.42;
       if (garbled) a = 0.45 + 0.12 * Math.sin(now * 31 + q.x * 3 + q.y);
@@ -552,7 +558,7 @@ export class RoomView {
         }
       }
       // where a beam ends on something, it flares
-      if (q.dout < 0 && q.din >= 0) {
+      if (q.dout < 0 && q.din >= 0 && !onMirror) {
         const f = 0.8 + 0.2 * Math.sin(now * 20 + q.x);
         const g = c.createRadialGradient(x1, y1, 0, x1, y1, T * 0.3 * f);
         g.addColorStop(0, rgba(col, 0.7 * a)); g.addColorStop(1, rgba(col, 0));
