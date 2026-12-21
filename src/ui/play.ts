@@ -237,7 +237,7 @@ export class PlayScene implements Scene {
       c.beginPath(); c.roundRect(w / 2 - u * 250, y - u * 34, u * 500, u * 68, u * 10); c.fill();
       body(c, u, 24, true);
       c.fillStyle = "#e9dcc0";
-      c.fillText("The light has left you.", w / 2, y - u * 10);
+      c.fillText("The light has left Vyse.", w / 2, y - u * 10);
       c.font = `500 ${u * 11}px ${FONT_DISPLAY}`;
       c.fillStyle = rgba(GOLD, 0.8);
       spaced(c, "Z  UNDO   ·   SPACE  WAIT   ·   R  RESTART", w / 2, y + u * 16, u * 2);

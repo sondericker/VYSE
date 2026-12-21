@@ -4,18 +4,18 @@ import { LevelDef } from "../core/level";
 export const TIER0: LevelDef[] = [
   {
     id: "0-1", name: "First Light",
-    hint: "You are what the light says you are.",
+    hint: "Vyse is whoever the light says he is.",
     map: [
       "#############",
       "RS..@.Y...a.B",
       "#############",
     ],
-    legend: { R: "lamp red E", S: "glyph SEEKER", B: "lamp blue W", Y: "glyph YOU" },
+    legend: { R: "lamp red E", S: "glyph SEEKER", B: "lamp blue W", Y: "glyph VYSE" },
     carved: ["ANKH IS WIN"],
   },
   {
     id: "0-2", name: "Two Torches",
-    hint: "Step off the lit path and you are no one.",
+    hint: "Step off the lit path and no one is Vyse.",
     map: [
       "#####C#####",
       "#....S....#",
@@ -27,7 +27,7 @@ export const TIER0: LevelDef[] = [
       "#####D#####",
     ],
     legend: {
-      R: "lamp red E", S: "glyph SEEKER", B: "lamp blue W", Y: "glyph YOU",
+      R: "lamp red E", S: "glyph SEEKER", B: "lamp blue W", Y: "glyph VYSE",
       C: "lamp red S", D: "lamp blue N",
     },
     carved: ["ANKH IS WIN"],
@@ -45,7 +45,7 @@ export const TIER0: LevelDef[] = [
       "###########",
     ],
     legend: { R: "lamp red E", A: "glyph ANKH", B: "lamp blue S", W: "glyph WIN" },
-    carved: ["SEEKER IS YOU"],
+    carved: ["SEEKER IS VYSE"],
   },
   {
     id: "0-4", name: "The Last Word",
@@ -62,7 +62,7 @@ export const TIER0: LevelDef[] = [
       "###########",
     ],
     legend: { R: "lamp red E", A: "glyph ANKH", B: "lamp blue S", W: "glyph WIN", P: "glyph STOP" },
-    carved: ["SEEKER IS YOU"],
+    carved: ["SEEKER IS VYSE"],
   },
   {
     id: "0-5", name: "Loose Stone",
@@ -79,7 +79,7 @@ export const TIER0: LevelDef[] = [
       "#####B#####",
     ],
     legend: { R: "lamp red S", K: "glyph ROCK", B: "lamp blue N", P: "glyph PUSH" },
-    carved: ["SEEKER IS YOU", "ANKH IS WIN"],
+    carved: ["SEEKER IS VYSE", "ANKH IS WIN"],
   },
   {
     id: "0-6", name: "No Idol",
@@ -95,7 +95,7 @@ export const TIER0: LevelDef[] = [
       "###########",
     ],
     legend: { R: "lamp red E", S: "glyph SEEKER", B: "lamp blue S", W: "glyph WIN" },
-    carved: ["SEEKER IS YOU"],
+    carved: ["SEEKER IS VYSE"],
   },
   {
     id: "0-7", name: "Shared Flame",
@@ -115,7 +115,7 @@ export const TIER0: LevelDef[] = [
       R: "lamp red E", A: "glyph ANKH", L: "lamp red W", K: "glyph ROCK",
       B: "lamp blue N", P: "glyph PUSH", W: "glyph WIN",
     },
-    carved: ["SEEKER IS YOU"],
+    carved: ["SEEKER IS VYSE"],
   },
   {
     id: "0-8", name: "The Threshold", exam: true,
@@ -137,6 +137,6 @@ export const TIER0: LevelDef[] = [
       R: "lamp red S", K: "glyph ROCK", S: "glyph SEEKER",
       B: "lamp blue N", P: "glyph PUSH", W: "glyph WIN",
     },
-    carved: ["SEEKER IS YOU"],
+    carved: ["SEEKER IS VYSE"],
   },
 ];

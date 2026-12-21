@@ -8,7 +8,7 @@ export const NOUNS = [
 ] as const;
 
 export const PROPS = [
-  "YOU", "WIN", "STOP", "PUSH", "OPEN", "SHUT", "LIVE", "EVIL", "TON",
+  "VYSE", "WIN", "STOP", "PUSH", "OPEN", "SHUT", "LIVE", "EVIL", "TON",
   "SINK", "FLOAT", "GLOW", "TALL", "LOW", "CLEAR", "HOT", "MELT",
 ] as const;
 
@@ -16,9 +16,12 @@ export const MODS = ["NOT", "ECHO", "BURN"] as const;
 
 export type Prop = (typeof PROPS)[number];
 
-export const P: Record<Prop, number> = Object.fromEntries(
+// The explorer is called Vyse, and VYSE is also the word for "the one you walk as": whatever the
+// light names VYSE is him for as long as the rule holds. In the code that property is P.YOU.
+export const P = Object.fromEntries(
   PROPS.map((p, i) => [p, 1 << i]),
-) as Record<Prop, number>;
+) as Record<Prop | "YOU", number>;
+P.YOU = P.VYSE;
 
 const COLOR_OF = new Map<string, Color>();
 for (const w of NOUNS) COLOR_OF.set(w, "red");

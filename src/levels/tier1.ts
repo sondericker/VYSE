@@ -14,7 +14,7 @@ export const TIER1: LevelDef[] = [
       "###########",
     ],
     legend: { R: "lamp red E", K: "glyph DOOR", B: "lamp blue S", H: "glyph SHUT" },
-    carved: ["SEEKER IS YOU", "ANKH IS WIN"],
+    carved: ["SEEKER IS VYSE", "ANKH IS WIN"],
   },
   {
     id: "1-2", name: "Low Company",
@@ -29,7 +29,7 @@ export const TIER1: LevelDef[] = [
       "###########",
     ],
     legend: { R: "lamp red E", A: "glyph ANKH", B: "lamp blue S", W: "glyph WIN", T: "statue S" },
-    carved: ["SEEKER IS YOU", "STATUE IS PUSH", "SCARAB IS PUSH"],
+    carved: ["SEEKER IS VYSE", "STATUE IS PUSH", "SCARAB IS PUSH"],
   },
   {
     id: "1-3", name: "Wrong Color",
@@ -44,7 +44,7 @@ export const TIER1: LevelDef[] = [
       "###########",
     ],
     legend: { R: "lamp red E", A: "glyph ANKH", B: "lamp blue S", W: "glyph WIN" },
-    carved: ["SEEKER IS YOU"],
+    carved: ["SEEKER IS VYSE"],
   },
   {
     id: "1-4", name: "Standing Stone",
@@ -61,7 +61,7 @@ export const TIER1: LevelDef[] = [
       "###########",
     ],
     legend: { R: "lamp red E", K: "glyph DOOR", B: "lamp blue S", H: "glyph SHUT" },
-    carved: ["SEEKER IS YOU", "ROCK IS PUSH", "SCARAB IS PUSH", "ANKH IS WIN"],
+    carved: ["SEEKER IS VYSE", "ROCK IS PUSH", "SCARAB IS PUSH", "ANKH IS WIN"],
   },
   {
     id: "1-5", name: "Passing the Crown",
@@ -77,7 +77,7 @@ export const TIER1: LevelDef[] = [
     ],
     legend: {
       R: "lamp red E", S: "glyph SEEKER", C: "glyph SCARAB", X: "water+scarab E",
-      Y: "glyph YOU", B: "lamp blue W",
+      Y: "glyph VYSE", B: "lamp blue W",
     },
     carved: ["WATER IS SINK", "SCARAB IS FLOAT", "ANKH IS WIN"],
   },
@@ -95,7 +95,7 @@ export const TIER1: LevelDef[] = [
     ],
     legend: {
       R: "lamp red E", S: "glyph SEEKER", C: "glyph SCARAB", K: "glyph STATUE", X: "water+scarab E",
-      Y: "glyph YOU", B: "lamp blue W",
+      Y: "glyph VYSE", B: "lamp blue W",
     },
     carved: ["WATER IS SINK", "SCARAB IS FLOAT", "ANKH IS WIN"],
   },
