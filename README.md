@@ -15,6 +15,10 @@ In your browser: **https://sondericker.github.io/vyse/** (no install; after the 
 Windows: get `Vyse-<version>-setup.exe` from the [Releases](../../releases) page. The installer is not
 code-signed yet, so Windows SmartScreen may warn you first: choose *More info*, then *Run anyway*.
 
+Linux (x64): get `Vyse-<version>-linux-x64.tar.gz`, unpack it and run `./vyse` inside. If it stops with
+a sandbox error (some distributions, such as Ubuntu 24.04, restrict it), either run
+`sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox` once, or start it with `./vyse --no-sandbox`.
+
 Version 0.1.0 has six floors and 40 chambers. The climb continues in later versions.
 
 The design is in `docs/`:

@@ -12,7 +12,8 @@
     "test": "vitest run",
     "desktop": "vite build && electron .",
     "dist:win": "vite build && electron-builder --win",
-    "dist:mac": "vite build && electron-builder --mac"
+    "dist:mac": "vite build && electron-builder --mac",
+    "dist:linux": "npm run build && electron-builder --linux"
   },
   "devDependencies": {
     "@fontsource/cinzel": "^5.3.1",
@@ -58,6 +59,16 @@
       "category": "public.app-category.puzzle-games",
       "icon": "build/icon.png",
       "artifactName": "Vyse-${version}-mac.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "artifactName": "Vyse-${version}-linux-${arch}.${ext}",
+      "executableName": "vyse"
     }
   }
 }
