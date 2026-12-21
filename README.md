@@ -1,9 +1,16 @@
-# Penumra
+# Vyse
 
 A puzzle game where the rules are made of light. Each word is a stencil you push around; a lamp shining
 through it throws that word across the floor, and a rule only exists where its light lands.
 
-The design is in [docs/Penumra Design Document.pdf](docs/Penumra%20Design%20Document.pdf).
+The design is in `docs/`:
+
+- [DIRECTION.md](docs/DIRECTION.md): what the owner wants the game to be. Read this first.
+- [STORY.md](docs/STORY.md): the premise, the story of the climb, and open story questions.
+- [PUZZLE_BRIEF.md](docs/PUZZLE_BRIEF.md): the exact rules and the standard every room is measured by.
+- [DISCOVERIES.md](docs/DISCOVERIES.md): what the player finds out about each piece, and in which room.
+- [PREMISE_STUDY.md](docs/PREMISE_STUDY.md): a study of why the light premise felt thin, with options.
+- [Penumra Design Document.pdf](docs/Penumra%20Design%20Document.pdf): the original concept (December 2026), from when the game was called Penumra.
 
 ## Run it
 

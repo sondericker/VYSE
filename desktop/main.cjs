@@ -2,11 +2,14 @@
 const { app, BrowserWindow, ipcMain, Menu } = require("electron");
 const path = require("path");
 
+// Saved progress stays in the folder the game used when it was called Penumra, whatever the product is named.
+app.setPath("userData", path.join(app.getPath("appData"), "penumra"));
+
 let win;
 function create() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 960, minHeight: 600,
-    backgroundColor: "#05060c", show: false, title: "Penumra",
+    backgroundColor: "#05060c", show: false, title: "Vyse",
     autoHideMenuBar: true,
     icon: path.join(__dirname, "..", "build", "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, backgroundThrottling: false },

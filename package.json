@@ -1,7 +1,7 @@
 {
   "name": "penumra",
   "version": "0.1.0",
-  "description": "Penumra: a puzzle game where the rules are made of light",
+  "description": "Vyse: a puzzle game where the rules are made of light",
   "private": true,
   "type": "module",
   "main": "desktop/main.cjs",
@@ -30,7 +30,7 @@
   "author": "Sonder Technologies",
   "build": {
     "appId": "com.sondertechnologies.penumra",
-    "productName": "Penumra",
+    "productName": "Vyse",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -49,7 +49,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Penumra-${version}-setup.${ext}"
+      "artifactName": "Vyse-${version}-setup.${ext}"
     },
     "mac": {
       "target": [
@@ -57,7 +57,7 @@
       ],
       "category": "public.app-category.puzzle-games",
       "icon": "build/icon.png",
-      "artifactName": "Penumra-${version}-mac.${ext}"
+      "artifactName": "Vyse-${version}-mac.${ext}"
     }
   }
 }

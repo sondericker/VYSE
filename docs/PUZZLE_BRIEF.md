@@ -1,6 +1,6 @@
-# Penumra: puzzle design brief
+# Vyse: puzzle design brief
 
-Penumra is a grid puzzle game set in a pyramid. Rules are made of light: a lamp throws a beam, a
+Vyse is a grid puzzle game set in a pyramid. Rules are made of light: a lamp throws a beam, a
 stencil in the beam loads it with a word, and where a red noun and a blue property fall on the same
 tile, the rule holds for the matching object on that tile. The explorer is called Vyse.
 
@@ -76,6 +76,7 @@ If nothing is VYSE the player can still wait and undo.
   door, a closed gate, anything made TALL. Low (light passes over): scarab, ankh, stencil, water,
   glass, mirror (turns it), crystal (splits it), plate, sand, rats, star, an open door or gate,
   anything made LOW or CLEAR.
+- (A mirror also swaps STAR and RATS: each is the other written backwards.)
 - Mirror `/` sends east→north, south→west, west→south, north→east. Mirror `\` (map char `%`) sends
   east→south, north→west, west→north, south→east. A mirror writes the word backwards: if the result
   is a real word the beam takes that word's colour (TON↔NOT, LIVE↔EVIL), otherwise the beam is
@@ -195,7 +196,7 @@ rooms, but cover the uses named.
   the player never understood: make its uses unmissable and necessary); handing VYSE to another
   body; doors shut by light and opened by shadow; plates and gates; the wrong-colour stencil.
 - **Tier 2, Hall of Bronze Mirrors.** Mirrors (fixed first, then pushed), words written backwards
-  (TON↔NOT, LIVE↔EVIL), NOT and the white light, the crystal that splits a beam.
+  (TON↔NOT, LIVE↔EVIL), NOT and the green light, the crystal that splits a beam.
 - **Tier 3, The Nile Galleries.** Water that sinks, FLOAT, things that are LIVE and work while you
   wait, EVIL, TON, and combinations of everything. Room 7 is the exam for the whole game so far.
 

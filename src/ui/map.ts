@@ -912,7 +912,7 @@ export class MapScene implements Scene {
     c.fillStyle = rgba(GOLD, 0.8);
     c.shadowColor = "rgba(0,0,0,0.8)"; c.shadowBlur = u * 6;
     diamond(c, u * 34, u * 33, u * 4); c.fill();
-    spacedLeft(c, "PENUMRA", u * 50, u * 34, u * 9);
+    spacedLeft(c, "VYSE", u * 50, u * 34, u * 9);
     c.shadowBlur = 0;
 
     if (this.banner && now > this.bannerAt) {

@@ -5,6 +5,7 @@ import { TIERS } from "../levels";
 import { FONT_DISPLAY, FONT_TEXT, GOLD, TEAL, rgba, rng } from "../render/theme";
 import { resetSave, save } from "../save";
 import { C, Menu, Scene, body, clamp01, drawSky, ease, easeOut, goldFill, keyHints, makeCanvas, ornament, panel, spaced, vignette } from "./common";
+import { IntroScene } from "./intro";
 import { MapScene } from "./map";
 import { PlayScene, settingsMenu } from "./play";
 
@@ -247,9 +248,9 @@ export class TitleScene implements Scene {
         if (started) {
           this.menu = new Menu([
             { label: "Keep my progress", select: () => (this.menu = this.main) },
-            { label: "Start over", select: () => { resetSave(); app.go(new PlayScene(TIERS[0].rooms[0])); } },
+            { label: "Start over", select: () => { resetSave(); app.go(new IntroScene()); } },
           ], "Start over?");
-        } else app.go(new PlayScene(TIERS[0].rooms[0]));
+        } else app.go(new IntroScene());
       },
     });
     items.push({ label: "Settings", select: () => (this.menu = settingsMenu(() => (this.menu = this.main))) });
@@ -431,7 +432,7 @@ export class TitleScene implements Scene {
 
     // ---- the name
     c.textBaseline = "middle"; c.textAlign = "left";
-    const name = [..."PENUMRA"];
+    const name = [..."VYSE"];
     const size = u * 84, ty = h * 0.128;
     c.font = `700 ${size}px ${FONT_DISPLAY}`;
     const widths = name.map((ch) => c.measureText(ch).width);
@@ -534,7 +535,7 @@ export class TitleScene implements Scene {
     }
     c.font = `600 ${u * 32}px ${FONT_DISPLAY}`;
     c.fillStyle = goldFill(c, y + u * 118, u * 30);
-    spaced(c, "PENUMRA", cx, y + u * 118, u * 16);
+    spaced(c, "VYSE", cx, y + u * 118, u * 16);
     ornament(c, cx, y + u * 154, u * 190, u, 1);
     const lines: [string, string][] = [
       ["A game by", "Sonder Technologies"],

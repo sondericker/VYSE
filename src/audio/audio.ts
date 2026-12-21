@@ -387,6 +387,24 @@ export class AudioEngine {
         [14, 16, 18].forEach((d, i) => this.bell(note(d, 0), t + 0.75 + i * 0.16, 0.035, S, 3, 2));
         break;
       }
+      case "fuse": {
+        // a lit fuse: a hiss that crackles for two seconds
+        this.burst(t, 2.3, 0.07, 5200, 3600, 0.9, "highpass", S, 0.05);
+        for (let i = 0; i < 26; i++) this.burst(t + i * 0.085 + r() * 0.05, 0.03, 0.12 + r() * 0.1, 2500 + r() * 3000, 1800, 3);
+        break;
+      }
+      case "blast": {
+        // gunpowder against stone: a crack, a long low roar, and the stone coming down
+        this.burst(t, 0.12, 0.9, 3000, 600, 0.6, "lowpass", S, 0.002);
+        this.thump(t, 90, 24, 1.8, 0.9, S);
+        this.thump(t + 0.02, 160, 40, 0.6, 0.5, S);
+        this.burst(t, 2.8, 0.55, 900, 90, 0.7, "lowpass", S, 0.01);
+        for (let i = 0; i < 14; i++) { const w = t + 0.25 + i * 0.09 + r() * 0.12; this.thump(w, 140 + r() * 120, 60, 0.12, 0.1, S); this.burst(w, 0.08, 0.12, 1200 + r() * 900, 400, 1.2); }
+        break;
+      }
+      case "rubble":
+        for (let i = 0; i < 3; i++) { const w = t + i * 0.07 + r() * 0.05; this.thump(w, 180 + r() * 140, 70, 0.08, 0.12, S); this.burst(w, 0.06, 0.12, 1800 + r() * 1200, 600, 1.4); }
+        break;
       case "stair":
         [0, 4, 7, 11, 14, 18].forEach((d, i) => this.pluck(note(d, 0), t + i * 0.16, 0.14, S, 3.4, 2400));
         this.burst(t, 1.6, 0.1, 150, 70, 1.4, "bandpass", S, 0.6);
