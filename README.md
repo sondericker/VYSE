@@ -6,6 +6,10 @@ through it throws that word across the floor, and a rule only exists where its l
 In 1837 Colonel Richard Howard Vyse blasts his way into the Great Pyramid. This is a fictional Vyse,
 and what he finds inside was never built by people.
 
+## Play
+
+In your browser: **https://sondericker.github.io/vyse/** (no install; after the first visit it also works offline).
+
 ## Download
 
 Windows: get `Vyse-<version>-setup.exe` from the [Releases](../../releases) page. The installer is not
