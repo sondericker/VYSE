@@ -1,0 +1,152 @@
+# Penumra: what the player discovers, about what, and when
+
+This is the living map of the game's discoveries. Penumra is a game about finding out that the
+things you have do more than you thought. This document says, for every piece, what the player is
+meant to find out about it and where in the game that happens.
+
+How to read it:
+
+- **Taught** means a room cannot be finished without the discovery. The player will have it after
+  that room.
+- **Offered** means a room allows it (a shorter or more elegant way) but another way exists. Many
+  players will miss it; that is intended. The game should have more to find than anyone finds on
+  one climb.
+- **Demanded** means a later room assumes the discovery and builds on it, usually with something else.
+- A discovery marked *(room to be set)* has a place in the plan but its room is still with the
+  designers. Fill it in when the room is accepted; move it if the room moves.
+
+Keep this current: when a room is added, changed or cut, update its lines here in the same commit.
+The rules themselves are in [PUZZLE_BRIEF.md](PUZZLE_BRIEF.md); this file is about what the player
+comes to believe, not what the engine does.
+
+## The shape of the climb
+
+| Tier | Name | What opens up |
+| --- | --- | --- |
+| 0 | The Causeway | Light makes rules. Your own body is part of the light's path. A rock is more than a weight. |
+| 1 | The Antechamber | Some things are tall and some are low. You are not always the explorer. Doors, plates and gates answer to light and weight. |
+| 2 | Hall of Bronze Mirrors | The light's path is yours to lay. Words can be turned round. A rule can be unsaid by another colour. One beam can become three. |
+| 3 | The Nile Galleries | Things can be lost for good, and that can be useful. Things can work while you stand still. |
+
+Tiers 4 to 8 are not designed yet. Their discoveries will be added here before their rooms are drawn.
+
+## Discoveries by piece
+
+### Light and words
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| L1 | Standing where a red word and a blue word meet makes the rule true for you | 0 | 0-1 | Taught |
+| L2 | Out of the light the rule is gone: you can be no one | 0 | 0-2 | Taught |
+| L3 | A stencil can be pushed, and the beam carries its word from where it stands | 0 | *(room to be set)* | Taught |
+| L4 | A beam remembers only the last stencil it passed | 0 | *(room to be set)* | Taught |
+| L5 | A rule holds only on the tile where both words fall, not in the whole room | 0 | *(room to be set)* | Taught |
+| L6 | Carved rules hold everywhere; lit rules only where lit | 0 | *(room to be set)* | Taught |
+| L7 | A stencil of the wrong colour does nothing to a beam | 1 | *(room to be set)* | Taught |
+| L8 | Taking a stencil out of a beam unsays the rule, and sometimes that is the goal | 1 | *(room to be set)* | Taught |
+| L9 | The goal is whatever the light calls WIN, not always the ankh | 0 or 1 | *(room to be set)* | Taught |
+
+### Vyse's own body
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| V1 | Your body stops light: you cast a shadow down the beam you stand in | 0 | *(room to be set)* | Taught |
+| V2 | Pushing something along a beam, you always shadow it from the lamp behind you | 0 | *(room to be set)* | Taught |
+| V3 | Your shadow is a tool: you can cut a rule by standing in the way | 1 | *(room to be set)* | Taught |
+| V4 | Your weight holds a plate | 1 | *(room to be set)* | Taught |
+| V5 | You can give up being VYSE on purpose and wait while the room works | 3 | *(room to be set)* | Taught |
+
+### The stencil as an object
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| S1 | A stencil is a block: it can be in the way, and it can be pushed into the way | 0 | *(room to be set)* | Taught |
+| S2 | Light passes through a stencil, so it never shadows what is behind it | 0 or 1 | *(room to be set)* | Taught |
+| S3 | A stencil can hold a plate (and still say its word if a beam crosses the plate) | 1 | *(room to be set)* | Offered |
+| S4 | A stencil can be drowned to unsay a rule for good | 3 | *(room to be set)* | Taught |
+
+### The rock
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| R1 | A rock cannot be pushed until a rule says so, and then only where the rule reaches | 0 | *(room to be set)* | Taught |
+| R2 | A rock is a shutter: put in a beam it cuts the rule beyond it | 0 | *(room to be set)* | Taught |
+| R3 | A rock can be named by the light like anything else: it can be the goal | 0 or 1 | *(room to be set)* | Taught |
+| R4 | You can be the rock (ROCK ━ VYSE): a body that is tall and that nothing pushes | 1 | *(room to be set)* | Taught |
+| R5 | A rock holds a plate | 1 | *(room to be set)* | Taught |
+| R6 | A rock fills sinking water and makes a crossing | 3 | *(room to be set)* | Taught |
+| R7 | A rock shutters one branch of a crystal and leaves the others | 2 | *(room to be set)* | Demanded |
+
+### The scarab
+
+The piece the first players never understood. Its uses must be necessary, not decorative.
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| B1 | The scarab is low: a beam passes over it and still reaches what is behind | 1 | *(room to be set)* | Taught |
+| B2 | You can walk over a scarab unless it is PUSH | 1 | *(room to be set)* | Taught |
+| B3 | As VYSE, the scarab walks down a beam without cutting it: the one body that carries a word past itself | 1 | *(room to be set)* | Taught |
+| B4 | A scarab holds a plate without blocking the light across it | 1 | *(room to be set)* | Taught |
+| B5 | Two bodies named VYSE move together, and a wall can separate their steps | 1 | *(room to be set)* | Taught |
+
+### Doors, plates and gates
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| D1 | A door is nothing until the light says SHUT | 1 | *(room to be set)* | Taught |
+| D2 | A shadow opens a door | 1 | *(room to be set)* | Taught |
+| D3 | A shut door is tall: it cuts the light behind it, so one door can open another | 1 | *(room to be set)* | Taught |
+| G1 | A gate is open while every plate is held | 1 | *(room to be set)* | Taught |
+| G2 | A shut gate is tall: opening it lets a beam through, closing it cuts a rule | 1 | *(room to be set)* | Taught |
+| G3 | A gate does not come down on what stands in it | 1 or 3 | *(room to be set)* | Offered |
+
+### Mirrors and the crystal
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| M1 | A mirror turns a beam, and which way depends on the face it meets | 2 | *(room to be set)* | Taught |
+| M2 | A mirror writes the word backwards: most words become nonsense | 2 | *(room to be set)* | Taught |
+| M3 | A stencil placed after the mirror names the turned beam | 2 | *(room to be set)* | Taught |
+| M4 | A mirror that can be pushed lets you lay the light's path | 2 | *(room to be set)* | Taught |
+| M5 | TON read backwards is NOT, and NOT read backwards is TON | 2 | *(room to be set)* | Taught |
+| M6 | LIVE read backwards is EVIL | 2 or 3 | *(room to be set)* | Offered |
+| M7 | A mirror is also just a block | 2 | *(room to be set)* | Demanded |
+| C1 | A crystal sends a copy of the beam out of each side | 2 | *(room to be set)* | Taught |
+| C2 | Blocking one branch leaves the others | 2 | *(room to be set)* | Taught |
+| C3 | A pushed crystal moves the whole fan | 2 | *(room to be set)* | Taught |
+
+### NOT and the white light
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| N1 | NOT takes a property away where it falls with the rule | 2 | *(room to be set)* | Taught |
+| N2 | NOT beats a carved rule | 2 | *(room to be set)* | Taught |
+| N3 | NOT can be turned on yourself (stop being VYSE on one tile) | 2 or 3 | *(room to be set)* | Offered |
+
+### Water, and things that live
+
+| # | The player finds out that... | Tier | Room | Kind |
+| --- | --- | --- | --- | --- |
+| W1 | Sinking water takes what enters it, and is used up | 3 | *(room to be set)* | Taught |
+| W2 | Water is only dangerous where the rule says SINK | 3 | *(room to be set)* | Taught |
+| W3 | A thing that FLOATs crosses | 3 | *(room to be set)* | Taught |
+| A1 | A LIVE thing walks on its own and turns at a wall | 3 | *(room to be set)* | Taught |
+| A2 | A LIVE thing pushes: it is a porter that goes where you cannot | 3 | *(room to be set)* | Taught |
+| A3 | It stops the moment it leaves the light: you stop it with a shadow | 3 | *(room to be set)* | Taught |
+| A4 | EVIL is only EVIL where lit; in shadow it is safe | 3 | *(room to be set)* | Taught |
+| A5 | TON pins one thing in a chain of pushes | 3 | *(room to be set)* | Taught |
+
+## Things a player may never find (and that is fine)
+
+Keep a list here of discoveries no room demands. They reward the curious and give a second climb
+something new.
+
+- Being two things at once to step through a place one body cannot. *(candidate)*
+- A stencil holding a plate while still naming the beam that crosses it. *(candidate)*
+- Standing in an open gate so it cannot close. *(candidate)*
+- LIVE turned to EVIL by a mirror. *(candidate)*
+
+## Change log
+
+- 2026-12-20: first version, written with the brief for the 28-room redesign. Rooms 0-1 and 0-2
+  are fixed as the two lessons; every other room number is waiting on the designers.
