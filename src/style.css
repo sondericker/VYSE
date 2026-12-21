@@ -1,5 +1,10 @@
-html, body { margin: 0; height: 100%; background: #05060c; overflow: hidden; }
-canvas#game { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: default; outline: none; }
+/* Egyptian hieroglyphs, taken from the design document */
+@font-face { font-family: "Hiero"; src: url("./fonts/hiero.woff2") format("woff2"); }
+/* env() can only be read from CSS: the game asks for these to keep clear of notches and the home bar */
+:root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); }
+html, body { margin: 0; height: 100%; background: #05060c; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body { position: fixed; inset: 0; }
+canvas#game { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: default; outline: none; }
 #boot {
   position: fixed; inset: 0; display: grid; place-items: center; color: #f0d48a;
   font: 600 14px Georgia, serif; letter-spacing: 0.6em; background: #05060c;

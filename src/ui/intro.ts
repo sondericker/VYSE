@@ -4,9 +4,12 @@
 import { app } from "../app";
 import { audio } from "../audio/audio";
 import { TIERS } from "../levels";
-import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, LAW, rgba, rng } from "../render/theme";
+import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, rgba, rng } from "../render/theme";
 import { C, Scene, clamp01, drawSky, ease, easeOut, goldFill, makeCanvas, spaced, vignette } from "./common";
 import { PlayScene } from "./play";
+import { crystal, face } from "../render/pieces";
+import type { Look } from "../render/sprites";
+import type { Ent } from "../core/sim";
 
 const END = 24.2;            // seconds: the scene hands over to the first chamber here
 const GROUND_A = 600, GROUND = 640;
@@ -206,6 +209,11 @@ export class IntroScene implements Scene {
     const t = app.now - this.born;
     this.events.forEach(([at, f], i) => { if (t >= at && !this.fired.has(i)) { this.fired.add(i); if (t - at < 0.5) f(); } });
     if (t > END) this.finish();
+  }
+
+  /** Where he stands at the end, so the iris closes on him. */
+  focus(): [number, number] | null {
+    return app.now - this.born > 15.4 ? [app.w / 2 + (960 - 640) * app.u, app.h / 2 + (GROUND - 66 - 400) * app.u] : null;
   }
 
   draw(c: C, w: number, h: number, now: number) {
@@ -552,26 +560,28 @@ export class IntroScene implements Scene {
     bg.addColorStop(0, "rgba(120,110,170,0.9)"); bg.addColorStop(1, "rgba(120,110,170,0)");
     c.fillStyle = bg; c.fillRect(-400, CEIL + 40, 490, GROUND - CEIL - 40);
 
-    // the first chamber: two lamps, two words, waiting
-    const lit = ease((t - 20.6) / 0.5);
-    const RL = 700, BL = 1200, SX = 770, VX = 1130, BY = GROUND - 22;
-    this.lamp(c, RL, "red", lit, now, 1);
-    this.lamp(c, BL, "blue", lit, now, -1);
-    this.stencil(c, SX, "SEEKER", BEAM.red, lit);
-    this.stencil(c, VX, "VYSE", BEAM.blue, lit);
+    // the first chamber: a crystal asleep on its block, its tip to the passage, its base to a carved sign
+    const lit = ease((t - 20.6) / 0.5), sinceLit = Math.max(0, t - 20.7);
+    const CX = 1090, SX = 1225, BY = GROUND - 66, T = 104;
+    for (const [bx, bw] of [[CX, 84], [SX, 76]]) {
+      c.fillStyle = "#1e1410"; c.fillRect(bx - bw / 2, GROUND - 26, bw, 26);
+      c.fillStyle = "#3b2a1e"; c.fillRect(bx - bw / 2 - 5, GROUND - 32, bw + 10, 8);
+    }
+    const stoneT = { id: 3, kind: "crystal", color: "red", dir: 0, asleep: lit < 0.5 } as unknown as Ent;
+    face(c, "I", SX, BY - 2, T * 0.92, now, { lit: sinceLit > 0.35 ? "red" : undefined, id: 5, flat: true });
+    crystal(c, stoneT, CX, BY, T, { t: now, alpha: 0.2, open: 0, still: 0, speaks: lit > 0.5, formed: lit > 0.5 ? clamp01(1 - sinceLit / 0.9) : 0 } as Look);
 
-    // Vyse walks in from the breach and stops where the two lights will meet
+    // Vyse walks in from the breach and stops in front of it
     const K = 2.1;
     const k = clamp01((t - 15.8) / 5.6), x = 70 + 890 * easeOut(k) * 0.15 + 890 * k * 0.85;
     const pose: Pose = { torch: true, facing: 1, walk: k < 1 ? t * 7.6 : undefined };
     const fl = drawVyse(c, x, GROUND, K, pose, now);
 
-    // the beams, which stop at him: he is tall
+    // it wakes: the sign's light goes in at the base and out of the tip, at him
     if (lit > 0) {
-      const reach = easeOut((t - 20.7) / 0.6);
-      const left = RL + 14 + (x - 12 - RL - 14) * reach, right = BL - 14 - (BL - 14 - x - 12) * reach;
-      this.beam(c, RL + 14, left, BY, BEAM.red, lit, now);
-      this.beam(c, right, BL - 14, BY, BEAM.blue, lit, now);
+      const reach = easeOut((t - 20.7) / 0.6), from = CX - T * 0.42, to = CX + T * 0.44;
+      this.beam(c, from - (from - x - 14) * reach, from, BY, BEAM.red, lit, now);
+      this.beam(c, to, to + (SX - T * 0.35 - to) * reach, BY, BEAM.red, lit, now);
     }
 
     // darkness, with holes where there is light
@@ -592,20 +602,18 @@ export class IntroScene implements Scene {
     const fl2 = 1 + 0.05 * Math.sin(now * 17) * Math.sin(now * 5.3);
     hole(fl[0], fl[1], 300 * fl2, 1);
     hole(0, 520, 420, 0.75 * (1 - ease((t - 17.5) / 3)));
-    if (lit > 0) { hole(RL, BY - 10, 260, lit); hole(BL, BY - 10, 260, lit); hole((RL + BL) / 2, BY, 380, 0.5 * lit); }
+    if (lit > 0) { hole(CX, BY, 330, lit); hole(SX, BY, 200, lit); hole(x, BY, 300, 0.6 * lit); }
     c.drawImage(dcv, 0, 0);
 
-    // light drawn over the dark: the flame and the lamps' cores glow through
+    // light drawn over the dark: the flame and the crystal glow through
     stage();
     drawFlame(c, fl[0], fl[1], 6.2, now, 1.2);
     if (lit > 0) {
-      for (const [lx, col] of [[RL, BEAM.red], [BL, BEAM.blue]] as [number, string][]) {
-        c.save(); c.globalCompositeOperation = "lighter";
-        const g = c.createRadialGradient(lx, BY - 14, 0, lx, BY - 14, 70);
-        g.addColorStop(0, rgba(col, 0.7 * lit)); g.addColorStop(1, rgba(col, 0));
-        c.fillStyle = g; c.fillRect(lx - 70, BY - 84, 140, 140);
-        c.restore();
-      }
+      c.save(); c.globalCompositeOperation = "lighter";
+      const g = c.createRadialGradient(CX, BY, 0, CX, BY, 120);
+      g.addColorStop(0, rgba(BEAM.red, 0.4 * lit)); g.addColorStop(1, rgba(BEAM.red, 0));
+      c.fillStyle = g; c.fillRect(CX - 120, BY - 120, 240, 240);
+      c.restore();
     }
 
     // the light names him
@@ -615,13 +623,13 @@ export class IntroScene implements Scene {
       c.save();
       c.globalCompositeOperation = "lighter";
       const lg = c.createRadialGradient(x, GROUND, 0, x, GROUND, 90);
-      lg.addColorStop(0, rgba(LAW, 0.45 * na)); lg.addColorStop(1, rgba(LAW, 0));
+      lg.addColorStop(0, rgba(BEAM.red, 0.45 * na)); lg.addColorStop(1, rgba(BEAM.red, 0));
       c.fillStyle = lg; c.beginPath(); c.ellipse(x, GROUND + 4, 90, 18, 0, 0, 6.283); c.fill();
       c.restore();
       c.globalAlpha = na;
       c.textAlign = "center"; c.textBaseline = "middle";
       c.font = `700 ${40 + 4 * (1 - na)}px ${FONT_DISPLAY}`;
-      c.shadowColor = BEAM.blue; c.shadowBlur = 24;
+      c.shadowColor = BEAM.red; c.shadowBlur = 24;
       c.fillStyle = goldFill(c, hy - 30, 40, 1);
       spaced(c, "VYSE", x, hy - 30 - (1 - na) * 10, 14);
       c.shadowBlur = 0;
@@ -650,34 +658,6 @@ export class IntroScene implements Scene {
     for (let i = 0; i < 6; i++) { const a = -Math.PI * (0.15 + i * 0.14); c.moveTo(hx + Math.cos(a) * 12, hy + Math.sin(a) * 14); c.lineTo(hx + Math.cos(a) * 30, hy + Math.sin(a) * 32); }
     c.stroke();
     c.restore();
-  }
-
-  private lamp(c: C, x: number, col: "red" | "blue", lit: number, now: number, face: number) {
-    c.fillStyle = "#1e1410";
-    c.fillRect(x - 16, GROUND - 26, 32, 26);
-    c.fillStyle = "#33241a"; c.fillRect(x - 20, GROUND - 32, 40, 8);
-    if (lit <= 0) return;
-    const fl = 0.85 + 0.15 * Math.sin(now * 19 + x);
-    c.save(); c.globalCompositeOperation = "lighter";
-    c.fillStyle = rgba(BEAM[col], 0.9 * lit);
-    c.beginPath(); c.ellipse(x + face * 2, GROUND - 40 * fl, 7, 12 * fl, 0, 0, 6.283); c.fill();
-    c.fillStyle = `rgba(255,255,255,${0.7 * lit})`;
-    c.beginPath(); c.ellipse(x + face * 2, GROUND - 36, 3, 5, 0, 0, 6.283); c.fill();
-    c.restore();
-  }
-
-  private stencil(c: C, x: number, word: string, col: string, lit: number) {
-    const s = 48, y = GROUND - s;
-    c.fillStyle = "#e8dcc4"; c.fillRect(x - s / 2, y, s, s);
-    c.strokeStyle = col; c.lineWidth = 3; c.strokeRect(x - s / 2 + 1.5, y + 1.5, s - 3, s - 3);
-    c.fillStyle = col; c.font = `800 ${word.length > 4 ? 10 : 13}px ${FONT_MONO}`;
-    c.textAlign = "center"; c.textBaseline = "middle";
-    c.fillText(word, x, y + s / 2 + 1);
-    if (lit > 0) {
-      c.save(); c.globalCompositeOperation = "lighter";
-      c.fillStyle = rgba(col, 0.25 * lit); c.fillRect(x - s / 2, y, s, s);
-      c.restore();
-    }
   }
 
   private beam(c: C, x0: number, x1: number, y: number, col: string, a: number, now: number) {

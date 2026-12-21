@@ -70,7 +70,8 @@ export class AudioEngine {
 
   /** Browsers only allow sound after a key or a click, so this is called from the first one. */
   init() {
-    if (this.ctx) { if (this.live && this.ctx.state === "suspended") (this.ctx as AudioContext).resume(); return; }
+    if (this.ctx) { if (this.live && this.ctx.state !== "running" && this.ctx.state !== "closed") // Safari also says "interrupted", after a call or an alarm
+      (this.ctx as AudioContext).resume(); return; }
     const AC = window.AudioContext || (window as any).webkitAudioContext;
     if (!AC) return;
     this.boot(new AC(), true);
@@ -360,6 +361,9 @@ export class AudioEngine {
         this.thump(t + 0.46, 78, 40, 0.3, 0.26, S);
         this.burst(t + 0.47, 0.25, 0.05, 2600, 900, 0.7);
         break;
+      case "page": this.burst(t, 0.16, 0.12, 1800, 5200, 0.7, "bandpass", S, 0.06); this.burst(t + 0.1, 0.09, 0.07, 4200, 2200, 0.9); break;
+      case "rumble": this.thump(t, 46, 30, 1.9, 0.2, S); this.burst(t, 1.8, 0.09, 160, 70, 0.8); this.burst(t + 0.5, 1.1, 0.03, 1900, 900, 1.2); break; // the weight above shifts
+      case "melt": this.burst(t, 0.45, 0.16, 3800, 1500, 0.6, "bandpass", S, 0.1); break;
       case "select": this.pluck(note(4, 1), t, 0.14, S, 0.55, 1800); this.pluck(note(7, 1), t + 0.05, 0.08, S, 0.6, 2200, "sine"); break;
       case "move": this.pluck(note(0, 2), t, 0.13, S, 0.16, 2400, "sine"); this.burst(t, 0.03, 0.02, 3000, 2000, 2); break;
       case "on": this.pluck(note(2, 1), t, 0.1, S, 0.3, 2000, "sine"); this.pluck(note(4, 1), t + 0.06, 0.11, S, 0.45, 2200, "sine"); break;
@@ -421,13 +425,14 @@ export class AudioEngine {
   }
 
   /** A rule clicks into place: the three tones resolve. Negated: the same chord, left hanging. */
-  rule(neg: boolean) {
+  /** A sentence forms: its colour's own tone, then the chord it settles into. */
+  sentence(color: string) {
     const ctx = this.ready();
     if (!ctx) return;
     const t = ctx.currentTime + 0.01;
-    const degs = neg ? [0, 3, 4] : [0, 2, 4];
+    const degs = { red: [0, 2, 4], green: [0, 3, 4], blue: [1, 3, 5], magenta: [0, 2, 5], yellow: [1, 4, 6], cyan: [2, 4, 6], white: [0, 4, 7] }[color] ?? [0, 2, 4];
     degs.forEach((d, i) => this.pluck(note(d, i === 0 ? 0 : 1), t + i * 0.035, 0.11, this.sfxBus, 1.5, 2400));
-    this.pluck(note(neg ? 10 : 9, 1), t + 0.12, 0.05, this.sfxBus, 1.2, 4000, "sine");
+    this.pluck(note(degs[2] + 5, 1), t + 0.12, 0.05, this.sfxBus, 1.2, 4000, "sine");
     this.burst(t, 0.05, 0.05, 5000, 3000, 2);
   }
 
@@ -463,15 +468,20 @@ export class AudioEngine {
     };
     mk("red", [note(0, -1), note(0, -1) * 1.005, note(4, -1)], "sawtooth", 260, 0);
     mk("blue", [note(4, 0), note(4, 0) * 1.004], "triangle", 900, 0.23);
+    mk("magenta", [note(0, 0), note(5, 0) * 1.003], "triangle", 700, 0.4);
+    mk("yellow", [note(4, 1), note(4, 1) * 1.006], "sine", 2600, 2);
+    mk("cyan", [note(6, 0), note(2, 1) * 1.004], "sine", 1800, 0.7);
+    mk("white", [note(0, 1), note(4, 1), note(7, 1)], "sine", 5000, 3.3);
+    mk("night", [note(0, -2), note(1, -2)], "sawtooth", 150, 0.13);
     mk("green", [note(2, 2), note(2, 2) * 1.01, note(4, 2)], "sine", 4000, 5.5);
   }
 
   /** Which colors of light are in the room right now (0 = none, 1 = carrying a word). */
   beams(levels: Record<string, number>) {
     if (!this.ctx) return;
-    const vol: Record<string, number> = { red: 0.026, blue: 0.02, green: 0.007 };
+    const vol: Record<string, number> = { red: 0.026, blue: 0.02, green: 0.007, magenta: 0.016, yellow: 0.009, cyan: 0.011, white: 0.007, night: 0.03 };
     for (const k of Object.keys(this.drones)) {
-      this.drones[k].gain.gain.setTargetAtTime((levels[k] ?? 0) * vol[k], this.ctx.currentTime, 0.5);
+      this.drones[k].gain.gain.setTargetAtTime((levels[k] ?? 0) * (vol[k] ?? 0), this.ctx.currentTime, 0.5);
     }
   }
 

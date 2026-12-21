@@ -1,26 +1,27 @@
 // Every object is drawn with code: no image files, so the art stays crisp at any size.
 // House rules: dark brown outline (OUT) of one weight, light from the top left, soft contact shadows.
 import { Ent, has } from "../core/sim";
-import { P, wordColor } from "../core/words";
+import { Color, Q } from "../core/words";
+import { apex, barque, crystal, eye, glassware, hexPath, kit, mirror, plinth as facing, setDrawer, sleeper, spark, stair, stoneBlock, tablet, torch, vyse, walker } from "./pieces";
 import { BEAM, BEAM_RGB, FONT_MONO, rgba } from "./theme";
 
-type C = CanvasRenderingContext2D;
-type RGB = [number, number, number];
-const OUT = "#24170b";
-const TAU = Math.PI * 2;
+export type C = CanvasRenderingContext2D;
+export type RGB = [number, number, number];
+export const OUT = "#24170b";
+export const TAU = Math.PI * 2;
 
 /** The alpha every part of the sprite being drawn is multiplied by (Look.alpha). */
 let GA = 1;
 const alpha = (c: C, a: number) => { c.globalAlpha = GA * a; };
-const outline = (T: number) => Math.max(1.5, T * 0.035);
+export const outline = (T: number) => Math.max(1.5, T * 0.035);
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 /** Deterministic 0..1 from a number: the same chips and speckles every frame. */
-const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+export const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const mixRGB = (a: RGB, b: RGB, t: number) =>
   `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
 
 /** Soft contact shadow under a standing thing: a wide faint pool and a tighter dark core. */
-function shadow(c: C, x: number, y: number, T: number, w = 0.28, a = 0.32) {
+export function shadow(c: C, x: number, y: number, T: number, w = 0.28, a = 0.32) {
   if (w <= 0 || a <= 0) return;
   const cx = x + T * 0.015, cy = y + T * 0.36;
   c.fillStyle = `rgba(24,12,0,${a * 0.45})`;
@@ -29,7 +30,7 @@ function shadow(c: C, x: number, y: number, T: number, w = 0.28, a = 0.32) {
   c.beginPath(); c.ellipse(cx, cy, T * w * 0.84, T * w * 0.29, 0, 0, TAU); c.fill();
 }
 
-function rr(c: C, x: number, y: number, w: number, h: number, r: number) {
+export function rr(c: C, x: number, y: number, w: number, h: number, r: number) {
   c.beginPath();
   c.roundRect(x, y, w, h, r);
 }
@@ -45,7 +46,7 @@ function bevel(c: C, path: () => void, d: number, light = "rgba(255,255,255,0.45
 }
 
 /** A four-pointed sparkle. */
-function glint(c: C, x: number, y: number, r: number, a: number, col = "255,255,255") {
+export function glint(c: C, x: number, y: number, r: number, a: number, col = "255,255,255") {
   if (a <= 0.02 || r <= 0.2) return;
   const k = r * 0.14;
   c.fillStyle = `rgba(${col},${a})`;
@@ -59,7 +60,7 @@ function glint(c: C, x: number, y: number, r: number, a: number, col = "255,255,
 }
 
 /** Soft round glow, added to what is below it. */
-function glow(c: C, x: number, y: number, r: number, rgb: RGB, a: number) {
+export function glow(c: C, x: number, y: number, r: number, rgb: RGB, a: number) {
   if (a <= 0.01) return;
   const g = c.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, rgba(rgb, a)); g.addColorStop(0.45, rgba(rgb, a * 0.4)); g.addColorStop(1, rgba(rgb, 0));
@@ -72,219 +73,44 @@ function glow(c: C, x: number, y: number, r: number, rgb: RGB, a: number) {
 export interface Look {
   t: number;        // seconds
   alpha: number;
-  active?: boolean; // glyph: a beam of its color passes through it
+  lit?: Color;      // tablet: the colour of the sentence reading it
+  blank?: boolean;  // tablet: the VYSE cartouche before he has worked out his own name
   open?: number;    // door: 0 shut .. 1 open
   moving?: number;  // 0..1 how far through a step, for the little hop
   held?: boolean;   // plate: something rests on it
+  // Ambient.look() works all of these out; everything is optional
+  still?: number;   // seconds since it last moved: Vyse's idle business starts after about two
+  push?: number;    // 0..1 leaning into something that moves
+  bump?: number;    // 1..0 after walking into something that doesn't
+  land?: number;    // 1..0 after coming to rest: a little squash
+  will?: number;    // 0..1 how much it is I (eased, so that waking and slumping can be seen)
+  wake?: number;    // 1..0 after it became I: the spark
+  gaze?: [number, number]; // unit vector towards what it is looking at
+  glare?: number;   // 0..1 a bright beam in his eyes
+  formed?: number;  // crystal: 1..0 after its sentence formed
+  speaks?: boolean; // crystal: its sentence is in force
+  spin?: number;    // how far it still has to turn, in its own notches: 30 degrees for a mirror, 60 for the rest
+  shore?: number;   // water: a bit for each of the six ways that is not water
+  icon?: boolean;   // a small picture on a tablet, not the thing itself
 }
 
 export function drawFlame(c: C, x: number, y: number, r: number, t: number, seed = 0) {
-  const f = 1 + 0.12 * Math.sin(t * 17 + seed) + 0.08 * Math.sin(t * 29.3 + seed * 2);
-  const sway = Math.sin(t * 7 + seed) * r * 0.18;
-  const g = c.createRadialGradient(x, y, 0, x, y - r * 0.3, r * 1.5 * f);
-  g.addColorStop(0, "#fffbe0");
-  g.addColorStop(0.35, "#ffd35a");
-  g.addColorStop(0.75, "#ff8a2a");
-  g.addColorStop(1, "rgba(255,90,20,0)");
-  c.fillStyle = g;
-  c.beginPath();
-  c.moveTo(x - r * 0.62, y + r * 0.3);
-  c.bezierCurveTo(x - r * 0.9, y - r * 0.5, x - r * 0.1 + sway, y - r * 1.0, x + sway, y - r * 1.9 * f);
-  c.bezierCurveTo(x + r * 0.2 + sway, y - r * 1.0, x + r * 0.9, y - r * 0.5, x + r * 0.62, y + r * 0.3);
-  c.quadraticCurveTo(x, y + r * 0.85, x - r * 0.62, y + r * 0.3);
-  c.fill();
+  const n = (f: number, o: number) => Math.sin(t * f + seed * 1.7 + o) * 0.6 + Math.sin(t * f * 1.73 + seed * 2.9 + o * 2) * 0.4;
+  // three tongues, one inside the other, each with its own mind
+  for (const [k, col, a] of [[1, "#f2601c", 0.92], [0.74, "#ffa32e", 1], [0.45, "#ffe98f", 1]] as const) {
+    const w = r * 0.72 * k, h = r * (2.15 + 0.35 * n(11, k)) * (0.35 + 0.65 * k), sw = r * 0.34 * n(6, k * 2) * k, b = y + r * 0.42;
+    const g = c.globalAlpha; c.globalAlpha = g * a; c.fillStyle = col; c.beginPath(); c.moveTo(x, b);
+    c.bezierCurveTo(x - w * 1.35, b, x - w * 1.25, b - h * 0.42, x - w * 0.35 + sw * 0.4, b - h * 0.62); c.quadraticCurveTo(x - w * 0.1 + sw * 0.6, b - h * 0.78, x + sw, b - h);
+    c.quadraticCurveTo(x + w * 0.35 + sw * 0.6, b - h * 0.72, x + w * 0.55 + sw * 0.3, b - h * 0.56); c.bezierCurveTo(x + w * 1.3, b - h * 0.34, x + w * 1.3, b, x, b); c.fill(); c.globalAlpha = g;
+  }
+  // a spark that gets away
+  const p = (t * 1.1 + seed * 0.37) % 1.6;
+  if (p < 1) { c.fillStyle = `rgba(255,196,90,${1 - p})`; c.beginPath(); c.arc(x + r * 0.7 * Math.sin(p * 5 + seed), y - r * (1.4 + p * 2), r * 0.09, 0, TAU); c.fill(); }
 }
 
-function seeker(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const you = has(e, P.YOU);
-  const m = L.moving ?? 0;
-  const hop = m ? Math.sin(m * Math.PI) * T * 0.09 : 0;
-  const breathe = Math.sin(L.t * 2.2) * T * 0.008;
-  shadow(c, x, y, T, 0.27 - (hop / T) * 0.6);
-  // squash and stretch about the feet
-  const st = m ? Math.sin(m * Math.PI * 2) * 0.07 : 0;
-  c.save();
-  c.translate(x, y + T * 0.36);
-  c.scale(1 - st, 1 + st);
-  c.translate(-x, -(y + T * 0.36));
-  y -= hop;
-  const side = e.dir === 2 ? -1 : 1;
-  const back = e.dir === 3;
-  const lw = Math.max(1.5, T * 0.035);
-  c.lineJoin = "round"; c.lineCap = "round";
-  // scarf tail, blown back
-  const wave = Math.sin(L.t * 5 + e.id) * T * 0.02 + (m ? T * 0.05 : 0);
-  c.strokeStyle = OUT; c.lineWidth = lw * 2.6;
-  const tail = () => {
-    c.beginPath();
-    c.moveTo(x - side * T * 0.06, y - T * 0.13);
-    c.quadraticCurveTo(x - side * T * 0.2, y - T * 0.12 + wave, x - side * T * 0.3, y - T * 0.04 + wave * 2);
-  };
-  tail(); c.stroke();
-  c.strokeStyle = you ? "#c8452f" : "#77706a"; c.lineWidth = lw * 1.5; tail(); c.stroke();
-  // torch
-  const tx = x + side * T * 0.28, ty = y - T * 0.2;
-  c.strokeStyle = OUT; c.lineWidth = lw * 2.4;
-  c.beginPath(); c.moveTo(x + side * T * 0.17, y + T * 0.14); c.lineTo(tx, ty); c.stroke();
-  c.strokeStyle = "#8a5a2b"; c.lineWidth = lw * 1.2; c.stroke();
-  c.fillStyle = "#3a2a18"; c.beginPath(); c.arc(tx, ty, T * 0.035, 0, TAU); c.fill();
-  // cloak
-  const g = c.createLinearGradient(x - T * 0.25, 0, x + T * 0.25, 0);
-  if (you) { g.addColorStop(0, "#ffdc7c"); g.addColorStop(0.55, "#f2b441"); g.addColorStop(1, "#c07c1e"); }
-  else { g.addColorStop(0, "#b3a590"); g.addColorStop(1, "#7b6d5a"); }
-  c.fillStyle = g; c.strokeStyle = OUT; c.lineWidth = lw;
-  const sway = m ? Math.sin(m * Math.PI * 2) * T * 0.03 : 0;
-  c.beginPath();
-  c.moveTo(x, y - T * 0.17 - breathe);
-  c.quadraticCurveTo(x + T * 0.11, y + T * 0.04, x + T * 0.26 + sway, y + T * 0.3);
-  c.quadraticCurveTo(x, y + T * 0.41, x - T * 0.26 + sway, y + T * 0.3);
-  c.quadraticCurveTo(x - T * 0.11, y + T * 0.04, x, y - T * 0.17 - breathe);
-  c.fill(); c.stroke();
-  // the hem: a band of darker cloth with three marks
-  c.save(); c.clip();
-  c.fillStyle = you ? "rgba(150,80,10,0.55)" : "rgba(60,50,40,0.5)";
-  c.fillRect(x - T * 0.3, y + T * 0.24, T * 0.6, T * 0.2);
-  c.fillStyle = you ? "rgba(255,240,190,0.7)" : "rgba(200,190,170,0.4)";
-  for (let k = -1; k <= 1; k++) { c.beginPath(); c.arc(x + k * T * 0.1 + sway, y + T * 0.305, T * 0.014, 0, TAU); c.fill(); }
-  c.restore();
-  c.strokeStyle = rgba(OUT, 0.3); c.lineWidth = lw * 0.6;
-  c.beginPath(); c.moveTo(x + side * T * 0.03, y - T * 0.02); c.quadraticCurveTo(x + side * T * 0.07, y + T * 0.13, x + side * T * 0.05, y + T * 0.24); c.stroke();
-  // head
-  const hy = y - T * 0.25 - breathe;
-  c.strokeStyle = OUT; c.lineWidth = lw;
-  c.fillStyle = you ? "#ffe6b0" : "#c9bda8";
-  c.beginPath(); c.arc(x, hy, T * 0.12, 0, TAU); c.fill(); c.stroke();
-  // headcloth
-  c.fillStyle = you ? "#3b6fb5" : "#6d6a70";
-  c.beginPath();
-  if (back) c.arc(x, hy, T * 0.12, 0, TAU);
-  else { c.arc(x, hy, T * 0.12, Math.PI * 1.02, Math.PI * 1.98); c.quadraticCurveTo(x, hy - T * 0.05, x - T * 0.12, hy - T * 0.008); }
-  c.closePath(); c.fill(); c.stroke();
-  c.strokeStyle = you ? "#f0d48a" : "#9a958c"; c.lineWidth = lw * 0.7;
-  c.beginPath(); c.arc(x, hy, T * 0.12, Math.PI * 1.08, Math.PI * 1.92); c.stroke();
-  // eyes: they look where it faces, and blink now and then
-  if (!back) {
-    const blink = (L.t * 0.37 + e.id * 0.13) % 1 > 0.965;
-    const ex = e.dir === 1 ? 0 : side * T * 0.035;
-    c.fillStyle = OUT;
-    for (const s of [-1, 1]) {
-      c.beginPath();
-      c.ellipse(x + ex + s * T * 0.042, hy + T * 0.025, T * 0.016, blink || !you ? T * 0.004 : T * 0.022, 0, 0, TAU);
-      c.fill();
-    }
-  }
-  c.restore();
-  // flame or smoke (not squashed)
-  if (you) drawFlame(c, tx, ty - T * 0.05 - hop * 0.0, T * 0.085, L.t, e.id);
-  else {
-    c.strokeStyle = "rgba(190,190,200,0.35)"; c.lineWidth = lw * 0.8;
-    for (let k = 0; k < 2; k++) {
-      const ph = (L.t * 0.5 + k * 0.5) % 1;
-      c.globalAlpha = L.alpha * (1 - ph) * 0.8;
-      c.beginPath();
-      c.arc(tx + Math.sin(ph * 6 + k) * T * 0.03, ty - T * 0.05 - ph * T * 0.25, T * 0.02 + ph * T * 0.03, 0, TAU);
-      c.stroke();
-    }
-    c.globalAlpha = L.alpha;
-  }
-  c.lineCap = "butt";
-}
 
 // ---------------------------------------------------------------------------------------- ankh
-function ankhPath(c: C, x: number, y: number, T: number) {
-  c.beginPath();
-  // the loop (clockwise) and its eye (the other way round, so it stays a hole)
-  c.moveTo(x, y - T * 0.015);
-  c.bezierCurveTo(x - T * 0.05, y - T * 0.09, x - T * 0.13, y - T * 0.16, x - T * 0.13, y - T * 0.25);
-  c.bezierCurveTo(x - T * 0.13, y - T * 0.335, x - T * 0.07, y - T * 0.38, x, y - T * 0.38);
-  c.bezierCurveTo(x + T * 0.07, y - T * 0.38, x + T * 0.13, y - T * 0.335, x + T * 0.13, y - T * 0.25);
-  c.bezierCurveTo(x + T * 0.13, y - T * 0.16, x + T * 0.05, y - T * 0.09, x, y - T * 0.015);
-  c.closePath();
-  c.moveTo(x, y - T * 0.115);
-  c.bezierCurveTo(x + T * 0.025, y - T * 0.15, x + T * 0.065, y - T * 0.2, x + T * 0.065, y - T * 0.25);
-  c.bezierCurveTo(x + T * 0.065, y - T * 0.295, x + T * 0.035, y - T * 0.32, x, y - T * 0.32);
-  c.bezierCurveTo(x - T * 0.035, y - T * 0.32, x - T * 0.065, y - T * 0.295, x - T * 0.065, y - T * 0.25);
-  c.bezierCurveTo(x - T * 0.065, y - T * 0.2, x - T * 0.025, y - T * 0.15, x, y - T * 0.115);
-  c.closePath();
-  // the arms, flared at their ends
-  c.moveTo(x - T * 0.21, y - T * 0.055); c.lineTo(x - T * 0.02, y - T * 0.03); c.lineTo(x + T * 0.02, y - T * 0.03);
-  c.lineTo(x + T * 0.21, y - T * 0.055); c.lineTo(x + T * 0.21, y + T * 0.065); c.lineTo(x + T * 0.02, y + T * 0.04);
-  c.lineTo(x - T * 0.02, y + T * 0.04); c.lineTo(x - T * 0.21, y + T * 0.065);
-  c.closePath();
-  // the stem, flared at its foot
-  c.moveTo(x - T * 0.032, y); c.lineTo(x + T * 0.032, y); c.lineTo(x + T * 0.058, y + T * 0.31); c.lineTo(x - T * 0.058, y + T * 0.31);
-  c.closePath();
-}
 
-function ankh(c: C, e: Ent, x: number, y: number, T: number, L: Look, win: boolean) {
-  const lw = outline(T);
-  const bob = Math.sin(L.t * (win ? 1.6 : 1.1) + e.id * 1.7);
-  const lift = T * (win ? 0.075 + 0.03 * bob : 0.035 + 0.012 * bob);
-  const fy = y + T * 0.33; // the floor under it
-  if (win) {
-    // a pool of light on the floor, and slow rings going out from it
-    c.save();
-    c.translate(x, fy); c.scale(1, 0.4);
-    glow(c, 0, 0, T * 0.46, [255, 214, 110], 0.42 + 0.1 * bob);
-    c.globalCompositeOperation = "lighter";
-    for (let k = 0; k < 2; k++) {
-      const ph = (L.t * 0.33 + k * 0.5 + e.id * 0.21) % 1;
-      c.strokeStyle = `rgba(255,226,140,${0.55 * Math.sin(ph * Math.PI) * (1 - ph * 0.5)})`;
-      c.lineWidth = T * 0.022;
-      c.beginPath(); c.arc(0, 0, T * (0.14 + 0.27 * ph), 0, TAU); c.stroke();
-    }
-    c.restore();
-  }
-  shadow(c, x, y, T, 0.19 - (lift / T) * 0.7, 0.34 - (lift / T) * 1.4);
-  const cy = y - lift - T * 0.0;
-  const path = () => ankhPath(c, x, cy, T);
-  c.lineJoin = "round";
-  c.strokeStyle = OUT; c.lineWidth = lw * 2; path(); c.stroke();
-  const g = c.createLinearGradient(x - T * 0.16, cy - T * 0.36, x + T * 0.14, cy + T * 0.3);
-  g.addColorStop(0, "#fff4bc"); g.addColorStop(0.3, "#f9d257"); g.addColorStop(0.65, "#e2a328"); g.addColorStop(1, "#a9660f");
-  c.fillStyle = g; path(); c.fill();
-  bevel(c, path, Math.max(0.8, T * 0.016), "rgba(255,252,225,0.85)", "rgba(110,55,0,0.5)");
-  // engraved lines along the arms and the stem
-  c.strokeStyle = "rgba(120,62,0,0.4)"; c.lineWidth = Math.max(0.75, T * 0.01); c.lineCap = "round";
-  c.beginPath();
-  c.moveTo(x - T * 0.17, cy + T * 0.005); c.lineTo(x - T * 0.07, cy + T * 0.005);
-  c.moveTo(x + T * 0.07, cy + T * 0.005); c.lineTo(x + T * 0.17, cy + T * 0.005);
-  c.moveTo(x, cy + T * 0.1); c.lineTo(x, cy + T * 0.26);
-  c.stroke();
-  // a turquoise stone where the arms cross
-  const sg = c.createRadialGradient(x - T * 0.01, cy - T * 0.007, 0, x, cy + T * 0.005, T * 0.034);
-  sg.addColorStop(0, "#b9fff2"); sg.addColorStop(0.5, "#35c9b6"); sg.addColorStop(1, "#0f6f6a");
-  c.fillStyle = sg; c.strokeStyle = OUT; c.lineWidth = lw * 0.55;
-  c.beginPath(); c.arc(x, cy + T * 0.005, T * 0.032, 0, TAU); c.fill(); c.stroke();
-  // a slow band of light that crosses the gold
-  const period = win ? 2.6 : 5.2;
-  const sw = ((L.t + e.id * 0.9) % period) / (win ? 0.9 : 1.1);
-  if (sw < 1) {
-    c.save(); path(); c.clip();
-    const u = -0.45 + sw * 0.9;
-    const sgx = x + u * T, sgy = cy - T * 0.04 + u * T * 0.5;
-    const sh = c.createLinearGradient(sgx - T * 0.09, sgy - T * 0.045, sgx + T * 0.09, sgy + T * 0.045);
-    const a = (win ? 0.85 : 0.5) * Math.sin(sw * Math.PI);
-    sh.addColorStop(0, "rgba(255,255,240,0)"); sh.addColorStop(0.5, `rgba(255,255,240,${a})`); sh.addColorStop(1, "rgba(255,255,240,0)");
-    c.fillStyle = sh; c.fillRect(x - T * 0.3, cy - T * 0.45, T * 0.6, T * 0.85);
-    c.restore();
-  }
-  // glints on the gold; when it is WIN also motes that drift up from the floor
-  const tw = (ph: number) => Math.pow(Math.max(0, Math.sin(L.t * 1.9 + ph + e.id)), 8);
-  glint(c, x - T * 0.085, cy - T * 0.33, T * 0.085, tw(0) * (win ? 1 : 0.7));
-  if (win) {
-    glint(c, x + T * 0.19, cy - T * 0.03, T * 0.07, tw(2.1));
-    glint(c, x + T * 0.02, cy + T * 0.27, T * 0.06, tw(4.2));
-    c.save(); c.globalCompositeOperation = "lighter";
-    for (let k = 0; k < 4; k++) {
-      const ph = (L.t * 0.3 + k * 0.25 + hash(e.id + k) * 0.3) % 1;
-      const px = x + Math.sin(k * 2.4 + e.id + ph * 4) * T * 0.2;
-      c.fillStyle = `rgba(255,224,130,${0.8 * Math.sin(ph * Math.PI)})`;
-      c.beginPath(); c.arc(px, fy - ph * T * 0.6, T * (0.016 - 0.006 * ph), 0, TAU); c.fill();
-    }
-    c.restore();
-  }
-}
 
 // ---------------------------------------------------------------------------------------- rock
 interface RockShape { o: number[]; i: number[]; tone: string[]; lit: boolean[] }
@@ -398,10 +224,10 @@ function rock(c: C, e: Ent, x: number, y: number, T: number) {
 
 // -------------------------------------------------------------------------------------- scarab
 function scarab(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const you = has(e, P.YOU);
+  const you = has(e, Q.I);
   const m = L.moving ?? 0;
   const lw = outline(T);
-  const rot = [Math.PI / 2, Math.PI, -Math.PI / 2, 0][e.dir];
+  const rot = Math.PI / 2 + (e.dir * Math.PI) / 3;
   // it is seen from above, so its shadow lies just under it, a little down and right
   c.fillStyle = "rgba(24,12,0,0.2)";
   c.beginPath(); c.ellipse(x + T * 0.03, y + T * 0.05, T * 0.25, T * 0.24, 0, 0, TAU); c.fill();
@@ -415,12 +241,14 @@ function scarab(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lx = -0.707 * Math.cos(rot) - 0.707 * Math.sin(rot), ly = 0.707 * Math.sin(rot) - 0.707 * Math.cos(rot);
   c.lineCap = "round"; c.lineJoin = "round";
   // six legs in two tripods; they scuttle when it walks and shift a little when it waits
+  const clean = m || L.icon ? 0 : kit.ease(0.55, 0.75, Math.sin(L.t * 0.5 + e.id * 1.9));
   const ay = [-0.085, 0.01, 0.1], fx = [0.265, 0.3, 0.26], fy = [-0.2, 0.035, 0.25];
   for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
     const grp = (k + (s > 0 ? 1 : 0)) % 2;
     const sw = m ? Math.sin(m * TAU * 2 + grp * Math.PI) * 0.06 : Math.sin(L.t * 1.3 + e.id + k * 2 + s) * 0.006;
     const ax = s * T * 0.1, ayy = T * ay[k];
-    const tx = s * T * fx[k], ty = T * (fy[k] + sw);
+    let tx = s * T * fx[k], ty = T * (fy[k] + sw);
+    if (k === 0 && clean > 0) { const g = s * Math.sin(L.t * 13); tx += (s * T * (0.075 + 0.02 * g) - tx) * clean; ty += (-T * (0.285 + 0.025 * g) - ty) * clean; }
     const kx = (ax + tx) / 2 + s * T * 0.045, ky = (ayy + ty) / 2 - T * (k === 2 ? -0.02 : 0.03) + T * sw * 0.3;
     c.strokeStyle = OUT; c.lineWidth = lw * 1.5;
     c.beginPath(); c.moveTo(ax, ayy); c.lineTo(kx, ky); c.stroke();
@@ -512,7 +340,7 @@ function scarab(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 // -------------------------------------------------------------------------------------- statue
 function statue(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lw = outline(T);
-  const live = has(e, P.LIVE), evil = has(e, P.EVIL), you = has(e, P.YOU);
+  const live = has(e, Q.WALK), evil = has(e, Q.HOT | Q.DEADLY | Q.DEVOURS), you = has(e, Q.I);
   const awake = live || evil || you;
   const eye: RGB = evil ? [255, 62, 48] : you ? [255, 214, 100] : [100, 245, 225];
   const pulse = evil ? 0.72 + 0.2 * Math.sin(L.t * 7) + 0.08 * Math.sin(L.t * 23 + e.id) : 0.8 + 0.2 * Math.sin(L.t * 2.2 + e.id);
@@ -524,8 +352,9 @@ function statue(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     g.addColorStop(0, "#d3c3a0"); g.addColorStop(0.45, "#ab9871"); g.addColorStop(1, "#77654a");
     return g;
   };
+  kit.unit(c, x, y + T * 0.1, T, 1, () => facing(c, T, 0.82, e.dir + (L.spin ?? 0), ["#e6d6b0", "#ab976e", "#6a583c"], awake ? rgba(eye, 1) : "#e0ae4c"));
   // the back of the throne
-  c.fillStyle = "#6f5e45";
+  c.lineWidth = lw; c.strokeStyle = OUT; c.fillStyle = "#6f5e45";
   rr(c, x - T * 0.215, y - T * 0.13, T * 0.43, T * 0.36, T * 0.03); c.fill(); c.stroke();
   // plinth: a lit top face, a front with the facing mark cut into it
   const plinth = () => rr(c, x - T * 0.29, y + T * 0.205, T * 0.58, T * 0.195, T * 0.02);
@@ -630,7 +459,7 @@ function statue(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     c.fillStyle = OUT;
     for (const s of [-1, 1]) { c.beginPath(); c.ellipse(x + s * T * 0.036, y - T * 0.288, T * 0.03, T * 0.02, 0, 0, TAU); c.fill(); }
     c.fillStyle = rgba(eye, 1);
-    for (const s of [-1, 1]) { c.beginPath(); c.ellipse(x + s * T * 0.036, y - T * 0.288, T * 0.022, T * 0.014, 0, 0, TAU); c.fill(); }
+    for (const s of [-1, 1]) { c.beginPath(); c.ellipse(x + s * T * 0.036 + (L.gaze ? L.gaze[0] * T * 0.007 : 0), y - T * 0.288, T * 0.017, T * 0.014, 0, 0, TAU); c.fill(); }
     c.fillStyle = `rgba(255,255,255,${0.75 * pulse})`;
     for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * T * 0.036, y - T * 0.288, T * 0.007, 0, TAU); c.fill(); }
     // the light of the eyes spills down the chest
@@ -640,16 +469,8 @@ function statue(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     c.beginPath();
     for (const s of [-1, 1]) { c.moveTo(x + s * T * 0.018, y - T * 0.288); c.lineTo(x + s * T * 0.056, y - T * 0.288); }
     c.stroke();
+    if (L.gaze) { c.fillStyle = "#efe2c0"; for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * T * 0.037 + L.gaze[0] * T * 0.013, y - T * 0.288 + L.gaze[1] * T * 0.003, T * 0.0085, 0, TAU); c.fill(); } }
   }
-  // which way it faces: an arrow cut into the front of the plinth (its lower edge catches the light)
-  const a = [0, Math.PI / 2, Math.PI, -Math.PI / 2][e.dir];
-  const mark = (dy: number) => {
-    c.save(); c.translate(x, y + T * 0.318 + dy); c.rotate(a);
-    c.beginPath(); c.moveTo(T * 0.07, 0); c.lineTo(-T * 0.04, -T * 0.055); c.lineTo(-T * 0.015, 0); c.lineTo(-T * 0.04, T * 0.055); c.closePath(); c.fill();
-    c.restore();
-  };
-  c.fillStyle = "rgba(255,248,220,0.55)"; mark(Math.max(0.8, T * 0.012));
-  c.fillStyle = awake ? mixRGB([36, 23, 11], eye, 0.25) : "#2c1d0e"; mark(0);
 }
 
 // ---------------------------------------------------------------------------------------- door
@@ -657,16 +478,18 @@ function door(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const o = clamp01(L.open ?? 0);
   const k = o * o * (3 - 2 * o);
   const lw = outline(T);
-  const w = T * 0.4, h = T * 0.4;
+  const w = T * 0.4, h = T * 0.53;
   c.lineJoin = "round";
+  if (k > 0.55 && k < 0.98) x += Math.sin(L.t * 70 + e.id) * T * 0.008; // it shudders before it goes
   // the doorway: dark behind shut leaves, only a worn sill once they have swung away
-  c.fillStyle = `rgba(14,8,2,${0.5 - 0.38 * k})`;
-  rr(c, x - T * 0.42, y - T * 0.42, T * 0.84, T * 0.84, T * 0.03); c.fill();
+  if (k < 0.5) shadow(c, x, y + T * 0.08, T, 0.42 * (1 - k), 0.3);
+  c.fillStyle = `rgba(14,8,2,${0.55 - 0.4 * k})`;
+  c.beginPath(); hexPath(c, x, y, T * 0.86); c.fill();
+  c.save(); c.beginPath(); hexPath(c, x, y, T * 0.86); c.clip();
   if (k > 0.02) {
     alpha(c, k);
     c.strokeStyle = "rgba(255,236,190,0.35)"; c.lineWidth = Math.max(1, T * 0.014);
-    c.beginPath(); c.moveTo(x - T * 0.33, y - T * 0.385); c.lineTo(x + T * 0.33, y - T * 0.385);
-    c.moveTo(x - T * 0.33, y + T * 0.385); c.lineTo(x + T * 0.33, y + T * 0.385); c.stroke();
+    c.beginPath(); c.moveTo(x, y - T * 0.42); c.lineTo(x, y + T * 0.42); c.stroke();
     alpha(c, 1);
   }
   const kk = 1 - k * 0.87; // how wide each leaf looks: it turns on its post until it is edge on
@@ -729,18 +552,14 @@ function door(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   }
   // the seam where the leaves meet
   if (k < 0.03) { c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.beginPath(); c.moveTo(x, y - h); c.lineTo(x, y + h); c.stroke(); }
-  // bronze posts, capped in gold
-  for (const s of [-1, 1]) {
-    const px = s < 0 ? x - T * 0.475 : x + T * 0.395;
-    const pg = c.createLinearGradient(px, 0, px + T * 0.08, 0);
-    pg.addColorStop(0, "#d9ae5a"); pg.addColorStop(0.4, "#a87a30"); pg.addColorStop(1, "#6a4a1c");
-    c.fillStyle = pg; c.strokeStyle = OUT; c.lineWidth = lw;
-    rr(c, px, y - T * 0.455, T * 0.08, T * 0.91, T * 0.02); c.fill(); c.stroke();
-    c.fillStyle = "#f5d88a"; c.lineWidth = lw * 0.6;
-    for (const cyy of [-0.455, 0.385]) { rr(c, px - T * 0.008, y + T * cyy, T * 0.096, T * 0.07, T * 0.015); c.fill(); c.stroke(); }
-    c.strokeStyle = "rgba(255,245,210,0.5)"; c.lineWidth = Math.max(0.75, lw * 0.4);
-    c.beginPath(); c.moveTo(px + T * 0.02, y - T * 0.37); c.lineTo(px + T * 0.02, y + T * 0.37); c.stroke();
-  }
+  c.restore();
+  // the ring it is hung in: heavy while it is shut, only a line in the floor when it is not
+  const rw = T * (0.034 + 0.05 * (1 - k)), rg = c.createLinearGradient(x - T * 0.4, y - T * 0.5, x + T * 0.4, y + T * 0.5);
+  rg.addColorStop(0, "#ffdf96"); rg.addColorStop(0.5, "#b8822f"); rg.addColorStop(1, "#6b4719");
+  c.strokeStyle = rgba(OUT, 1 - 0.45 * k); c.lineWidth = rw + lw * 1.7; c.beginPath(); hexPath(c, x, y, T * 0.88); c.stroke();
+  c.strokeStyle = rg; c.lineWidth = rw; c.stroke();
+  // hinges of a seamless metal nobody has a name for
+  for (const s of [-1, 1]) for (const q of [-1, 1]) { const hx = x + s * T * 0.44, hy = y + q * T * 0.13; c.fillStyle = OUT; rr(c, hx - T * 0.05, hy - T * 0.055, T * 0.1, T * 0.11, T * 0.03); c.fill(); c.fillStyle = "#bfe3e6"; rr(c, hx - T * 0.028, hy - T * 0.034, T * 0.056, T * 0.068, T * 0.018); c.fill(); }
   // shut: now and then the seal catches the light
   if (k < 0.1) {
     const tw = Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.3)), 14);
@@ -756,319 +575,17 @@ export function fitWord(c: C, word: string, maxW: number, maxPx: number, weight 
   return px;
 }
 
-function lamp(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const hue = BEAM[e.color!];
-  const rgb = BEAM_RGB[e.color!];
-  const lw = Math.max(1.5, T * 0.035);
-  // the alcove cut into the wall
-  const al = c.createRadialGradient(x, y, T * 0.1, x, y, T * 0.48);
-  al.addColorStop(0, "rgba(0,0,0,0.75)"); al.addColorStop(1, "rgba(0,0,0,0.25)");
-  c.fillStyle = al;
-  rr(c, x - T * 0.46, y - T * 0.46, T * 0.92, T * 0.92, T * 0.2); c.fill();
-  // a bronze brazier seen from above: rim, bowl, coals
-  const g = c.createRadialGradient(x - T * 0.08, y - T * 0.1, T * 0.05, x, y, T * 0.38);
-  g.addColorStop(0, "#f0cf86"); g.addColorStop(0.6, "#a9813f"); g.addColorStop(1, "#5d431c");
-  c.fillStyle = g; c.strokeStyle = OUT; c.lineWidth = lw;
-  c.beginPath(); c.arc(x, y, T * 0.35, 0, TAU); c.fill(); c.stroke();
-  c.fillStyle = "#1c130a";
-  c.beginPath(); c.arc(x, y, T * 0.25, 0, TAU); c.fill();
-  c.strokeStyle = "rgba(255,235,180,0.35)"; c.lineWidth = lw * 0.7;
-  c.beginPath(); c.arc(x, y, T * 0.31, Math.PI * 1.05, Math.PI * 1.6); c.stroke();
-  // rivets
-  c.fillStyle = "#6b4d22";
-  for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU + 0.39; c.beginPath(); c.arc(x + Math.cos(a) * T * 0.3, y + Math.sin(a) * T * 0.3, T * 0.018, 0, TAU); c.fill(); }
-  // the fire, in the lamp's own color: three tongues that lean the way it faces
-  const dx = [1, 0, -1, 0][e.dir], dy = [0, 1, 0, -1][e.dir];
-  c.save();
-  c.globalCompositeOperation = "lighter";
-  for (let k = 0; k < 4; k++) {
-    const ph = L.t * (5 + k * 1.7) + e.id * 3 + k * 2.1;
-    const r = T * (0.2 - k * 0.035) * (1 + 0.12 * Math.sin(ph));
-    const ox2 = dx * T * 0.03 * k + Math.sin(ph * 0.7) * T * 0.025, oy2 = dy * T * 0.03 * k + Math.cos(ph * 0.9) * T * 0.025;
-    const f = c.createRadialGradient(x + ox2, y + oy2, 0, x + ox2, y + oy2, r);
-    f.addColorStop(0, k >= 2 ? "rgba(255,255,255,0.95)" : rgba(rgb, 0.9));
-    f.addColorStop(0.5, rgba(rgb, 0.55));
-    f.addColorStop(1, rgba(rgb, 0));
-    c.fillStyle = f;
-    c.beginPath(); c.arc(x + ox2, y + oy2, r, 0, TAU); c.fill();
-  }
-  c.restore();
-  // the spout the light leaves by
-  c.save(); c.translate(x, y); c.rotate([0, Math.PI / 2, Math.PI, -Math.PI / 2][e.dir]);
-  c.fillStyle = "#e9c97c"; c.strokeStyle = OUT; c.lineWidth = lw * 0.8;
-  c.beginPath(); c.moveTo(T * 0.5, 0); c.lineTo(T * 0.33, -T * 0.11); c.lineTo(T * 0.33, T * 0.11); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = hue; c.beginPath(); c.arc(T * 0.39, 0, T * 0.03, 0, TAU); c.fill();
-  c.restore();
-}
 
 // --------------------------------------------------------------------------------------- glyph
-function glyph(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const col = wordColor(e.word!) ?? "red";
-  const hue = BEAM[col], rgb = BEAM_RGB[col];
-  const lw = outline(T);
-  const s = T * 0.86, r = T * 0.075, b = T * 0.058;
-  const x0 = x - s / 2, y0 = y - s / 2;
-  const on = !!L.active;
-  const pulse = 0.85 + 0.15 * Math.sin(L.t * 3.1 + e.id);
-  // the tablet stands a little proud of the floor
-  c.fillStyle = "rgba(24,12,0,0.16)"; rr(c, x0 + T * 0.01, y0 + T * 0.035, s + T * 0.03, s + T * 0.03, r * 1.3); c.fill();
-  c.fillStyle = "rgba(24,12,0,0.3)"; rr(c, x0 + T * 0.012, y0 + T * 0.04, s, s, r); c.fill();
-  if (on) glow(c, x, y, T * 0.78, rgb, 0.5 * pulse);
-  // the enamel border in the color of its part of speech
-  const slab = () => rr(c, x0, y0, s, s, r);
-  c.lineJoin = "round";
-  c.strokeStyle = OUT; c.lineWidth = lw * 2; slab(); c.stroke();
-  c.fillStyle = hue; slab(); c.fill();
-  bevel(c, slab, Math.max(0.8, T * 0.013), "rgba(255,255,255,0.55)", "rgba(0,0,0,0.3)");
-  // the stone face
-  const face = () => rr(c, x0 + b, y0 + b, s - b * 2, s - b * 2, r * 0.45);
-  const g = c.createLinearGradient(x0, y0, x0 + s * 0.4, y0 + s);
-  if (on) { g.addColorStop(0, mixRGB([122, 96, 62], rgb, 0.12)); g.addColorStop(1, mixRGB([66, 48, 28], rgb, 0.1)); }
-  else { g.addColorStop(0, "#fbf2da"); g.addColorStop(1, "#e3d1a6"); }
-  c.fillStyle = g; face(); c.fill();
-  c.strokeStyle = rgba(OUT, 0.75); c.lineWidth = Math.max(1, lw * 0.55); c.stroke();
-  bevel(c, face, Math.max(0.8, T * 0.012), on ? "rgba(255,240,200,0.18)" : "rgba(255,255,255,0.75)", on ? "rgba(0,0,0,0.3)" : "rgba(110,75,25,0.3)");
-  // the grain of the stone, and a worn corner
-  c.fillStyle = on ? "rgba(0,0,0,0.18)" : "rgba(120,85,35,0.2)";
-  for (let k = 0; k < 7; k++) {
-    const px = x + (hash(e.id * 2.7 + k * 5.3) - 0.5) * s * 0.7, py = y + (hash(e.id * 4.1 + k * 3.7) < 0.5 ? -1 : 1) * s * (0.2 + 0.14 * hash(e.id + k * 1.3));
-    c.beginPath(); c.arc(px, py, T * (0.006 + 0.007 * hash(k * 2.2 + e.id)), 0, TAU); c.fill();
-  }
-  // the word is cut through the stone: dark inside, burning when a beam of its color passes
-  c.textAlign = "center"; c.textBaseline = "middle";
-  const word = e.word!;
-  const px = fitWord(c, word, s - b * 2 - T * 0.045, T * 0.3);
-  const ty = y + px * 0.06;
-  if (on) {
-    c.shadowColor = hue; c.shadowBlur = (px < 13 ? T * 0.09 : T * 0.2) * pulse; // small letters keep a tight halo so they stay crisp
-    c.fillStyle = mixRGB(rgb, [255, 255, 255], 0.45);
-    c.fillText(word, x, ty);
-    c.shadowBlur = 0; c.shadowColor = "transparent";
-    c.fillStyle = mixRGB(rgb, [255, 255, 255], 0.78 + 0.1 * pulse);
-    c.fillText(word, x, ty);
-  } else {
-    const d = Math.max(0.5, px * 0.04);
-    c.fillStyle = px < 13 ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.8)";
-    c.fillText(word, x + d, ty + d); // the lit lower lip of the cut
-    c.fillStyle = mixRGB([20, 12, 6], rgb, 0.5);
-    c.fillText(word, x, ty);
-  }
-}
 
 // -------------------------------------------------------------------------------------- mirror
-function mirror(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const s = e.shape === "/" ? -1 : 1;
-  const a = T * 0.33;
-  const lw = outline(T);
-  const ax = x - a, ay = y - a * s, bx = x + a, by = y + a * s;
-  const line = (f = 1, ox = 0, oy = 0) => {
-    c.beginPath(); c.moveTo(x - a * f + ox, y - a * s * f + oy); c.lineTo(x + a * f + ox, y + a * s * f + oy);
-  };
-  c.lineCap = "round";
-  // shadow on the floor
-  c.strokeStyle = "rgba(24,12,0,0.16)"; c.lineWidth = T * 0.24; line(1, T * 0.025, T * 0.06); c.stroke();
-  c.strokeStyle = "rgba(24,12,0,0.26)"; c.lineWidth = T * 0.17; line(1, T * 0.025, T * 0.06); c.stroke();
-  // bronze frame
-  c.strokeStyle = OUT; c.lineWidth = T * 0.15 + lw; line(); c.stroke();
-  const fg = c.createLinearGradient(x - T * 0.3, y - T * 0.3, x + T * 0.3, y + T * 0.3);
-  fg.addColorStop(0, "#e2b565"); fg.addColorStop(0.5, "#b07f36"); fg.addColorStop(1, "#7a5420");
-  c.strokeStyle = fg; c.lineWidth = T * 0.15 - lw; line(); c.stroke();
-  // the polished face, with a band of light that travels along it
-  c.lineCap = "butt";
-  c.strokeStyle = rgba(OUT, 0.85); c.lineWidth = T * 0.082; line(0.84); c.stroke();
-  const sh = ((L.t * 0.22 + e.id * 0.37) % 1) * 1.5 - 0.25;
-  const g = c.createLinearGradient(ax, ay, bx, by);
-  const st = (p: number, col: string) => { if (p > 0 && p < 1) g.addColorStop(p, col); };
-  g.addColorStop(0, "#d9c58f");
-  st(sh - 0.16, "#e8dcae"); st(sh - 0.03, "#fffdf2"); st(sh + 0.03, "#fffdf2"); st(sh + 0.16, "#e8dcae");
-  g.addColorStop(1, "#b9a26a");
-  c.strokeStyle = g; c.lineWidth = T * 0.052; line(0.82); c.stroke();
-  // a cool reflection of the room along the upper edge of the face
-  const nx = s > 0 ? 0.707 : -0.707, ny = -0.707;
-  c.strokeStyle = "rgba(150,225,220,0.5)"; c.lineWidth = Math.max(0.75, T * 0.012);
-  line(0.8, nx * T * 0.016, ny * T * 0.016); c.stroke();
-  // light along the upper edge of the frame
-  c.lineCap = "round";
-  c.strokeStyle = "rgba(255,244,205,0.6)"; c.lineWidth = Math.max(0.75, lw * 0.45);
-  line(0.86, nx * T * 0.052, ny * T * 0.052); c.stroke();
-  // the pivots at each end
-  for (const [px, py] of [[ax, ay], [bx, by]]) {
-    const pg = c.createRadialGradient(px - T * 0.02, py - T * 0.025, 0, px, py, T * 0.08);
-    pg.addColorStop(0, "#fff0bd"); pg.addColorStop(0.5, "#cf9c46"); pg.addColorStop(1, "#7a5420");
-    c.fillStyle = pg; c.strokeStyle = OUT; c.lineWidth = lw;
-    c.beginPath(); c.arc(px, py, T * 0.07, 0, TAU); c.fill(); c.stroke();
-    c.fillStyle = rgba(OUT, 0.75); c.beginPath(); c.arc(px, py, T * 0.02, 0, TAU); c.fill();
-  }
-  // a glint as the band passes the middle
-  if (sh > 0.1 && sh < 0.9) {
-    const gl = Math.pow(Math.sin(((sh - 0.1) / 0.8) * Math.PI), 3);
-    glint(c, ax + (bx - ax) * sh, ay + (by - ay) * sh, T * 0.1 * gl, 0.9 * gl);
-  }
-  c.lineCap = "butt";
-}
 
 // --------------------------------------------------------------------------------------- glass
-function glass(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const s = T * 0.86, r = T * 0.06, d = T * 0.075;
-  const x0 = x - s / 2, y0 = y - s / 2, x1 = x + s / 2, y1 = y + s / 2;
-  const lw = outline(T);
-  c.lineJoin = "round";
-  // a faint shadow: light goes through it
-  c.fillStyle = "rgba(10,30,40,0.14)"; rr(c, x0 + T * 0.02, y0 + T * 0.045, s, s, r); c.fill();
-  const body = () => rr(c, x0, y0, s, s, r);
-  c.strokeStyle = rgba(OUT, 0.5); c.lineWidth = lw * 1.6; body(); c.stroke();
-  const g = c.createLinearGradient(x0, y0, x1, y1);
-  g.addColorStop(0, "rgba(205,245,250,0.42)"); g.addColorStop(0.5, "rgba(150,215,230,0.22)"); g.addColorStop(1, "rgba(90,170,200,0.3)");
-  c.fillStyle = g; body(); c.fill();
-  c.save(); body(); c.clip();
-  // the bevelled edge of the block: bright faces towards the light, darker ones away
-  c.fillStyle = "rgba(255,255,255,0.3)";
-  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y0); c.lineTo(x1 - d, y0 + d); c.lineTo(x0 + d, y0 + d); c.lineTo(x0 + d, y1 - d); c.lineTo(x0, y1); c.closePath(); c.fill();
-  c.fillStyle = "rgba(20,80,110,0.2)";
-  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x0, y1); c.lineTo(x0 + d, y1 - d); c.lineTo(x1 - d, y1 - d); c.lineTo(x1 - d, y0 + d); c.lineTo(x1, y0); c.closePath(); c.fill();
-  c.strokeStyle = "rgba(235,253,255,0.6)"; c.lineWidth = Math.max(0.75, lw * 0.45);
-  c.beginPath();
-  c.rect(x0 + d, y0 + d, s - d * 2, s - d * 2);
-  c.moveTo(x0, y0); c.lineTo(x0 + d, y0 + d); c.moveTo(x1, y0); c.lineTo(x1 - d, y0 + d);
-  c.moveTo(x0, y1); c.lineTo(x0 + d, y1 - d); c.moveTo(x1, y1); c.lineTo(x1 - d, y1 - d);
-  c.stroke();
-  // reflections that drift slowly across the face
-  c.beginPath(); c.rect(x0 + d, y0 + d, s - d * 2, s - d * 2); c.clip();
-  const dr = Math.sin(L.t * 0.45 + e.id * 1.3) * T * 0.06;
-  c.lineCap = "round";
-  c.strokeStyle = "rgba(255,255,255,0.5)"; c.lineWidth = T * 0.055;
-  c.beginPath(); c.moveTo(x - T * 0.36 + dr, y + T * 0.06); c.lineTo(x + T * 0.06 + dr, y - T * 0.36); c.stroke();
-  c.strokeStyle = "rgba(255,255,255,0.3)"; c.lineWidth = T * 0.022;
-  c.beginPath(); c.moveTo(x - T * 0.36 + dr, y + T * 0.2); c.lineTo(x + T * 0.2 + dr, y - T * 0.36); c.stroke();
-  c.strokeStyle = "rgba(255,255,255,0.16)"; c.lineWidth = T * 0.035;
-  c.beginPath(); c.moveTo(x + T * 0.02 - dr, y + T * 0.36); c.lineTo(x + T * 0.36 - dr, y + T * 0.02); c.stroke();
-  c.restore();
-  c.lineCap = "butt";
-  c.strokeStyle = "rgba(232,252,255,0.95)"; c.lineWidth = lw * 0.8; body(); c.stroke();
-  // a spark on the corner nearest the light
-  const tw = 0.35 + 0.65 * Math.pow(Math.max(0, Math.sin(L.t * 1.3 + e.id * 1.9)), 6);
-  glint(c, x0 + d * 0.9, y0 + d * 0.9, T * 0.085 * tw, 0.95 * tw);
-}
 
 // ---------------------------------------------------------------------------------------- star
-function star(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = outline(T);
-  const bob = Math.sin(L.t * 1.8 + e.id * 1.1);
-  const pulse = 0.8 + 0.2 * Math.sin(L.t * 3.2 + e.id);
-  shadow(c, x, y, T, 0.15 - bob * 0.012, 0.22);
-  const cy = y - T * 0.06 - bob * T * 0.025;
-  glow(c, x, cy, T * 0.5 * pulse, [255, 232, 140], 0.5);
-  // the five-armed star of the tomb ceilings, cut like a gem
-  const rot = -Math.PI / 2 + Math.sin(L.t * 0.8 + e.id) * 0.09;
-  const R = T * 0.27, r = T * 0.105;
-  const px = (i: number) => x + Math.cos(rot + (i / 10) * TAU) * (i % 2 ? r : R);
-  const py = (i: number) => cy + Math.sin(rot + (i / 10) * TAU) * (i % 2 ? r : R);
-  const path = () => { c.beginPath(); for (let i = 0; i < 10; i++) i ? c.lineTo(px(i), py(i)) : c.moveTo(px(i), py(i)); c.closePath(); };
-  c.lineJoin = "round";
-  c.strokeStyle = OUT; c.lineWidth = lw * 2; path(); c.stroke();
-  c.fillStyle = "#f7cf58"; path(); c.fill();
-  for (let i = 0; i < 10; i++) {
-    const j = (i + 1) % 10;
-    const ma = rot + ((i + 0.5) / 10) * TAU;
-    const b = clamp01(0.5 - 0.5 * (Math.cos(ma) * 0.62 + Math.sin(ma) * 0.78) + (i % 2 ? 0.12 : -0.12));
-    const col = mixRGB([214, 142, 30], [255, 250, 214], b);
-    c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 0.5;
-    c.beginPath(); c.moveTo(x, cy); c.lineTo(px(i), py(i)); c.lineTo(px(j), py(j)); c.closePath(); c.fill(); c.stroke();
-  }
-  c.strokeStyle = "rgba(255,255,240,0.55)"; c.lineWidth = Math.max(0.75, lw * 0.4);
-  c.beginPath(); for (let i = 0; i < 10; i += 2) { c.moveTo(x, cy); c.lineTo(px(i), py(i)); } c.stroke();
-  c.fillStyle = "#fffbe6"; c.beginPath(); c.arc(x, cy, T * 0.035, 0, TAU); c.fill();
-  // little sparks that circle it
-  for (let k = 0; k < 3; k++) {
-    const an = L.t * 0.7 + k * 2.1 + e.id;
-    const tw = Math.pow(Math.max(0, Math.sin(L.t * 2.3 + k * 2.4 + e.id)), 3);
-    glint(c, x + Math.cos(an) * T * 0.31, cy + Math.sin(an) * T * 0.2, T * 0.055 * tw, 0.9 * tw, "255,246,200");
-  }
-}
 
 // ---------------------------------------------------------------------------------------- rats
-function oneRat(c: C, T: number, t: number, id: number, m: number, dark: boolean) {
-  const lw = outline(T);
-  const hop = m ? -Math.abs(Math.sin(m * TAU)) * T * 0.035 : 0;
-  const breathe = Math.sin(t * 5 + id) * T * 0.004;
-  c.lineCap = "round"; c.lineJoin = "round";
-  c.fillStyle = "rgba(24,12,0,0.28)";
-  c.beginPath(); c.ellipse(T * 0.01, T * 0.215, T * 0.24, T * 0.055, 0, 0, TAU); c.fill();
-  c.translate(0, hop);
-  // tail: a slow curl that flicks
-  const wag = Math.sin(t * 3.1 + id) * T * 0.035 + (m ? Math.sin(m * TAU * 2) * T * 0.03 : 0);
-  const tail = () => {
-    c.beginPath(); c.moveTo(-T * 0.17, T * 0.13);
-    c.bezierCurveTo(-T * 0.3, T * 0.2, -T * 0.42, T * 0.1 + wag, -T * 0.33, -T * 0.02 + wag * 0.5);
-  };
-  c.strokeStyle = OUT; c.lineWidth = lw * 1.9; tail(); c.stroke();
-  c.strokeStyle = dark ? "#b08a80" : "#e0aea2"; c.lineWidth = lw * 0.8; tail(); c.stroke();
-  // feet
-  c.fillStyle = dark ? "#b08a80" : "#e0aea2"; c.strokeStyle = OUT; c.lineWidth = lw * 0.6;
-  const step = m ? Math.sin(m * TAU * 2) * T * 0.035 : 0;
-  for (const [fx, sg] of [[-0.1, 1], [0.11, -1]]) {
-    c.beginPath(); c.ellipse(T * fx + step * sg, T * 0.2, T * 0.045, T * 0.022, 0, 0, TAU); c.fill(); c.stroke();
-  }
-  // the far ear
-  c.fillStyle = dark ? "#6a6058" : "#8a7f74"; c.lineWidth = lw * 0.8;
-  c.beginPath(); c.arc(T * 0.075, -T * 0.07, T * 0.05, 0, TAU); c.fill(); c.stroke();
-  // body and head in one soft shape
-  const body = () => {
-    c.beginPath();
-    c.moveTo(-T * 0.2, T * 0.1);
-    c.bezierCurveTo(-T * 0.22, -T * 0.06 - breathe, -T * 0.02, -T * 0.11 - breathe, T * 0.1, -T * 0.05);
-    c.bezierCurveTo(T * 0.19, -T * 0.035, T * 0.27, T * 0.03, T * 0.325, T * 0.1);
-    c.bezierCurveTo(T * 0.3, T * 0.15, T * 0.2, T * 0.17, T * 0.12, T * 0.185);
-    c.bezierCurveTo(T * 0.0, T * 0.215, -T * 0.17, T * 0.22, -T * 0.2, T * 0.1);
-    c.closePath();
-  };
-  const g = c.createLinearGradient(0, -T * 0.1, 0, T * 0.2);
-  if (dark) { g.addColorStop(0, "#857a70"); g.addColorStop(1, "#554c45"); }
-  else { g.addColorStop(0, "#b3a79a"); g.addColorStop(0.55, "#8d8176"); g.addColorStop(1, "#675d54"); }
-  c.strokeStyle = OUT; c.lineWidth = lw * 2; body(); c.stroke();
-  c.fillStyle = g; body(); c.fill();
-  c.save(); body(); c.clip();
-  c.fillStyle = "rgba(240,225,210,0.3)"; c.beginPath(); c.ellipse(T * 0.03, T * 0.2, T * 0.2, T * 0.045, 0, 0, TAU); c.fill(); // pale belly
-  c.strokeStyle = "rgba(255,250,240,0.35)"; c.lineWidth = lw * 0.6;
-  c.beginPath(); c.moveTo(-T * 0.15, -T * 0.01); c.quadraticCurveTo(-T * 0.06, -T * 0.085, T * 0.04, -T * 0.055); c.stroke();
-  c.restore();
-  // the haunch
-  c.strokeStyle = rgba(OUT, 0.4); c.lineWidth = lw * 0.6;
-  c.beginPath(); c.arc(-T * 0.08, T * 0.1, T * 0.085, Math.PI * 1.15, Math.PI * 1.95); c.stroke();
-  // the near ear
-  c.fillStyle = dark ? "#857a70" : "#a89c90"; c.strokeStyle = OUT; c.lineWidth = lw * 0.8;
-  c.beginPath(); c.arc(T * 0.125, -T * 0.055, T * 0.058, 0, TAU); c.fill(); c.stroke();
-  c.fillStyle = dark ? "#b08a80" : "#e3b3a8";
-  c.beginPath(); c.arc(T * 0.128, -T * 0.052, T * 0.032, 0, TAU); c.fill();
-  // eye, nose and whiskers; the nose never stops working
-  const blink = (t * 0.31 + id * 0.17) % 1 > 0.96;
-  c.fillStyle = OUT;
-  c.beginPath(); c.ellipse(T * 0.215, T * 0.04, T * 0.02, blink ? T * 0.004 : T * 0.022, 0, 0, TAU); c.fill();
-  if (!blink) { c.fillStyle = "rgba(255,255,255,0.9)"; c.beginPath(); c.arc(T * 0.209, T * 0.033, T * 0.007, 0, TAU); c.fill(); }
-  const sniff = Math.sin(t * 11 + id) * T * 0.005;
-  c.fillStyle = "#e08f88"; c.strokeStyle = OUT; c.lineWidth = lw * 0.5;
-  c.beginPath(); c.arc(T * 0.322, T * 0.1 + sniff, T * 0.02, 0, TAU); c.fill(); c.stroke();
-  c.strokeStyle = rgba(OUT, 0.5); c.lineWidth = Math.max(0.6, lw * 0.3);
-  c.beginPath();
-  c.moveTo(T * 0.28, T * 0.105); c.lineTo(T * 0.37, T * 0.16 + sniff * 2);
-  c.moveTo(T * 0.28, T * 0.1); c.lineTo(T * 0.385, T * 0.115 + sniff * 2);
-  c.moveTo(T * 0.275, T * 0.095); c.lineTo(T * 0.36, T * 0.05 + sniff * 2);
-  c.stroke();
-}
 
-function rats(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const flip = e.dir === 2 || e.dir === 3 ? -1 : 1;
-  const m = L.moving ?? 0;
-  // RATS are a pack: a smaller one keeps close behind the first
-  c.save();
-  c.translate(x - flip * T * 0.13, y - T * 0.17); c.scale(flip * 0.62, 0.62);
-  oneRat(c, T, L.t + 0.4, e.id + 3, m ? (m + 0.35) % 1 : 0, true);
-  c.restore();
-  c.save();
-  c.translate(x + flip * T * 0.02, y + T * 0.09); c.scale(flip * 0.92, 0.92);
-  oneRat(c, T, L.t, e.id, m, false);
-  c.restore();
-}
 
 // ---------------------------------------------------------------------------------------- sand
 function sand(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
@@ -1142,11 +659,12 @@ const WATER_DEEP: RGB = [36, 108, 150], WATER_LIGHT: RGB = [66, 160, 188];
  * One tile of a pool. Everything is a function of the position on the canvas, not of the tile,
  * so neighbouring tiles join without a seam. Uses the globalAlpha it is called with.
  */
-export function drawWater(c: C, x: number, y: number, T: number, t: number, seed: number) {
+export function drawWater(c: C, x: number, y: number, W: number, t: number, seed: number) {
+  const T = W * 1.16;
   const ga = c.globalAlpha;
   const x0 = x - T / 2, y0 = y - T / 2;
   c.save();
-  c.beginPath(); c.rect(x0, y0, T + 0.5, T + 0.5); c.clip();
+  c.beginPath(); hexPath(c, x, y, W + 0.8); c.clip();
   // slow bands of lighter water that drift across the pool
   const du = T * 1.5; // the range of u = x + y / 2 inside one tile
   const u0 = x0 + y0 * 0.5;
@@ -1183,81 +701,70 @@ export function drawWater(c: C, x: number, y: number, T: number, t: number, seed
     }
     c.stroke();
   }
-  // glints of light on the surface: each tile has two that fade in, fade out and move on
-  for (let k = 0; k < 2; k++) {
-    const cyc = t * 0.33 + hash(seed * 3.1 + k * 7.7);
+  // glints of light on the surface: one now and then, that fades in, fades out and moves on
+  for (let k = 0; k < 1; k++) {
+    const cyc = t * 0.3 + hash(seed * 3.1 + k * 7.7);
     const idx = Math.floor(cyc), ph = cyc - idx;
     const gx = x0 + T * (0.18 + 0.64 * hash(seed + idx * 17.3 + k * 5.1)), gy = y0 + T * (0.18 + 0.64 * hash(seed * 1.7 + idx * 9.1 + k * 3.3));
+    if (hash(seed * 5.3 + idx * 3.7) > 0.4) continue;
     const a = Math.pow(Math.sin(ph * Math.PI), 4);
     c.globalAlpha = ga * a;
     glint(c, gx, gy, T * 0.07 * (0.5 + 0.5 * a), 0.95);
   }
+  c.globalAlpha = ga * 0.32; c.strokeStyle = "#0c3f5c"; c.lineWidth = Math.max(1, T * 0.016); c.beginPath(); hexPath(c, x, y, W); c.stroke();
   c.restore();
+}
+
+/** Where a pool meets its bank: wet dark stone, and a line of foam that laps in and out. */
+function shore(c: C, x: number, y: number, T: number, L: Look) {
+  const R = T * 0.57735; c.save(); c.beginPath(); hexPath(c, x, y, T); c.clip(); c.lineCap = "butt"; c.lineJoin = "round";
+  for (const pass of [0, 1, 2]) for (let d = 0; d < 6; d++) {
+    if (!((L.shore ?? 0) & (1 << d))) continue;
+    const m = (d * Math.PI) / 3, a0 = m - Math.PI / 6, a1 = m + Math.PI / 6, x0 = x + Math.cos(a0) * R, y0 = y + Math.sin(a0) * R, x1 = x + Math.cos(a1) * R, y1 = y + Math.sin(a1) * R, nx = -Math.cos(m), ny = -Math.sin(m), w = T * 0.2;
+    if (pass === 0) { const g = c.createLinearGradient(x0, y0, x0 + nx * w, y0 + ny * w); g.addColorStop(0, `rgba(4,24,40,${d >= 3 ? 0.62 : 0.3})`); g.addColorStop(1, "rgba(4,24,40,0)"); c.fillStyle = g; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.lineTo(x1 + nx * w, y1 + ny * w); c.lineTo(x0 + nx * w, y0 + ny * w); c.fill(); continue; }
+    c.strokeStyle = pass === 1 ? "rgba(238,252,255,0.75)" : "rgba(200,236,246,0.35)"; c.lineWidth = Math.max(1, T * (pass === 1 ? 0.024 : 0.014)); c.beginPath();
+    for (let i = 0; i <= 8; i++) { const u = i / 8, px = x0 + (x1 - x0) * u, py = y0 + (y1 - y0) * u, o = T * ((pass === 1 ? 0.045 : 0.1) + 0.018 * Math.sin(L.t * 1.3 + ((px + py) / T) * 2.2) + 0.01 * Math.sin(((px - py) / T) * 9 + L.t * 0.7)); c[i ? "lineTo" : "moveTo"](px + nx * o, py + ny * o); }
+    c.stroke();
+  }
+  c.restore();
+}
+/** Water that has learned to eat: the pool goes dark, and something in it watches. */
+function maw(c: C, x: number, y: number, T: number, L: Look, seed: number) {
+  const q = (L.t * 0.07 + hash(seed * 1.9) * 4) % 1, up = kit.ease(0.1, 0.16, q) * (1 - kit.ease(0.3, 0.38, q)), dx = Math.sin(L.t * 0.23 + seed * 1.7) * 0.13, dy = Math.sin(L.t * 0.19 + seed * 2.9) * 0.09, ga = c.globalAlpha;
+  c.save(); c.beginPath(); hexPath(c, x, y, T); c.clip(); c.fillStyle = "rgba(3,14,34,0.5)"; c.fillRect(x - T, y - T, T * 2, T * 2);
+  c.strokeStyle = "rgba(160,220,225,0.22)"; c.lineWidth = Math.max(1, T * 0.016); for (let k = 0; k < 2; k++) { const p = (L.t * 0.35 + k / 2) % 1; c.globalAlpha = ga * (1 - p); c.beginPath(); c.ellipse(x + dx * T, y + (dy + 0.03) * T, T * (0.12 + p * 0.36), T * (0.06 + p * 0.2), 0, 0, TAU); c.stroke(); }
+  const body = up > 0.02;
+  kit.unit(c, x + dx * T, y + (dy + (1 - up) * 0.05) * T, T, 1, () => {
+    if (body) { c.globalAlpha = ga * up;
+    c.fillStyle = "#3c6238"; c.beginPath(); c.ellipse(-0.02, 0.02, 0.32, 0.085, 0, 0, TAU); c.fill(); for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(0.05 + i * 0.045, -0.045 + i * 0.008, 0.026, 0, TAU); c.fill(); } kit.dot(c, -0.28, -0.01, 0.034, "#1a2e20"); }
+    c.globalAlpha = ga * Math.max(up, 0.08 + 0.5 * kit.ease(-0.3, 0.6, Math.sin(L.t * 0.31 + seed * 4.1))) * (Math.sin(L.t * 0.7 + hash(seed * 3.3) * 40) > 0.985 ? 0.1 : 1);
+    for (const s of [-0.1, 0.0]) { kit.dot(c, s, -0.07, 0.052, "#3c6238"); kit.dot(c, s, -0.073, 0.036, "#ffd84a"); kit.dot(c, s - 0.004, -0.073, 0.01, "#1a0d04", 0.032); }
+  });
+  c.restore();
+}
+/** A hex of water as it is just now: the pool, its banks (Look.shore), and the crocodile in it when it DEVOURS. */
+export function water(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  drawWater(c, x, y, T, L.t, e.id); if (has(e, Q.DEVOURS)) maw(c, x, y, T, L, e.id); if (L.shore) shore(c, x, y, T, L);
 }
 
 // -------------------------------------------------------------------------------------- crystal
 /** A quartz point seen from above: six facets round a bright table. Light goes through and out of both sides. */
-function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = outline(T);
-  const R = T * 0.36, r = T * 0.17;
-  const rot = Math.PI / 6;
-  const pt = (i: number, rad: number): [number, number] => [x + Math.cos(rot + (i / 6) * TAU) * rad, y + Math.sin(rot + (i / 6) * TAU) * rad * 0.94];
-  shadow(c, x, y + T * 0.06, T, 0.3, 0.26);
-  glow(c, x, y, T * 0.62, [150, 235, 255], 0.16 + 0.06 * Math.sin(L.t * 1.7 + e.id));
-  c.lineJoin = "round";
-  // the body
-  c.beginPath(); for (let i = 0; i < 6; i++) { const [px, py] = pt(i, R); if (i) c.lineTo(px, py); else c.moveTo(px, py); } c.closePath();
-  c.strokeStyle = OUT; c.lineWidth = lw * 2; c.stroke();
-  c.fillStyle = "#7fd6ee"; c.fill();
-  // facets, each with its own tone; one of them flashes as a slow light goes round
-  const turn = (L.t * 0.35 + e.id * 0.61) % 6;
-  const tones = ["#c9f6ff", "#9be6f7", "#58bfe0", "#3a9fca", "#4fb4d8", "#a6ecfb"];
-  for (let i = 0; i < 6; i++) {
-    const [ax, ay] = pt(i, R), [bx, by] = pt(i + 1, R), [cx2, cy2] = pt(i + 1, r), [dx, dy] = pt(i, r);
-    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.lineTo(cx2, cy2); c.lineTo(dx, dy); c.closePath();
-    c.fillStyle = tones[(i + 4) % 6]; c.fill();
-    const d = Math.min(Math.abs(turn - i), 6 - Math.abs(turn - i));
-    if (d < 1) { c.fillStyle = `rgba(255,255,255,${0.55 * (1 - d)})`; c.fill(); }
-    c.strokeStyle = "rgba(235,253,255,0.55)"; c.lineWidth = Math.max(0.75, lw * 0.4); c.stroke();
-  }
-  // the table
-  c.beginPath(); for (let i = 0; i < 6; i++) { const [px, py] = pt(i, r); if (i) c.lineTo(px, py); else c.moveTo(px, py); } c.closePath();
-  const g = c.createLinearGradient(x - r, y - r, x + r, y + r);
-  g.addColorStop(0, "#ffffff"); g.addColorStop(0.6, "#bff2ff"); g.addColorStop(1, "#7fd6ee");
-  c.fillStyle = g; c.fill();
-  c.strokeStyle = "rgba(255,255,255,0.9)"; c.lineWidth = Math.max(0.75, lw * 0.5); c.stroke();
-  const tw = 0.4 + 0.6 * Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.3)), 5);
-  glint(c, x - r * 0.5, y - r * 0.55, T * 0.1 * tw, 0.95 * tw);
-}
 
 // ---------------------------------------------------------------------------------------- plate
 /** A bronze plate let into the floor, with the sun cut in it. It sinks and the sun lights when something rests on it. */
 function plate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const s = T * 0.7, lw = outline(T);
-  const held = !!L.held;
-  const x0 = x - s / 2, y0 = y - s / 2;
-  // the socket in the stone
-  c.fillStyle = "rgba(20,10,0,0.55)"; rr(c, x0 - T * 0.035, y0 - T * 0.035, s + T * 0.07, s + T * 0.07, T * 0.07); c.fill();
-  const off = held ? T * 0.022 : 0;
-  const g = c.createLinearGradient(x0, y0, x0 + s, y0 + s);
-  if (held) { g.addColorStop(0, "#8f6a2c"); g.addColorStop(1, "#5e431a"); } else { g.addColorStop(0, "#d9ab5a"); g.addColorStop(0.5, "#b98738"); g.addColorStop(1, "#84591f"); }
-  c.fillStyle = g; rr(c, x0 + off, y0 + off, s - off, s - off, T * 0.05); c.fill();
-  c.strokeStyle = rgba(OUT, 0.8); c.lineWidth = lw * 0.8; c.stroke();
-  if (!held) {
-    c.strokeStyle = "rgba(255,240,200,0.5)"; c.lineWidth = Math.max(0.75, lw * 0.5);
-    c.beginPath(); c.moveTo(x0 + T * 0.05, y0 + s - T * 0.06); c.lineTo(x0 + T * 0.05, y0 + T * 0.05); c.lineTo(x0 + s - T * 0.06, y0 + T * 0.05); c.stroke();
-  }
-  // the sun and its rays
-  const cx = x + off / 2, cy = y + off / 2;
-  const col = held ? `rgba(120,255,235,${0.75 + 0.2 * Math.sin(L.t * 3)})` : "rgba(70,42,10,0.75)";
-  if (held) glow(c, cx, cy, T * 0.42, [70, 230, 210], 0.3);
-  c.strokeStyle = col; c.lineWidth = Math.max(1, T * 0.028); c.lineCap = "round";
-  c.beginPath(); c.arc(cx, cy, T * 0.09, 0, TAU);
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; c.moveTo(cx + Math.cos(a) * T * 0.14, cy + Math.sin(a) * T * 0.14); c.lineTo(cx + Math.cos(a) * T * 0.21, cy + Math.sin(a) * T * 0.21); }
-  c.stroke();
-  for (const [px, py] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
-    c.fillStyle = held ? "#5e431a" : "#f2d08a"; c.beginPath(); c.arc(x0 + s * px + off / 2, y0 + s * py + off / 2, T * 0.02, 0, TAU); c.fill();
-  }
+  const lw = kit.line(T), held = !!L.held, { grad, HEX, D, dot } = kit;
+  if (held) glow(c, x, y, T * 0.62, [70, 230, 210], 0.34);
+  kit.unit(c, x, y, T, 1, () => {
+    // the well it sinks into, then the plate, proud of the floor or pressed flush
+    c.fillStyle = "#1d1206"; c.fill(D(HEX(0.86))); c.strokeStyle = "rgba(255,244,210,0.35)"; c.lineWidth = lw * 0.5; c.stroke(D("M.43 -.248V.248L0 .497L-.43 .248"));
+    if (!held) { c.save(); c.translate(0, 0.012); c.fillStyle = "#6b4719"; c.fill(D(HEX(0.77))); c.restore(); }
+    c.translate(0, held ? 0.02 : -0.028); const p = D(HEX(0.76));
+    c.fillStyle = held ? grad(c, -0.3, -0.4, 0.3, 0.4, "#7c5a26", "#5e431a") : grad(c, -0.3, -0.4, 0.3, 0.4, "#ffdf96", "#cf9a42", "#936525"); c.fill(p); c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(p);
+    c.strokeStyle = held ? "rgba(120,255,235,0.35)" : "rgba(255,250,220,0.75)"; c.lineWidth = lw * 0.5; c.stroke(D(held ? HEX(0.66) : "M-.345 .19V-.2L0 -.4L.345 -.2")); if (!held) { c.strokeStyle = "rgba(90,54,12,0.45)"; c.stroke(D(HEX(0.62))); }
+    const col = held ? `rgba(130,255,238,${0.85 + 0.15 * Math.sin(L.t * 3)})` : "rgba(74,42,8,0.85)";
+    c.strokeStyle = col; c.lineWidth = Math.max(lw * 0.85, 0.028); c.beginPath(); c.arc(0, 0, 0.1, 0, TAU); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; c.moveTo(Math.cos(a) * 0.155, Math.sin(a) * 0.155); c.lineTo(Math.cos(a) * 0.235, Math.sin(a) * 0.235); } c.stroke(); dot(c, 0, 0, 0.034, col);
+  });
 }
 
 // ----------------------------------------------------------------------------------------- gate
@@ -1310,93 +817,53 @@ function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 // ------------------------------------------------------------------------------------ materials
 /** A block of ice: pale, cloudy, with a frosted rim and a crack. It stands tall and stops light. */
 function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const s = T * 0.84, r = T * 0.1, d = T * 0.08;
-  const x0 = x - s / 2, y0 = y - s / 2 - T * 0.03, x1 = x0 + s, y1 = y0 + s;
-  const lw = outline(T);
-  shadow(c, x, y, T, 0.34, 0.24);
-  const body = () => rr(c, x0, y0, s, s, r);
-  c.lineJoin = "round";
-  c.strokeStyle = rgba(OUT, 0.7); c.lineWidth = lw * 1.8; body(); c.stroke();
-  const g = c.createLinearGradient(x0, y0, x1, y1);
-  g.addColorStop(0, "#f4fdff"); g.addColorStop(0.45, "#bfe6f2"); g.addColorStop(1, "#7fb9d4");
-  c.fillStyle = g; body(); c.fill();
-  c.save(); body(); c.clip();
-  // the cloudy heart of the block
-  const h = c.createRadialGradient(x + T * 0.06, y + T * 0.05, T * 0.02, x, y, T * 0.4);
-  h.addColorStop(0, "rgba(255,255,255,0.55)"); h.addColorStop(1, "rgba(255,255,255,0)");
-  c.fillStyle = h; c.fillRect(x0, y0, s, s);
-  // frosted top face and a shaded lower face
-  c.fillStyle = "rgba(255,255,255,0.5)"; c.fillRect(x0, y0, s, d);
-  c.fillStyle = "rgba(40,100,140,0.22)"; c.fillRect(x0, y1 - d, s, d);
-  // a crack, different on every block
-  c.strokeStyle = "rgba(255,255,255,0.85)"; c.lineWidth = Math.max(0.75, lw * 0.5); c.lineCap = "round";
-  const a = hash(e.id) * 0.8 - 0.4;
-  c.beginPath();
-  c.moveTo(x0 + s * (0.2 + 0.2 * hash(e.id + 1)), y0 + d);
-  c.lineTo(x + Math.cos(a) * T * 0.05, y - T * 0.02);
-  c.lineTo(x + T * 0.1, y + T * 0.18 + a * T * 0.1);
-  c.moveTo(x + Math.cos(a) * T * 0.05, y - T * 0.02); c.lineTo(x1 - d, y - T * 0.08);
-  c.stroke();
-  c.restore();
-  c.strokeStyle = "rgba(240,252,255,0.95)"; c.lineWidth = lw * 0.7; body(); c.stroke();
-  const tw = 0.35 + 0.65 * Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6);
-  glint(c, x0 + d * 1.2, y0 + d * 1.3, T * 0.09 * tw, 0.95 * tw);
+  const lw = kit.line(T), { D, HEX, grad } = kit; shadow(c, x, y + T * 0.05, T, 0.42, 0.3); glow(c, x, y + T * 0.2, T * 0.5, [120, 210, 255], 0.2);
+  kit.unit(c, x, y, T, 1, () => {
+    // a six-sided block: a frosted lid, two clear faces, and a cloud caught inside
+    const side = D("M-.42 -.36V.235L0 .478L.42 .235V-.36Z"), lid = D("M0 -.52L.42 -.3V-.06L0 .18L-.42 -.06V-.3Z");
+    kit.shape(c, "M0 -.52L.42 -.3V.235L0 .478L-.42 .235V-.3Z", "#6fb4d6", lw, "#1d3a50");
+    c.save(); c.clip(side); c.fillStyle = grad(c, 0, -0.06, 0, 0.45, "#c8eefa", "#7cc0de"); c.fillRect(-0.5, -0.5, 0.5, 1); c.fillStyle = grad(c, 0, -0.06, 0, 0.45, "#8fcbe4", "#3f86b0"); c.fillRect(0, -0.5, 0.5, 1);
+    c.fillStyle = "rgba(255,255,255,0.35)"; c.fill(D("M-.36 .02L-.26 .08L-.3 .3L-.38 .25ZM-.2 .11L-.15 .14L-.17 .36L-.2 .345Z")); c.fillStyle = "rgba(255,255,255,0.18)"; c.fill(D("M.1 .18L.2 .12L.14 .4L.06 .44Z")); c.restore();
+    c.fillStyle = grad(c, -0.3, -0.45, 0.25, 0.1, "#ffffff", "#e2f6fc", "#aadcee"); c.fill(lid); c.strokeStyle = "rgba(255,255,255,0.95)"; c.lineWidth = lw * 0.8; c.stroke(D("M-.41 -.05L0 .185L.41 -.05M0 .185V.45")); c.strokeStyle = "rgba(120,190,215,0.7)"; c.lineWidth = lw * 0.4; c.stroke(lid);
+    const q = hash(e.id) * 0.1; c.strokeStyle = "rgba(70,150,190,0.55)"; c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(-0.25 + q, -0.36); c.lineTo(-0.06, -0.2 + q); c.lineTo(0.12, -0.24); c.moveTo(-0.06, -0.2 + q); c.lineTo(-0.1 + q, 0.02); c.stroke();
+    // cold falls off it
+    for (let k = 0; k < 3; k++) { const p = (L.t * 0.22 + k / 3 + hash(e.id + k)) % 1; kit.dot(c, -0.3 + k * 0.3 + 0.04 * Math.sin(p * 5 + k), 0.36 + p * 0.12, 0.05 + p * 0.06, `rgba(235,250,255,${0.3 * Math.sin(p * Math.PI)})`, 0.025); }
+  });
+  const tw = Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6); glint(c, x - T * 0.26, y - T * 0.3, T * 0.12 * tw, 0.95 * tw);
 }
 
 /** A floe: water frozen flat. Drawn over the water, a sheet of white with scored lines; slippery. */
 function floe(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const s = T * 0.96, x0 = x - s / 2, y0 = y - s / 2;
-  const g = c.createLinearGradient(x0, y0, x0 + s, y0 + s);
-  g.addColorStop(0, "rgba(246,253,255,0.95)"); g.addColorStop(1, "rgba(178,222,238,0.92)");
-  c.fillStyle = g; rr(c, x0, y0, s, s, T * 0.12); c.fill();
-  c.strokeStyle = "rgba(90,150,180,0.55)"; c.lineWidth = Math.max(1, T * 0.02); c.stroke();
-  // skate marks: they show which way things go across it
-  c.save(); rr(c, x0, y0, s, s, T * 0.12); c.clip();
-  c.strokeStyle = "rgba(120,175,200,0.45)"; c.lineCap = "round"; c.lineWidth = Math.max(0.75, T * 0.014);
-  c.beginPath();
-  for (let k = 0; k < 3; k++) {
-    const oy = (hash(e.id * 1.3 + k) - 0.5) * T * 0.6;
-    c.moveTo(x0 + T * 0.1, y + oy); c.quadraticCurveTo(x, y + oy - T * 0.06, x0 + s - T * 0.1, y + oy + T * 0.04);
-  }
-  c.stroke();
-  c.restore();
-  const ph = (L.t * 0.4 + hash(e.id)) % 1;
-  glint(c, x0 + s * (0.2 + 0.6 * ph), y0 + s * 0.3, T * 0.07 * Math.sin(ph * Math.PI), 0.9);
+  const lw = kit.line(T), { D, HEX, grad } = kit, b = Math.sin(L.t * 0.9 + e.id) * 0.006;
+  kit.unit(c, x, y + b * T, T, 1, () => {
+    c.save(); c.translate(0, 0.035); c.fillStyle = "rgba(24,84,120,0.75)"; c.fill(D(HEX(0.95))); c.restore();
+    const p = D(HEX(0.93)); c.fillStyle = grad(c, -0.35, -0.45, 0.35, 0.45, "#ffffff", "#e6f7fc", "#b3dcec"); c.fill(p); c.strokeStyle = "rgba(76,146,180,0.7)"; c.lineWidth = lw * 0.6; c.stroke(p); c.strokeStyle = "rgba(255,255,255,0.95)"; c.lineWidth = lw * 0.6; c.stroke(D("M-.43 .24V-.25L0 -.5L.43 -.25"));
+    // scored by whatever has slid over it
+    c.save(); c.clip(p); c.strokeStyle = "rgba(96,164,196,0.5)"; c.lineWidth = lw * 0.45; c.beginPath(); for (let k = 0; k < 4; k++) { const a = Math.floor(hash(e.id * 1.3 + k) * 3) * (Math.PI / 3), o = (hash(e.id * 2.9 + k) - 0.5) * 0.6, u = Math.cos(a), v = Math.sin(a); c.moveTo(-v * o - u * 0.4, u * o - v * 0.4); c.quadraticCurveTo(-v * o * 1.2, u * o * 1.2, -v * o + u * 0.4, u * o + v * 0.4); } c.stroke(); c.restore();
+  });
+  const ph = (L.t * 0.3 + hash(e.id)) % 1; glint(c, x + T * (0.6 * ph - 0.3), y - T * 0.2, T * 0.09 * Math.sin(ph * Math.PI), 0.95);
 }
 
 /** Coal: a heap of black lumps with fire in the cracks. Hot: it glows and breathes. */
 function coal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = outline(T);
-  const hot = has(e, P.HOT);
-  const breath = 0.7 + 0.3 * Math.sin(L.t * 2.3 + e.id);
-  shadow(c, x, y, T, 0.33, 0.3);
-  if (hot) glow(c, x, y + T * 0.05, T * 0.6, [255, 120, 40], 0.35 * breath);
-  const lumps: [number, number, number][] = [[-0.17, 0.1, 0.17], [0.16, 0.12, 0.16], [0, -0.04, 0.19], [-0.06, 0.2, 0.13], [0.1, -0.12, 0.11]];
-  for (const [dx, dy, r] of lumps) {
-    const lx = x + dx * T, ly = y + dy * T, R = r * T;
-    c.fillStyle = OUT; c.beginPath(); c.arc(lx, ly, R + lw, 0, TAU); c.fill();
-  }
-  for (const [dx, dy, r] of lumps) {
-    const lx = x + dx * T, ly = y + dy * T, R = r * T;
-    const g = c.createRadialGradient(lx - R * 0.4, ly - R * 0.4, R * 0.1, lx, ly, R);
-    g.addColorStop(0, "#5a524c"); g.addColorStop(1, "#141011");
-    c.fillStyle = g; c.beginPath(); c.arc(lx, ly, R, 0, TAU); c.fill();
-  }
-  if (hot) {
-    // fire in the cracks between the lumps
-    c.save(); c.globalCompositeOperation = "lighter"; c.lineCap = "round";
-    c.strokeStyle = `rgba(255,${Math.round(120 + 80 * breath)},40,${0.75 * breath})`; c.lineWidth = Math.max(1, T * 0.03);
-    c.beginPath();
-    c.moveTo(x - T * 0.2, y + T * 0.02); c.lineTo(x - T * 0.02, y + T * 0.08); c.lineTo(x + T * 0.18, y);
-    c.moveTo(x - T * 0.02, y + T * 0.08); c.lineTo(x + T * 0.02, y + T * 0.25);
-    c.moveTo(x + T * 0.04, y - T * 0.2); c.lineTo(x + T * 0.02, y - T * 0.05);
-    c.stroke();
-    c.restore();
-    drawFlame(c, x + Math.sin(e.id) * T * 0.04, y - T * 0.08, T * 0.11, L.t, e.id);
-  } else {
-    c.fillStyle = "rgba(200,200,200,0.35)";
-    c.beginPath(); c.arc(x - T * 0.05, y - T * 0.09, T * 0.05, 0, TAU); c.fill();
-  }
+  const lw = kit.line(T), hot = has(e, Q.HOT), br = 0.5 + 0.5 * Math.sin(L.t * 1.7 + e.id); shadow(c, x, y - T * 0.02, T, 0.4, 0.38);
+  if (hot) glow(c, x, y + T * 0.06, T * (0.66 + 0.06 * br), [255, 110, 36], 0.42 + 0.2 * br);
+  kit.unit(c, x, y, T, 1, () => {
+    // angular lumps, heaped, with the fire between and under them
+    const lump = ["M-.36 .06L-.27 -.1L-.08 -.09L-.02 .08L-.1 .27L-.29 .26Z", "M.02 .07L.12 -.1L.29 -.07L.37 .1L.28 .27L.08 .26Z", "M-.19 -.08L-.12 -.26L.06 -.31L.19 -.19L.16 -.02L-.02 .06Z", "M-.13 .16L.0 .06L.14 .13L.16 .29L.02 .35L-.12 .3Z"];
+    c.strokeStyle = OUT; c.lineWidth = lw * 2; for (const d of lump) c.stroke(kit.D(d));
+    if (hot) { const g = c.globalAlpha; c.globalAlpha = g * (0.55 + 0.45 * br); c.strokeStyle = kit.grad(c, 0, -0.3, 0, 0.35, "#ffb040", "#ff5a1c"); c.lineWidth = lw * 1.4; for (const d of lump) c.stroke(kit.D(d)); c.globalAlpha = g; }
+    lump.forEach((d, k) => {
+      const p = kit.D(d), cx = [-0.2, 0.2, 0, 0.02][k], cy = [0.02, 0.03, -0.17, 0.18][k]; c.fillStyle = kit.grad(c, -0.25, -0.3, 0.3, 0.35, "#6b6068", "#332c33", "#15100f"); c.fill(p); c.save(); c.clip(p);
+      c.fillStyle = "rgba(205,200,220,0.28)"; c.beginPath(); c.moveTo(cx - 0.17, cy - 0.02); c.lineTo(cx - 0.05, cy - 0.16); c.lineTo(cx + 0.06, cy - 0.12); c.lineTo(cx - 0.03, cy - 0.02); c.fill();
+      if (hot) {
+        const g = c.createRadialGradient(cx + 0.02, cy + 0.17, 0, cx + 0.02, cy + 0.17, 0.2); g.addColorStop(0, `rgba(255,150,40,${0.65 + 0.35 * Math.sin(L.t * 2.1 + k * 2 + e.id)})`); g.addColorStop(1, "rgba(255,70,10,0)"); c.fillStyle = g; c.fillRect(-0.5, -0.5, 1, 1);
+        c.strokeStyle = `rgba(255,206,96,${0.4 + 0.5 * Math.max(0, Math.sin(L.t * 2.6 + k * 2.4 + e.id))})`; c.lineWidth = lw * 0.6; c.beginPath(); c.moveTo(cx - 0.09, cy + 0.04); c.lineTo(cx, cy); c.lineTo(cx + 0.03, cy + 0.08); c.lineTo(cx + 0.11, cy + 0.04); c.stroke();
+      }
+      c.restore();
+    });
+    if (hot) { drawFlame(c, -0.17, -0.12, 0.06, L.t, e.id + 2); drawFlame(c, 0.21, -0.1, 0.07, L.t * 1.1, e.id + 5); drawFlame(c, 0.03, -0.31, 0.085, L.t * 0.9, e.id); }
+  });
 }
 
 /** A wooden crate: planks, a cross brace and nails. Tall; it burns. */
@@ -1434,47 +901,29 @@ function wood(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 
 /** Steam: a slow white cloud where water boiled. You walk through it; light does not. */
 function steam(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  c.save();
-  for (let k = 0; k < 6; k++) {
-    const ph = (L.t * 0.18 + k / 6 + hash(e.id + k)) % 1;
-    const px = x + (hash(e.id * 2 + k) - 0.5) * T * 0.6 + Math.sin(L.t * 0.7 + k) * T * 0.04;
-    const py = y + T * 0.3 - ph * T * 0.6;
-    const r = T * (0.2 + 0.12 * ph);
-    const a = 0.55 * Math.sin(ph * Math.PI);
-    const g = c.createRadialGradient(px, py, 0, px, py, r);
-    g.addColorStop(0, `rgba(250,250,255,${a})`); g.addColorStop(0.6, `rgba(225,232,240,${a * 0.6})`); g.addColorStop(1, "rgba(220,230,240,0)");
-    alpha(c, 1);
-    c.fillStyle = g; c.beginPath(); c.arc(px, py, r, 0, TAU); c.fill();
-  }
-  // a steady core, so the cloud always reads as something in the way of the light
-  const g = c.createRadialGradient(x, y, 0, x, y, T * 0.42);
-  g.addColorStop(0, "rgba(245,248,255,0.6)"); g.addColorStop(1, "rgba(230,236,245,0)");
-  c.fillStyle = g; c.beginPath(); c.arc(x, y, T * 0.42, 0, TAU); c.fill();
-  c.restore();
+  // a bank of cloud with its own weight: shaded underneath, bright where the light finds it, never still
+  c.fillStyle = "rgba(24,14,8,0.26)"; c.beginPath(); c.ellipse(x + T * 0.02, y + T * 0.36, T * 0.4, T * 0.13, 0, 0, TAU); c.fill();
+  const puff = (k: number, dx: number, dy: number, r: number) => {
+    const a = L.t * (0.35 + 0.1 * hash(k)) + k * 2.1 + e.id, px = x + T * (dx + 0.035 * Math.sin(a)), py = y + T * (dy + 0.03 * Math.cos(a * 0.8)), R = T * r * (1 + 0.06 * Math.sin(a * 1.3));
+    const g = c.createRadialGradient(px - R * 0.35, py - R * 0.4, R * 0.1, px, py, R); g.addColorStop(0, "rgba(255,255,255,0.97)"); g.addColorStop(0.5, "rgba(228,234,240,0.9)"); g.addColorStop(0.82, "rgba(168,182,198,0.62)"); g.addColorStop(1, "rgba(150,166,186,0)"); c.fillStyle = g; c.beginPath(); c.arc(px, py, R, 0, TAU); c.fill();
+  };
+  puff(0, -0.2, 0.18, 0.24); puff(1, 0.21, 0.17, 0.25); puff(2, 0, -0.2, 0.26); puff(3, -0.22, -0.05, 0.23); puff(4, 0.22, -0.07, 0.23); puff(5, 0, 0.12, 0.29);
+  for (let k = 0; k < 3; k++) { const p = (L.t * 0.2 + k / 3 + hash(e.id + k)) % 1; c.fillStyle = `rgba(244,247,250,${0.5 * Math.sin(p * Math.PI)})`; c.beginPath(); c.arc(x + T * ((hash(e.id * 2 + k) - 0.5) * 0.5 + 0.05 * Math.sin(p * 5)), y - T * (0.24 + p * 0.3), T * (0.09 - p * 0.04), 0, TAU); c.fill(); }
 }
 
 /** A brazier: a bronze bowl on three feet, cold until heat reaches it; then a lamp. */
 function brazier(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  if (e.burning) { lamp(c, e, x, y, T, L); return; }
-  const lw = outline(T);
-  shadow(c, x, y, T, 0.32, 0.3);
-  const g = c.createRadialGradient(x - T * 0.08, y - T * 0.1, T * 0.05, x, y, T * 0.36);
-  g.addColorStop(0, "#c9ab70"); g.addColorStop(0.6, "#8a6a34"); g.addColorStop(1, "#4d3818");
-  c.fillStyle = g; c.strokeStyle = OUT; c.lineWidth = lw;
-  c.beginPath(); c.arc(x, y, T * 0.34, 0, TAU); c.fill(); c.stroke();
-  c.fillStyle = "#17110b"; c.beginPath(); c.arc(x, y, T * 0.24, 0, TAU); c.fill();
-  // cold ash and black lumps in the bowl
-  for (let k = 0; k < 5; k++) {
-    const a = hash(e.id + k) * TAU, r = T * 0.12 * hash(e.id * 3 + k);
-    c.fillStyle = k % 2 ? "#3a3532" : "#5c5650";
-    c.beginPath(); c.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, T * 0.05, 0, TAU); c.fill();
-  }
-  // the spout the light will leave by, its jewel dark
-  c.save(); c.translate(x, y); c.rotate([0, Math.PI / 2, Math.PI, -Math.PI / 2][e.dir]);
-  c.fillStyle = "#b8975a"; c.strokeStyle = OUT; c.lineWidth = lw * 0.8;
-  c.beginPath(); c.moveTo(T * 0.48, 0); c.lineTo(T * 0.32, -T * 0.1); c.lineTo(T * 0.32, T * 0.1); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = rgba(BEAM_RGB[e.color!] ?? [255, 255, 255], 0.45); c.beginPath(); c.arc(T * 0.38, 0, T * 0.028, 0, TAU); c.fill();
-  c.restore();
+  const lw = kit.line(T), { grad, shape, dot } = kit; shadow(c, x, y, T, 0.34, 0.36); if (e.burning) glow(c, x, y - T * 0.16, T * 0.95, [255, 166, 66], 0.6 + 0.05 * Math.sin(L.t * 12));
+  kit.unit(c, x, y, T, 1, () => {
+    // three lion's feet, a deep bowl with a band of lotus, the coals, the fire
+    for (const d of ["M-.24 .1Q-.3 .26 -.27 .36H-.17Q-.2 .26 -.14 .13Z", "M.24 .1Q.3 .26 .27 .36H.17Q.2 .26 .14 .13Z", "M-.045 .16L-.055 .41H.055L.045 .16Z"]) shape(c, d, grad(c, -0.25, 0, 0.25, 0, "#d9a652", "#8f642a", "#573a16"), lw * 0.85);
+    shape(c, "M-.36 -.1Q-.35 .22 0 .235Q.35 .22 .36 -.1Z", grad(c, -0.36, -0.1, 0.36, 0.15, "#ffdf96", "#c08a3a", "#6b4719"), lw);
+    c.strokeStyle = "rgba(78,46,10,0.6)"; c.lineWidth = lw * 0.6; c.beginPath(); for (let i = -3; i <= 3; i++) { const q = i * 0.085, d = Math.abs(i) * 0.012; c.moveTo(q - 0.03, 0.09 - d); c.quadraticCurveTo(q, 0.2 - d, q + 0.03, 0.09 - d); } c.stroke(); c.strokeStyle = "#2f9c98"; c.lineWidth = 0.03; c.stroke(kit.D("M-.33 .0Q0 .075 .33 .0"));
+    shape(c, "M.375 -.11A.375 .105 0 1 1 -.375 -.11A.375 .105 0 1 1 .375 -.11Z", grad(c, -0.37, 0, 0.37, 0, "#ffeab0", "#d19c48", "#8a5f26"), lw); dot(c, 0, -0.105, 0.31, "#150d07", 0.075);
+    for (let k = 0; k < 7; k++) { const a = hash(e.id + k) * TAU, r = 0.24 * Math.sqrt(hash(e.id * 3 + k)); dot(c, Math.cos(a) * r, -0.105 + Math.sin(a) * r * 0.24, 0.05, e.burning ? (k % 2 ? "#ff7a1e" : "#7a2208") : k % 2 ? "#4a4440" : "#77706a", 0.028); }
+    if (e.burning) { drawFlame(c, -0.13, -0.17, 0.11, L.t, e.id + 3); drawFlame(c, 0.14, -0.17, 0.12, L.t * 1.13, e.id + 7); drawFlame(c, 0, -0.18, 0.19, L.t * 0.92, e.id); }
+    else for (let i = 0; i < 2; i++) { const p = (L.t * 0.16 + i / 2) % 1; c.strokeStyle = `rgba(210,205,200,${0.25 * Math.sin(p * Math.PI)})`; c.lineWidth = 0.02 + p * 0.03; c.beginPath(); c.moveTo(0.04 + Math.sin(p * 6 + i) * 0.03, -0.14 - p * 0.3); c.lineTo(0.04 + Math.sin(p * 6 + i + 0.8) * 0.035, -0.19 - p * 0.3); c.stroke(); }
+  });
 }
 
 /**
@@ -1511,7 +960,6 @@ function portal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   }
 }
 
-/** Draw one object centred on (x, y) in a tile of size T. Water is drawn with the floor. */
 /** A star-well (tier 4): a round shaft rimmed with gold stars; twins share the colour of their iris. */
 function well(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lw = Math.max(1.2, T * 0.03);
@@ -1548,36 +996,79 @@ function well(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 }
 const hashPair = (p: string) => { let h = 0; for (const ch of p) h = (h * 31 + ch.charCodeAt(0)) % 360; return (170 + h) % 360; };
 
+const FLAT = new Set(["water", "stair", "floe", "plate", "gate", "door", "well", "portal", "apex", "sand"]);
+/** Where the eyes open in a thing that has none of its own, once it is I (in hexes from its middle). */
+const EYES: Partial<Record<string, [number, number]>> = { rock: [-0.03, -0.04], wood: [0, -0.06], ice: [0, 0.16], coal: [0, 0.06], brazier: [0, 0.07], sand: [0, 0.1], stone: [0, 0.26] };
+
+/** Draw one object centred on (x, y); T is the width of a hex. */
 export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   c.save();
-  GA = L.alpha;
-  c.globalAlpha = L.alpha;
+  const flat = FLAT.has(e.kind), I = has(e, Q.I), given = (q: number) => (e.given & q) !== 0 && has(e, q);
+  GA = L.alpha * (has(e, Q.CLEAR) && !flat ? 0.55 : 1);
+  c.globalAlpha = GA;
+  if (e.kind === "water") { water(c, e, x, y, T, L); c.restore(); c.globalAlpha = 1; return; }
+  const S = T * 0.96, x0 = x, y0 = y;
+  // under it: heat, its own light, the gold of being I
+  if (given(Q.HOT)) glow(c, x, y + T * 0.12, T * 0.66, [255, 96, 30], 0.42 + 0.14 * Math.sin(L.t * 3 + e.id));
+  if (given(Q.GLOW)) glow(c, x, y, T * 0.8, [255, 244, 200], 0.5 + 0.08 * Math.sin(L.t * 2.2));
+  if (I && e.kind !== "vyse") glow(c, x, y + T * 0.1, T * 0.6, [255, 214, 110], 0.26 + 0.06 * Math.sin(L.t * 2.4));
+  if (!flat && !L.icon) {
+    if (given(Q.FLOAT)) { shadow(c, x, y + T * 0.03, T, 0.26, 0.22); y -= T * (0.045 + 0.022 * Math.sin(L.t * 1.9 + e.id)); }
+    // it settles when it stops; it breathes when it is I; a dragged thing judders
+    const l = L.land ?? 0, q = l * Math.cos((1 - l) * 9) * 0.08 + (I && e.kind !== "scarab" ? 0.014 * Math.sin(L.t * 3 + e.id) : 0), m = L.moving ?? 0;
+    if (e.kind !== "vyse") {
+      const r = m > 0 && e.kind !== "walker" && e.kind !== "scarab" && e.kind !== "crystal" ? Math.sin(m * Math.PI) * 0.035 * Math.sin(L.t * 50) : 0;
+      if (r || Math.abs(q) > 0.002) { c.translate(x, y + T * 0.36); c.rotate(r); c.scale(1 + q, 1 - q); c.translate(-x, -y - T * 0.36); }
+    }
+  }
   switch (e.kind) {
-    case "seeker": seeker(c, e, x, y, T, L); break;
-    case "ankh": ankh(c, e, x, y, T, L, has(e, P.WIN)); break;
-    case "rock": rock(c, e, x, y, T); break;
+    case "vyse": vyse(c, e, x, y - T * 0.02, T, L); break;
+    case "stair": stair(c, e, x, y, T, L); break;
+    case "crystal": crystal(c, e, x, y, T, L); break;
+    case "tablet": tablet(c, e, x, y, T, L); break;
+    case "mirror": mirror(c, e, x, y, T, L); break;
+    case "prism": case "combiner": case "splitter": case "filter": glassware(c, e, x, y, T, L); break;
+    case "torch": torch(c, e, x, y, T, L); break;
+    case "barque": barque(c, e, x, y, T, L); break;
+    case "sleeper": sleeper(c, e, x, y, T, L); break;
+    case "stone": stoneBlock(c, e, x, y, T); break;
+    case "apex": apex(c, e, x, y, T, L); break;
+    case "eye": eye(c, e, x, y, T, L); break;
+    case "walker": walker(c, e, x, y, T, L); break;
+    case "rock": rock(c, e, x, y, T * 1.04); break;
     case "scarab": scarab(c, e, x, y, T, L); break;
     case "statue": statue(c, e, x, y, T, L); break;
     case "door": door(c, e, x, y, T, L); break;
-    case "glyph": glyph(c, e, x, y, T, L); break;
-    case "lamp": lamp(c, e, x, y, T, L); break;
-    case "mirror": mirror(c, e, x, y, T, L); break;
-    case "glass": glass(c, e, x, y, T, L); break;
-    case "star": star(c, e, x, y, T, L); break;
-    case "rats": rats(c, e, x, y, T, L); break;
-    case "sand": sand(c, e, x, y, T, L); break;
-    case "crystal": crystal(c, e, x, y, T, L); break;
+    case "sand": sand(c, e, x, y, S, L); break;
     case "plate": plate(c, e, x, y, T, L); break;
-    case "gate": gate(c, e, x, y, T, L); break;
+    case "gate": gate(c, e, x, y, S, L); break;
     case "ice": ice(c, e, x, y, T, L); break;
     case "floe": floe(c, e, x, y, T, L); break;
     case "coal": coal(c, e, x, y, T, L); break;
-    case "wood": wood(c, e, x, y, T, L); break;
+    case "wood": wood(c, e, x, y, S, L); break;
     case "steam": steam(c, e, x, y, T, L); break;
     case "brazier": brazier(c, e, x, y, T, L); break;
-    case "portal": portal(c, e, x, y, T, L); break;
-    case "well": well(c, e, x, y, T, L); break;
+    case "portal": portal(c, e, x, y, S, L); break;
+    case "well": well(c, e, x, y, S, L); break;
   }
+  const w = L.will ?? (I ? 1 : 0), at = EYES[e.kind];
+  if (at && w > 0.05) {
+    // two eyes open in it, and look about
+    const bl = (L.t * 0.29 + e.id * 0.31) % 1 > 0.96 ? 0.12 : 1, gx = L.gaze ? L.gaze[0] * 0.018 : Math.sin(L.t * 0.8 + e.id) * 0.016, gy = L.gaze ? L.gaze[1] * 0.014 : 0;
+    for (const s of [-1, 1]) {
+      const ex = x + T * (at[0] + s * 0.085), ey = y + T * at[1], h = 0.056 * w * bl;
+      kit.dot(c, ex, ey, T * 0.066, OUT, T * (h + 0.014)); kit.dot(c, ex, ey, T * 0.05, "#fff0bc", T * h);
+      if (bl === 1 && w > 0.4) { kit.dot(c, ex + T * gx, ey + T * gy, T * 0.026, "#2a1505"); kit.dot(c, ex + T * gx - T * 0.009, ey + T * gy - T * 0.011, T * 0.009, "#fff"); }
+    }
+  }
+  if (!L.icon) for (let i = 0; i < 4; i++) {
+    const p = (L.t * 0.45 + i / 4 + hash(e.id + i)) % 1;
+    if (I && e.kind !== "vyse") kit.dot(c, x0 + Math.cos(i * 1.9 + L.t * 0.5) * T * 0.34, y0 + T * (0.25 - p * 0.6), T * 0.013, `rgba(255,228,140,${0.85 * Math.sin(p * Math.PI)})`);
+    if (given(Q.HOT)) kit.dot(c, x0 + T * ((hash(e.id + i * 3) - 0.5) * 0.6 + 0.03 * Math.sin(p * 8 + i)), y0 + T * (0.1 - p * 0.55), T * 0.014, `rgba(255,170,60,${0.9 * (1 - p)})`);
+    if (given(Q.COLD)) glint(c, x0 + T * (hash(e.id + i * 3) - 0.5) * 0.7, y0 - T * 0.2 + p * T * 0.5, T * 0.045, Math.sin(p * Math.PI), "210,242,255");
+  }
+  if ((L.wake ?? 0) > 0.02 && e.kind !== "vyse") spark(c, x0, y0, T, L.wake!, e.id);
   c.restore(); // line caps, joins, shadows, clips and composite mode all go back
   c.globalAlpha = 1;
 }
+setDrawer(drawEnt);

@@ -4,6 +4,8 @@ export const FONT_DISPLAY = '"Cinzel", "Trajan Pro", serif';
 export const FONT_TEXT = '"Cormorant Garamond", "Georgia", serif';
 export const FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
 
+export const FONT_HIERO = '"Hiero", "Noto Sans Egyptian Hieroglyphs", "Segoe UI Historic"';
+
 export const NIGHT = "#0b1020";
 export const GOLD = "#f0d48a";
 export const GOLD_DEEP = "#c9973a";
@@ -11,14 +13,15 @@ export const TEAL = "#3fd6c4";
 export const PAPER = "#f2e8d5";
 export const INK = "#2a1d10";
 
+/** Every verb is a colour of light (design document, section 6). */
 export const BEAM: Record<string, string> = {
-  red: "#ff4a3d", blue: "#3f86ff", green: "#3ddc74", white: "#fff6e0", fire: "#ff8a1e",
+  red: "#ff4a3d", green: "#3ddc74", blue: "#3f86ff", magenta: "#ff4fd8", yellow: "#ffd23f", cyan: "#3fe0f0", white: "#fff6e0",
+  night: "#e0bb62", clear: "#cfe8ee", fire: "#ff8a1e",
 };
 export const BEAM_RGB: Record<string, [number, number, number]> = {
-  red: [255, 74, 61], blue: [63, 134, 255], green: [61, 220, 116], white: [255, 246, 224], fire: [255, 138, 30],
+  red: [255, 74, 61], green: [61, 220, 116], blue: [63, 134, 255], magenta: [255, 79, 216], yellow: [255, 210, 63], cyan: [63, 224, 240],
+  white: [255, 246, 224], night: [40, 26, 66], clear: [207, 232, 238], fire: [255, 138, 30],
 };
-export const LAW = "#ff4fd8";        // magenta: a rule in force
-export const EXCEPTION = "#ffffff";  // white light: negated
 
 export interface Palette {
   floorA: string; floorB: string; floorEdge: string;

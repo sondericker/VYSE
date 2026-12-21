@@ -13,12 +13,17 @@ export interface SaveData {
   prompts: boolean;               // the key caps along the bottom
   pace: number;                   // 0 slow, 1 steady, 2 quick: how fast a held key walks
   stairs: number[];               // tiers whose stair opening has been shown
-  ended: boolean;                 // the ending card has been shown
+  ended: boolean;                 // the launch has been seen
+  seen: string[];                 // signs met so far, in order
+  used: string[];                 // signs that have done something in a solved room: Vyse writes his reading
+  names: Record<string, string>;  // the player's own names for them
+  law: Record<string, string[]>;  // room id -> white sentences left standing there, which hold on its whole floor
+  scribe: boolean;                // wordless nudges when a room has gone on too long
 }
 
-const KEY = "penumra.save.v1";
+const KEY = "vyse.save.v2"; // the square-floor game kept its progress under another name
 const fresh = (): SaveData => ({
-  solved: {}, last: null, stairs: [], ended: false,
+  solved: {}, last: null, stairs: [], ended: false, seen: [], used: [], names: {}, law: {}, scribe: false,
   master: 0.8, sfx: 0.8, music: 0.6, ambience: 0.7, bgMute: true,
   shake: true, motes: true, hints: true, prompts: true, pace: 1,
 });
@@ -35,7 +40,7 @@ export function storeSave() {
   try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* ignore */ }
 }
 export function resetSave() {
-  const { solved: _s, last: _l, stairs: _t, ended: _e, ...settings } = save;
+  const { solved: _s, last: _l, stairs: _t, ended: _e, seen: _a, used: _u, names: _n, law: _w, ...settings } = save;
   save = { ...fresh(), ...settings };
   storeSave();
 }

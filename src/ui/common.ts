@@ -12,6 +12,19 @@ export interface Scene {
   click?(x: number, y: number): void;
   hover?(x: number, y: number): void;
   enter?(): void;
+  /** Where the iris opens and closes: the middle of the screen, unless the scene says otherwise. */
+  focus?(): [number, number] | null;
+  /** The scene walks on hexes: swipes and the stick snap to six ways. */
+  hex?: boolean;
+  /** A finger came down: true if a control on the glass took it. */
+  press?(x: number, y: number, id: number): boolean;
+  release?(id: number): void;
+  /** A finger's tap, or a long press. */
+  tap?(x: number, y: number, held: boolean): void;
+  /** Is this point on empty floor? A long press there reads the light. */
+  floorAt?(x: number, y: number): boolean;
+  /** A key that belongs to something being written. */
+  typing?(e: KeyboardEvent): boolean;
 }
 
 export const clamp01 = (x: number) => Math.max(0, Math.min(1, x));

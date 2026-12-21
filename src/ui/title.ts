@@ -1,4 +1,4 @@
-// The title: the pyramid at dusk, one red and one blue beam meeting on its face.
+// The title: the pyramid at dusk, and before it one red crystal, saying a man's name and the sign for I.
 import { app } from "../app";
 import { audio } from "../audio/audio";
 import { TIERS } from "../levels";
@@ -8,15 +8,18 @@ import { C, Menu, Scene, body, clamp01, drawSky, ease, easeOut, goldFill, keyHin
 import { IntroScene } from "./intro";
 import { MapScene } from "./map";
 import { PlayScene, settingsMenu } from "./play";
+import { crystal, face } from "../render/pieces";
+import type { Look } from "../render/sprites";
+import type { Ent } from "../core/sim";
 
-const RED = "#ff4a3d", BLUE = "#3f86ff", MAGENTA = "#ff5adc";
+const RED = "#ff4a3d", EMBER = "#ff8a5c";
 const HORIZON = 0.69;
 
 interface Geo {
   cx: number; apex: number; base: number; half: number; ridge: number; rise: number; capF: number;
   px: number; py: number;
-  red: { x: number; y: number; foot: number; w: number };
-  blue: { x: number; y: number; foot: number; w: number };
+  west: { x: number; y: number; foot: number; w: number };
+  east: { x: number; y: number; foot: number; w: number };
 }
 
 function geometry(w: number, h: number): Geo {
@@ -25,9 +28,9 @@ function geometry(w: number, h: number): Geo {
   const ob = (x: number, foot: number, hgt: number, wd: number) => ({ x, y: foot - hgt, foot, w: wd });
   return {
     cx, apex, base, half, ridge: half * 0.4, rise: h * 0.012, capF: 0.2,
-    px: cx - half * 0.2, py: apex + (base - apex) * 0.63,
-    red: ob(cx - half * 1.52, h * 0.775, h * 0.105, h * 0.0125),
-    blue: ob(cx + half * 1.46, h * 0.762, h * 0.088, h * 0.011),
+    px: cx, py: h * 0.66,   // level with the tops of the obelisks: light runs straight
+    west: ob(Math.max(w * 0.09, cx - half * 1.5), h * 0.775, h * 0.115, h * 0.0125),
+    east: ob(Math.min(w * 0.91, cx + half * 1.5), h * 0.775, h * 0.115, h * 0.0125),
   };
 }
 
@@ -195,8 +198,8 @@ function buildLand(w: number, h: number, G: Geo) {
   g.fillStyle = sh; g.fillRect(-half * 1.2, 0, half * 2.4, half * 1.2);
   g.restore();
 
-  // the two obelisks that throw the beams
-  const obelisk = (o: Geo["red"], lit: string) => {
+  // the two obelisks the crystal speaks to
+  const obelisk = (o: Geo["west"], lit: string) => {
     const hh = o.foot - o.y, tip = hh * 0.13;
     g.fillStyle = "#0e0a10";
     g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x + o.w * 0.62, o.y + tip); g.lineTo(o.x + o.w, o.foot + u * 6); g.lineTo(o.x - o.w, o.foot + u * 6); g.lineTo(o.x - o.w * 0.62, o.y + tip); g.closePath(); g.fill();
@@ -204,11 +207,11 @@ function buildLand(w: number, h: number, G: Geo) {
     const lg = g.createLinearGradient(0, o.y, 0, o.foot);
     lg.addColorStop(0, rgba(lit, 0.75)); lg.addColorStop(0.5, rgba(lit, 0.14)); lg.addColorStop(1, rgba(lit, 0));
     g.fillStyle = lg;
-    const s = lit === RED ? 1 : -1;
+    const s = o.x < w / 2 ? 1 : -1;
     g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x + s * o.w * 0.62, o.y + tip); g.lineTo(o.x + s * o.w, o.foot); g.lineTo(o.x + s * o.w * 0.3, o.foot); g.lineTo(o.x + s * o.w * 0.12, o.y + tip); g.closePath(); g.fill();
   };
   dune(h * (HORIZON + 0.072), h * 0.011, 53, "#291e30", "#17111c", 0.22, 0.12);
-  obelisk(G.red, RED); obelisk(G.blue, BLUE);
+  obelisk(G.west, RED); obelisk(G.east, RED);
   dune(h * (HORIZON + 0.105), h * 0.016, 71, "#1f1725", "#100c14", 0.15, 0.16);
   dune(h * (HORIZON + 0.19), h * 0.022, 97, "#15101a", "#09070c", 0.1, 0.2);
   return cv;
@@ -255,7 +258,7 @@ export class TitleScene implements Scene {
     });
     items.push({ label: "Settings", select: () => (this.menu = settingsMenu(() => (this.menu = this.main))) });
     items.push({ label: "Credits", select: () => { this.credits = true; this.creditsAt = app.now; } });
-    if ((window as any).penumra?.quit) items.push({ label: "Quit", select: () => (window as any).penumra.quit() });
+    if ((window as any).vyse?.quit) items.push({ label: "Quit", select: () => (window as any).vyse.quit() });
     this.main = this.menu = new Menu(items);
   }
 
@@ -352,75 +355,75 @@ export class TitleScene implements Scene {
       g.addColorStop(0, rgba(col, a)); g.addColorStop(0.5, rgba(col, a * 0.35)); g.addColorStop(1, rgba(col, 0));
       c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
     };
-    wash(px - u * 70, py + u * 26, u * 190, RED, 0.2 * beamIn * flick);
-    wash(px + u * 80, py + u * 22, u * 200, BLUE, 0.22 * beamIn * flick);
-    wash(px, py, u * (120 + 14 * pulse), MAGENTA, 0.34 * met);
+    wash(px - u * 70, py + u * 26, u * 190, RED, 0.18 * beamIn * flick);
+    wash(px + u * 80, py + u * 22, u * 190, RED, 0.18 * beamIn * flick);
+    wash(px, py, u * (120 + 14 * pulse), EMBER, 0.34 * met);
     c.restore();
 
-    // the beams themselves: red from the west, blue from the east
+    // one sentence, both ways out of the crystal: out of the tip to the man, and in at the base from the sign
     c.lineCap = "round";
     const beam = (o: { x: number; y: number }, col: string, seed: number) => {
-      const x1 = o.x + (px - o.x) * beamIn, y1 = o.y + (py - o.y) * beamIn;
+      const x1 = px + (o.x - px) * beamIn, y1 = py + (o.y - py) * beamIn;
       if (beamIn > 0) {
         for (const [lw, a] of [[u * 30, 0.035], [u * 14, 0.09], [u * 6, 0.3], [u * 2.4, 0.75]] as const) {
           c.strokeStyle = rgba(col, a * flick); c.lineWidth = lw;
-          c.beginPath(); c.moveTo(o.x, o.y); c.lineTo(x1, y1); c.stroke();
+          c.beginPath(); c.moveTo(px, py); c.lineTo(x1, y1); c.stroke();
         }
         c.strokeStyle = `rgba(255,244,236,${0.75 * flick})`; c.lineWidth = Math.max(1, u * 0.9);
-        c.beginPath(); c.moveTo(o.x, o.y); c.lineTo(x1, y1); c.stroke();
+        c.beginPath(); c.moveTo(px, py); c.lineTo(x1, y1); c.stroke();
         // the running head while the beam is still being drawn
         if (beamIn < 1) wash(x1, y1, u * 26, col, 0.9);
       }
       // its colour on the sand around the foot of the obelisk
       c.save();
-      c.translate(o.x, (o as Geo["red"]).foot + u * 4); c.scale(1, 0.2);
-      wash(0, 0, u * 150, col, 0.3 * wake * flick);
+      c.translate(o.x, (o as Geo["west"]).foot + u * 4); c.scale(1, 0.2);
+      wash(0, 0, u * 150, col, 0.3 * met * flick);
       c.restore();
-      // the lamp at the tip of the obelisk
-      const la = wake * (0.75 + 0.25 * Math.sin(now * 3.1 + seed));
-      wash(o.x, o.y, u * 40, col, 0.5 * la);
-      wash(o.x, o.y, u * 9, "#ffffff", 0.9 * la);
       // dust drifting through the light
       const len = Math.hypot(px - o.x, py - o.y);
       const nx = -(py - o.y) / len, ny = (px - o.x) / len;
       for (let i = seed; i < DUST.length; i += 2) {
         const d = DUST[i];
         const s = (d.s + now * d.v) % 1;
-        if (s > beamIn) continue;
+        if (1 - s > beamIn) continue;
         const off = (d.o * 9 + Math.sin(now * d.f + d.p) * 3) * u;
         const a = Math.pow(0.5 + 0.5 * Math.sin(now * d.f * 1.7 + d.p * 2), 2) * Math.sin(s * Math.PI) * (1 - Math.abs(d.o) * 0.6);
         c.fillStyle = `rgba(255,240,225,${0.75 * a})`;
         c.beginPath(); c.arc(o.x + (px - o.x) * s + nx * off, o.y + (py - o.y) * s + ny * off, Math.max(0.6, d.r * u), 0, 6.283); c.fill();
       }
     };
-    beam(G.red, RED, 0);
-    beam(G.blue, BLUE, 1);
+    beam(G.west, RED, 0);
+    beam(G.east, RED, 1);
 
-    // where they meet: law
+    // the crystal's own light
     if (met > 0) {
       const r = u * (52 + 8 * pulse);
       const g = c.createRadialGradient(px, py, 0, px, py, r);
-      g.addColorStop(0, `rgba(255,255,255,${0.95 * met})`); g.addColorStop(0.14, rgba(MAGENTA, 0.8 * met)); g.addColorStop(0.5, rgba(MAGENTA, 0.16 * met)); g.addColorStop(1, rgba(MAGENTA, 0));
+      g.addColorStop(0, `rgba(255,240,225,${0.5 * met})`); g.addColorStop(0.14, rgba(EMBER, 0.8 * met)); g.addColorStop(0.5, rgba(EMBER, 0.16 * met)); g.addColorStop(1, rgba(EMBER, 0));
       c.fillStyle = g; c.fillRect(px - r, py - r, r * 2, r * 2);
-      // a slow four-pointed star
-      c.strokeStyle = `rgba(255,214,246,${0.5 * met})`; c.lineWidth = Math.max(1, u);
-      const sl = u * (30 + 12 * pulse);
-      c.beginPath(); c.moveTo(px - sl * 1.5, py); c.lineTo(px + sl * 1.5, py); c.moveTo(px, py - sl); c.lineTo(px, py + sl); c.stroke();
       // the ring of the first touch
       const k = (t - 2.55) / 1.3;
       if (k < 1) {
-        c.strokeStyle = rgba(MAGENTA, 0.7 * (1 - k)); c.lineWidth = Math.max(1, u * 2 * (1 - k));
+        c.strokeStyle = rgba(EMBER, 0.7 * (1 - k)); c.lineWidth = Math.max(1, u * 2 * (1 - k));
         c.beginPath(); c.arc(px, py, u * (10 + easeOut(k) * 120), 0, 6.283); c.stroke();
       }
       // sparks that rise from the meeting point
       for (let i = 0; i < 7; i++) {
         const k2 = (now * 0.22 + i / 7) % 1;
         const ang = i * 2.4 + 0.6;
-        c.fillStyle = `rgba(255,190,240,${0.7 * met * (1 - k2)})`;
+        c.fillStyle = `rgba(255,206,170,${0.7 * met * (1 - k2)})`;
         c.beginPath(); c.arc(px + Math.cos(ang) * u * 26 * k2 + Math.sin(now + i) * u * 3, py - k2 * u * 46 + Math.sin(ang) * u * 8, Math.max(0.6, u * 1.1), 0, 6.283); c.fill();
       }
     }
     c.restore();
+
+    // ---- the first words of the game: VYSE is I
+    {
+      const said = clamp01((t - 2.6) / 0.4), T = u * 96;
+      for (const [o, word] of [[G.west, "VYSE"], [G.east, "I"]] as const) face(c, word, o.x, o.y, u * 46, now, { lit: said > 0.5 ? "red" : undefined, id: 5, flat: true, blank: !save.used.includes("VYSE") });
+      const e = { id: 3, kind: "crystal", color: "red", dir: 0, asleep: t < 1.1 } as unknown as Ent;
+      crystal(c, e, px, py, T, { t: now, alpha: 1, open: 0, speaks: t > 1.1, formed: t > 2.6 ? clamp01(1 - (t - 2.6) / 0.9) : 0 } as Look);
+    }
 
     // ---- a shade under the menu so the words stay clear, then the edges of the frame
     {
@@ -480,7 +483,7 @@ export class TitleScene implements Scene {
     c.font = `italic 500 ${u * 25}px ${FONT_TEXT}`;
     c.fillStyle = "#e0d2b0";
     c.shadowColor = "rgba(0,0,0,0.8)"; c.shadowBlur = u * 8;
-    c.fillText("A puzzle game where the rules are made of light", cx, h * 0.208 + (1 - a2) * u * 6);
+    c.fillText("A puzzle game where the rules are sentences of light", cx, h * 0.208 + (1 - a2) * u * 6);
     c.shadowBlur = 0;
     c.globalAlpha = 1;
     ornament(c, cx, h * 0.247, u * 210 * easeOut((t - 1.9) / 1.2), u, ease((t - 1.9) / 0.8));
@@ -500,14 +503,14 @@ export class TitleScene implements Scene {
         const half = Math.max(u * 290, this.menu.extent + u * 60);
         c.fillStyle = `rgba(4,5,11,${0.4 * a3})`; c.fillRect(0, 0, w, h);
         panel(c, cx - half, top - u * 52, half * 2, hgt + u * 96, u, a3);
-      } else top = h - u * 46 - (n - 1) * step + (1 - a3) * u * 10;
+      } else top = h - u * 46 - app.safe.b - (n - 1) * step + (1 - a3) * u * 10;
       c.globalAlpha = a3;
       this.menu.draw(c, cx, top, u, now, dt, step);
       c.globalAlpha = a3;
       c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(206,194,166,0.5)";
       c.textAlign = "left"; c.textBaseline = "middle";
-      c.fillText("S O N D E R   T E C H N O L O G I E S", u * 28, h - u * 24);
-      keyHints(c, u, w - u * 28, h - u * 24, [["F", "FULL SCREEN"]], a3);
+      if (w > u * 900) c.fillText("S O N D E R   T E C H N O L O G I E S", u * 28 + app.safe.l, h - u * 24);
+      if (app.input === "keys") keyHints(c, u, w - u * 28, h - u * 24, [["F", "FULL SCREEN"]], a3);
       c.globalAlpha = 1;
     }
 

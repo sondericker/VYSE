@@ -1,167 +1,201 @@
-// Draws one chamber: stone, darkness, beams, the words on the floor, the objects and the little things.
-import { DX, DY, Ent, Event, FLOOR, State, VOID, WALL, anyYou, has, litRules, tileAt } from "../core/sim";
-import { P, wordColor } from "../core/words";
+// Draws one chamber: hex stone, darkness, the sentences of light, the things on the floor and the small life of the place.
+import { ROW, VX, VY, hexX, hexY, stepX, stepY } from "../core/hex";
+import { Ent, Event, FLOOR, Seg, Sentence, State, VOID, buried, has, isFlat, isTall, tileAt } from "../core/sim";
+import { Color, NOUN_KIND, Q, Sign, isSign } from "../core/words";
 import { save } from "../save";
-import { drawEnt, drawWater, fitWord } from "./sprites";
+import { Ambient, Geo } from "./ambient";
+import { drawNoun, drawSign, hexPath } from "./pieces";
+import { drawEnt, drawWater, water } from "./sprites";
+import { drawMural } from "./scenes";
 import { Stone } from "./stone";
-import { BEAM, BEAM_RGB, EXCEPTION, FONT_MONO, LAW, Palette, beamMark, hashText, palette, rgba } from "./theme";
+import { BEAM, BEAM_RGB, GOLD, Palette, hashText, palette, rgba } from "./theme";
 
 type C = CanvasRenderingContext2D;
+type RGB = [number, number, number];
 const TAU = Math.PI * 2;
-const LM = 12; // light map pixels per tile
+const HEX_H = 2 / Math.sqrt(3);
+const LM = 14;   // light map pixels per hex
+const PAD = 0.6; // stone drawn past the room's edge, in hexes
 
-interface Vis { x: number; y: number; alpha: number; open: number; bump: number; bdir: number; vx?: number; vy?: number }
-interface Ghost { x: number; y: number; neg: boolean; at: number }
-interface Particle {
-  x: number; y: number; vx: number; vy: number; life: number; max: number;
-  size: number; color: string; glow: boolean; grav?: number;
+interface Vis { x: number; y: number; vx: number; vy: number; alpha: number; open: number; bump: number; bdir: number }
+interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; glow: boolean; grav?: number }
+interface Halo { x: number; y: number; fx: number; fy: number; at: number; id: number; a: number }
+interface Said { text: string; noun: string; color: Color; obj: string; src: number; x: number; y: number; born: number }
+interface Flash { id: number; x: number; y: number; at: number }
+
+/** One clause of a sentence, as the player reads it: a picture, a bar of coloured light, a sign or picture. */
+export interface Clause { noun: string; color: Color; obj: string; one?: boolean }
+
+export function clauses(s: State, m: Sentence): Clause[] {
+  const kind = (id?: number) => { const k = s.ents.find((e) => e.id === id)?.kind; return Object.keys(NOUN_KIND).find((n) => NOUN_KIND[n] === k) ?? "ROCK"; };
+  return m.subj.flatMap((a) => m.obj.map((b) => ({ noun: a.noun ?? kind(a.id), one: a.id !== undefined, color: m.color, obj: b.sign ?? b.noun ?? kind(b.id) })));
 }
-interface Pop { text: string; neg: boolean; x: number; y: number; born: number }
+/** Everything in force: what is carved first, then what the light says. */
+export function inForce(s: State): (Clause & { carved: boolean })[] {
+  const out = s.carved.filter((r) => !buried(s, r)).map((r) => ({ noun: r.noun, color: r.color, obj: r.obj, carved: true }));
+  const lit = s.sentences.filter((m) => m.formed).flatMap((m) => clauses(s, m)).map((q) => ({ ...q, carved: false }));
+  return [...out, ...lit];
+}
+
+/** The bar between subject and object, in its verb's colour and its verb's texture. Runs along +x. */
+export function verbBar(c: C, x: number, y: number, w: number, h: number, color: Color, t: number) {
+  const rgb = BEAM_RGB[color];
+  c.save();
+  c.fillStyle = rgba(rgb, 0.22); c.fillRect(x, y - h * 0.5, w, h);
+  c.strokeStyle = BEAM[color]; c.fillStyle = BEAM[color]; c.lineWidth = Math.max(1.5, h * 0.3); c.lineCap = "butt";
+  const line = (oy = 0) => { c.beginPath(); c.moveTo(x, y + oy); c.lineTo(x + w, y + oy); c.stroke(); };
+  if (color === "green") for (let k = h * 0.4; k < w; k += h * 0.8) { c.beginPath(); c.arc(x + k, y, h * 0.2, 0, TAU); c.fill(); }
+  else if (color === "blue") { c.lineWidth *= 0.7; c.beginPath(); for (let k = h * 0.4; k < w; k += h * 0.8) { c.moveTo(x + k - h * 0.2, y - h * 0.35); c.lineTo(x + k + h * 0.15, y); c.lineTo(x + k - h * 0.2, y + h * 0.35); } c.stroke(); }
+  else if (color === "magenta") { c.lineWidth *= 0.6; line(-h * 0.25); line(h * 0.25); }
+  else if (color === "yellow") { c.setLineDash([h * 0.7, h * 0.45]); c.lineDashOffset = -t * h; line(); }
+  else if (color === "cyan") { c.lineWidth *= 0.8; c.beginPath(); for (let k = 0; k <= w; k += 2) c[k ? "lineTo" : "moveTo"](x + k, y + Math.sin((k / h) * 3 - t * 4) * h * 0.28); c.stroke(); }
+  else if (color === "white") { c.globalAlpha *= 0.75 + 0.25 * Math.sin(t * 9); line(); }
+  else line();
+  c.restore();
+}
+
+/** A whole clause on a dark plate, centred on (x, y). Returns its width. */
+export function clauseWidth(h: number) { return h * 3.5; }
+export function drawClause(c: C, q: Clause, x: number, y: number, h: number, t: number, o: { alpha?: number; carved?: boolean; blank?: boolean } = {}) {
+  const w = clauseWidth(h), x0 = x - w / 2;
+  c.save(); c.globalAlpha *= o.alpha ?? 1;
+  const g = c.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+  if (o.carved) { g.addColorStop(0, "#4a3820"); g.addColorStop(1, "#2b2011"); } else { g.addColorStop(0, "#1b1824"); g.addColorStop(1, "#0d0b14"); }
+  c.fillStyle = g; c.strokeStyle = o.carved ? rgba(GOLD, 0.6) : BEAM[q.color]; c.lineWidth = Math.max(1, h * 0.045);
+  c.beginPath(); c.roundRect(x0, y - h / 2, w, h, h * 0.28); c.fill(); c.stroke();
+  // the picture on its own piece of pale stone, ringed like a cartouche
+  const chip = (cx: number, r: number) => { c.fillStyle = "#f3e4bf"; c.strokeStyle = "#a87d2c"; c.lineWidth = Math.max(1, h * 0.04); c.beginPath(); c.roundRect(cx - h * 0.4, y - h * 0.4, h * 0.8, h * 0.8, r); c.fill(); c.stroke(); };
+  const word = (wd: string, cx: number) => {
+    chip(cx, isSign(wd) ? h * 0.1 : h * 0.34);
+    if (isSign(wd)) drawSign(c, wd as Sign, cx, y, h * 0.6, "#33210d"); else drawNoun(c, wd, cx, y, h * 0.62, t, o.blank);
+  };
+  word(q.noun, x0 + h * 0.55);
+  verbBar(c, x0 + h * 1.08, y, w - h * 2.16, h * 0.3, q.color, t);
+  word(q.obj, x0 + w - h * 0.55);
+  if (q.one) { c.fillStyle = BEAM[q.color]; c.beginPath(); c.arc(x0 + h * 0.92, y - h * 0.36, h * 0.07, 0, TAU); c.fill(); }
+  c.restore();
+}
 
 export class RoomView {
   T = 64; ox = 0; oy = 0;
+  /** The view has moved in: only part of the room shows. */
+  close = false;
+  private cam: [number, number] | null = null;
   private stat: HTMLCanvasElement | null = null;
   private statT = 0;
   private lm = document.createElement("canvas");
   private buf = document.createElement("canvas");
   private vis = new Map<number, Vis>();
   private parts: Particle[] = [];
-  private rules = new Map<string, Pop>();
+  private said = new Map<string, Said>();
+  private halos = new Map<string, Halo>();
+  private flashes: Flash[] = [];
   private pal: Palette;
   private stone: Stone | null = null;
   private seed: number;
+  private ambient: Ambient;
   private gloom = 0;
   private shake = 0;
-  winAt = -1;
-  /** Rules that formed since the last frame, for the sound. */
-  formed: { neg: boolean }[] = [];
-  lost = 0;
   private first = true;
   private born = -1;
-  private ghosts: Ghost[] = [];
   private winX = 0; private winY = 0;
-  /** Set to 1 on undo: a brief wash of cold light, as if time ran back. */
+  winAt = -1;
+  /** Colours of the sentences formed since the last frame, for the sound; and how many ended. */
+  formed: Color[] = [];
+  lost = 0;
   rewind = 0;
+  /** The room can no longer be solved: the torch gutters. */
+  gutter = false;
+  /** Hide Vyse's own cartouche until he has worked it out. */
+  blank = true;
+  /** The hex under the pointer, if any. */
+  hover: { x: number; y: number } | null = null;
+  /** Signs painted on this room's far wall. */
+  murals: Sign[] = [];
 
   constructor(private s: State, id: string, public alien: number) {
     this.pal = palette(alien);
     this.seed = hashText(id);
-    for (const e of s.ents) this.vis.set(e.id, { x: e.x, y: e.y, alpha: 1, open: (e.kind === "gate" ? e.closed : has(e, P.SHUT)) ? 0 : 1, bump: 0, bdir: 0 });
+    this.ambient = new Ambient(s, this.seed, alien);
+    for (const e of s.ents) this.vis.set(e.id, { x: hexX(e.x, e.y), y: hexY(e.y), vx: 0, vy: 0, alpha: 1, open: e.closed ? 0 : 1, bump: 0, bdir: 0 });
   }
 
   setState(s: State) { this.s = s; }
-  /** Skip the kindling of the lamps (screenshots). */
   settle() { this.born = -100; }
+  /** 0..1 while the pyramid settles on itself. */
+  get rumble() { return this.ambient.rumble; }
 
-  layout(x: number, y: number, w: number, h: number, dpr: number) {
-    const T = Math.floor(Math.min(w / (this.s.w + 0.6), h / (this.s.h + 0.6), (h / 6.2)));
-    this.T = Math.max(12, T);
-    this.ox = Math.round(x + (w - this.s.w * this.T) / 2);
-    this.oy = Math.round(y + (h - this.s.h * this.T) / 2);
+  cx(x: number, y: number) { return this.ox + (hexX(x, y) + 0.5) * this.T; }
+  cy(y: number) { return this.oy + (hexY(y) + HEX_H / 2) * this.T; }
+  /** The hex at a point on the canvas. */
+  pick(px: number, py: number): { x: number; y: number } | null {
+    let best = null, bd = this.T * 0.55;
+    for (let y = 0; y < this.s.h; y++) for (let x = 0; x < this.s.w; x++) { const d = Math.hypot(px - this.cx(x, y), py - this.cy(y)); if (d < bd) { bd = d; best = { x, y }; } }
+    return best;
+  }
+
+  /** Fit the room in this box. When that would make hexes smaller than `least`, the view moves in and follows him instead. */
+  layout(x: number, y: number, w: number, h: number, least = 0, dt = 0) {
+    const cols = this.s.w + 0.5, rows = (this.s.h - 1) * ROW + HEX_H;
+    this.T = Math.max(12, Math.floor(Math.min(w / (cols + 0.4), h / (rows + 0.4), h / 6)));
+    this.ox = Math.round(x + (w - cols * this.T) / 2);
+    this.oy = Math.round(y + (h - rows * this.T) / 2);
+    this.close = this.T < least;
+    if (!this.close) { this.cam = null; return; }
+    this.T = Math.round(least);
+    const me = this.s.ents.find((e) => !e.dead && has(e, Q.I)), W = cols * this.T, H = rows * this.T;
+    const aim = (size: number, box: number, at: number) => (size <= box ? (box - size) / 2 : Math.max(box - size, Math.min(0, box / 2 - at)));
+    const tx = x + aim(W, w, me ? (hexX(me.x, me.y) + 0.5) * this.T : W / 2), ty = y + aim(H, h, me ? (hexY(me.y) + 0.58) * this.T : H / 2);
+    const k = this.cam ? Math.min(1, dt * 6) : 1, [px, py] = this.cam ?? [tx, ty];
+    this.cam = [px + (tx - px) * k, py + (ty - py) * k];
+    this.ox = Math.round(this.cam[0]); this.oy = Math.round(this.cam[1]);
   }
 
   // ------------------------------------------------------------ static stone
 
   private buildStatic() {
     const { s, T, pal } = this;
-    const pad = Math.round(T * 0.5);
     const cv = document.createElement("canvas");
-    cv.width = s.w * T + pad * 2; cv.height = s.h * T + pad * 2;
+    cv.width = Math.ceil((s.w + 0.5 + PAD * 2) * T); cv.height = Math.ceil(((s.h - 1) * ROW + HEX_H + PAD * 2) * T);
     const c = cv.getContext("2d")!;
     const st = (this.stone = new Stone(pal, this.alien, this.seed));
-    c.translate(pad, pad);
-    // the frame: one dark slab under every tile of the room, with a soft shadow
-    c.fillStyle = pal.frame;
-    c.shadowColor = "rgba(0,0,0,0.6)"; c.shadowBlur = T * 0.35; c.shadowOffsetY = T * 0.08;
-    const fr = T * 0.16;
-    c.beginPath();
-    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
-      if (tileAt(s, x, y) !== VOID) c.roundRect(x * T - fr, y * T - fr, T + fr * 2, T + fr * 2, fr);
-    }
-    c.fill();
-    c.shadowColor = "transparent"; c.shadowBlur = 0; c.shadowOffsetY = 0;
-
-    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
-      const t = tileAt(s, x, y);
-      const px = x * T, py = y * T;
-      if (t === FLOOR) {
-        const lampHere = s.ents.some((e) => e.kind === "lamp" && e.x === x && e.y === y);
-        if (lampHere) { st.wallTop(c, px, py, T, x, y, tileAt(s, x, y + 1) === FLOOR); continue; }
-        st.floor(c, px, py, T, x, y);
-      } else if (t === WALL) st.wallTop(c, px, py, T, x, y, tileAt(s, x, y + 1) === FLOOR);
-    }
-    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
-      if (tileAt(s, x, y) !== WALL || tileAt(s, x, y + 1) !== FLOOR) continue;
-      if (s.ents.some((e) => e.kind === "lamp" && e.x === x && e.y === y + 1)) continue;
-      st.face(c, x * T, y * T, T, x, y);
-    }
-    // contact shadows where a wall stands over the floor (light from the top left)
-    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
-      if (tileAt(s, x, y) !== FLOOR || s.ents.some((e) => e.kind === "lamp" && e.x === x && e.y === y)) continue;
-      const px = x * T, py = y * T;
-      const solid = (xx: number, yy: number) => tileAt(s, xx, yy) === WALL;
-      const sh = (x0: number, y0: number, x1: number, y1: number, a: number) => {
-        const g = c.createLinearGradient(x0, y0, x1, y1);
-        g.addColorStop(0, `rgba(20,10,0,${a})`); g.addColorStop(1, "rgba(20,10,0,0)");
-        c.fillStyle = g; c.fillRect(px, py, T, T);
-      };
-      if (solid(x, y - 1)) sh(px, py, px, py + T * 0.42, 0.42);
-      if (solid(x - 1, y)) sh(px, py, px + T * 0.3, py, 0.3);
-      if (solid(x + 1, y)) sh(px + T, py, px + T * 0.82, py, 0.16);
-      if (solid(x, y + 1)) sh(px, py + T, px, py + T * 0.85, 0.14);
-    }
+    st.wet = (x, y) => this.s.ents.some((e) => !e.dead && e.kind === "water" && e.x === x && e.y === y);
+    c.translate(PAD * T, PAD * T);
+    st.paint(c, T, s.w, s.h, (x, y) => tileAt(s, x, y));
     this.stat = cv; this.statT = T;
   }
 
   // ------------------------------------------------------------ events
 
+  private burst(x: number, y: number, n: number, color: string, speed: number, o: { glow?: boolean; grav?: number; up?: number; life?: number; size?: number } = {}) {
+    if (!save.motes) n = Math.ceil(n / 3);
+    const px = hexX(x, y) + 0.5, py = hexY(y) + HEX_H / 2;
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * TAU, sp = speed * (0.4 + Math.random());
+      this.parts.push({ x: px, y: py, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (o.up ?? 0), life: 0, max: (o.life ?? 0.6) * (0.6 + Math.random() * 0.8), size: (o.size ?? 0.04) * (0.6 + Math.random() * 0.8), color, glow: !!o.glow, grav: o.grav });
+    }
+  }
+
   onEvents(ev: Event[], now: number) {
+    this.ambient.onEvents(this.s, ev, now);
     for (const e of ev) {
-      if (e.t === "move" && e.warp) {
-        // through the ring: the thing is simply elsewhere, in a flash of the ship's teal
-        const v = this.vis.get(e.id);
-        if (v) { v.x = e.tx; v.y = e.ty; v.vx = 0; v.vy = 0; }
-        for (const [px, py] of [[e.fx, e.fy], [e.tx, e.ty]]) for (let k = 0; k < 14; k++) {
-          const a = Math.random() * TAU, sp = 0.4 + Math.random() * 1.2;
-          this.parts.push({ x: px + 0.5, y: py + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: 0.4 + Math.random() * 0.3, size: 0.03 + Math.random() * 0.03, color: "rgba(90,240,220,0.85)", glow: true });
-        }
-      } else if (e.t === "change") {
-        // melting, freezing, burning, boiling: a puff of steam or a scatter of sparks
-        const hot = e.to === "coal" || e.to === "steam" || e.to === "brazier";
-        for (let k = 0; k < 16; k++) {
-          const a = Math.random() * TAU, sp = 0.3 + Math.random() * 0.9;
-          this.parts.push({ x: e.x + 0.5, y: e.y + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.8, life: 0, max: 0.6 + Math.random() * 0.5, size: 0.04 + Math.random() * 0.05, color: hot ? "rgba(255,170,80,0.8)" : "rgba(235,248,255,0.8)", glow: hot });
-        }
-      } else if (e.t === "move") {
-        const n = e.pushed ? 6 : 2;
-        for (let k = 0; k < n; k++) this.parts.push({
-          x: e.fx + 0.5 + (Math.random() - 0.5) * 0.5, y: e.fy + 0.8, vx: (Math.random() - 0.5) * 0.8,
-          vy: -Math.random() * 0.5, life: 0, max: 0.45 + Math.random() * 0.3, size: 0.022 + Math.random() * 0.025,
-          color: "rgba(214,190,140,0.32)", glow: false,
-        });
+      if (e.t === "move") {
+        if (e.warp) {
+          const v = this.vis.get(e.id); if (v) { v.x = hexX(e.tx, e.ty); v.y = hexY(e.ty); v.vx = v.vy = 0; }
+          this.burst(e.fx, e.fy, 14, "rgba(90,240,220,0.85)", 1.2, { glow: true }); this.burst(e.tx, e.ty, 14, "rgba(90,240,220,0.85)", 1.2, { glow: true });
+        } else if (e.pushed) this.burst(e.fx, e.fy, 6, "rgba(214,190,140,0.35)", 0.6, { life: 0.5, size: 0.035 });
       } else if (e.t === "bump") {
-        const v = this.vis.get(e.id);
-        if (v) { v.bump = 1; v.bdir = e.dir; }
+        const v = this.vis.get(e.id); if (v) { v.bump = 1; v.bdir = e.dir; }
         if (save.shake) this.shake = 1;
+      } else if (e.t === "change") {
+        const hot = e.to === "coal" || e.to === "steam" || e.to === "brazier";
+        this.burst(e.x, e.y, 18, hot ? "rgba(255,170,80,0.8)" : "rgba(235,248,255,0.8)", 0.9, { glow: hot, up: 0.7 });
       } else if (e.t === "die") {
-        const col = e.cause === "sink" ? "rgba(150,215,255,0.9)" : e.cause === "evil" ? "rgba(255,80,60,0.9)" : "rgba(255,200,90,0.9)";
-        for (let k = 0; k < 22; k++) {
-          const a = Math.random() * TAU, sp = 0.6 + Math.random() * 1.8;
-          this.parts.push({
-            x: e.x + 0.5, y: e.y + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, life: 0,
-            max: 0.5 + Math.random() * 0.5, size: 0.04 + Math.random() * 0.05, color: col, glow: true, grav: 4,
-          });
-        }
+        const col = { devour: "rgba(150,215,255,0.9)", quench: "rgba(220,235,240,0.8)", freeze: "rgba(200,240,255,0.9)", peel: "rgba(230,205,150,0.9)", burn: "rgba(255,170,70,0.9)", deadly: "rgba(255,90,60,0.9)" }[e.cause];
+        this.burst(e.x, e.y, 24, col, 1.8, { glow: true, grav: 4, up: 1, size: 0.055 });
       } else if (e.t === "win") {
         this.winAt = now; this.winX = e.x; this.winY = e.y;
-        for (let k = 0; k < 90; k++) {
-          const a = Math.random() * TAU, sp = 0.5 + Math.random() * 4;
-          this.parts.push({
-            x: e.x + 0.5, y: e.y + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0,
-            max: 0.8 + Math.random() * 1.2, size: 0.03 + Math.random() * 0.06,
-            color: Math.random() < 0.7 ? "rgba(255,220,130,0.95)" : "rgba(255,255,255,0.95)", glow: true,
-          });
-        }
+        this.burst(e.x, e.y, 80, "rgba(255,222,140,0.95)", 3, { glow: true, life: 1.4, size: 0.05 });
       }
     }
   }
@@ -169,493 +203,320 @@ export class RoomView {
   // ------------------------------------------------------------ frame
 
   draw(c: C, now: number, dt: number, inspect: boolean) {
-    const { s } = this;
-    const T = this.T;
+    const { s, T } = this;
     if (this.born === -1) this.born = now;
     if (!this.stat || this.statT !== T) this.buildStatic();
-    const pad = Math.round(T * 0.5);
-    const you = anyYou(s);
-    this.gloom += ((you || s.won ? 0 : 1) - this.gloom) * Math.min(1, dt * 3);
+    const alive = s.won || s.ents.some((e) => !e.dead && has(e, Q.I)) || (s.shadeQ & Q.I) !== 0;
+    const gut = this.gutter && !s.won ? 0.45 + 0.12 * Math.sin(now * 11) * Math.sin(now * 3.1) : 0;
+    this.gloom += ((alive ? gut : 1) - this.gloom) * Math.min(1, dt * 3);
     this.shake = Math.max(0, this.shake - dt * 9);
-    const sx = this.shake > 0 ? Math.sin(now * 90) * this.shake * T * 0.02 : 0;
-    const ox = this.ox + sx, oy = this.oy;
-    const win = this.winAt >= 0 ? Math.min(1, (now - this.winAt) / 1.2) : 0;
+    const keepX = this.ox; if (this.shake > 0) this.ox += Math.sin(now * 90) * this.shake * T * 0.02;
+    if (save.shake && this.ambient.rumble > 0) this.ox += Math.sin(now * 61) * this.ambient.rumble * T * 0.008;
+    const { ox, oy } = this, win = this.winAt >= 0 ? Math.min(1, (now - this.winAt) / 1.2) : 0;
+    const geo: Geo = { T, ox, oy };
+    this.ambient.update(s, now, dt);
 
-    // ---- smooth the objects toward where the rules say they are
     for (const e of s.ents) {
+      const tx = hexX(e.x, e.y), ty = hexY(e.y);
       let v = this.vis.get(e.id);
-      if (!v) { v = { x: e.x, y: e.y, alpha: 0, open: 1, bump: 0, bdir: 0 }; this.vis.set(e.id, v); }
-      // a spring with a touch of overshoot, so things arrive with weight
-      const hstep = Math.min(dt, 0.033), damp = Math.exp(-hstep * 38);
-      v.vx = ((v.vx ?? 0) + (e.x - v.x) * 620 * hstep) * damp;
-      v.vy = ((v.vy ?? 0) + (e.y - v.y) * 620 * hstep) * damp;
-      v.x += v.vx * hstep; v.y += v.vy * hstep;
-      if (Math.abs(e.x - v.x) < 0.003 && Math.abs(v.vx) < 0.05) { v.x = e.x; v.vx = 0; }
-      if (Math.abs(e.y - v.y) < 0.003 && Math.abs(v.vy) < 0.05) { v.y = e.y; v.vy = 0; }
+      if (!v) { v = { x: tx, y: ty, vx: 0, vy: 0, alpha: 0, open: 1, bump: 0, bdir: 0 }; this.vis.set(e.id, v); }
+      const h = Math.min(dt, 0.033), damp = Math.exp(-h * 38);
+      v.vx = (v.vx + (tx - v.x) * 620 * h) * damp; v.vy = (v.vy + (ty - v.y) * 620 * h) * damp;
+      v.x += v.vx * h; v.y += v.vy * h;
+      if (Math.abs(tx - v.x) < 0.003 && Math.abs(v.vx) < 0.05) { v.x = tx; v.vx = 0; }
+      if (Math.abs(ty - v.y) < 0.003 && Math.abs(v.vy) < 0.05) { v.y = ty; v.vy = 0; }
       v.alpha += ((e.dead ? 0 : 1) - v.alpha) * Math.min(1, dt * 9);
-      const shut = e.kind === "gate" ? !!e.closed : has(e, P.SHUT) && !has(e, P.OPEN);
-      v.open += ((shut ? 0 : 1) - v.open) * Math.min(1, dt * (e.kind === "gate" ? 6 : 10));
+      v.open += ((e.closed ? 0 : 1) - v.open) * Math.min(1, dt * 8);
       v.bump = Math.max(0, v.bump - dt * 7);
     }
     const pos = (e: Ent): [number, number, Vis] => {
-      const v = this.vis.get(e.id)!;
-      const b = Math.sin(v.bump * Math.PI) * 0.12;
-      return [ox + (v.x + 0.5 + DX[v.bdir] * b) * T, oy + (v.y + 0.5 + DY[v.bdir] * b) * T, v];
+      const v = this.vis.get(e.id)!, b = Math.sin(v.bump * Math.PI) * 0.12;
+      return [ox + (v.x + 0.5 + VX[v.bdir] * b) * T, oy + (v.y + HEX_H / 2 + VY[v.bdir] * b) * T, v];
     };
 
-    // ---- stone and water, then darkness and the light that pushes it back (only inside the room)
-    const st = this.stat!;
+    // ---- stone and water under the light map
+    const st = this.stat!, pad = PAD * T;
     if (this.buf.width !== st.width || this.buf.height !== st.height) { this.buf.width = st.width; this.buf.height = st.height; }
     const b = this.buf.getContext("2d")!;
-    b.setTransform(1, 0, 0, 1, 0, 0);
-    b.globalCompositeOperation = "source-over";
-    b.clearRect(0, 0, st.width, st.height);
-    b.drawImage(st, 0, 0);
+    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = "source-over"; b.clearRect(0, 0, st.width, st.height); b.drawImage(st, 0, 0);
     b.setTransform(1, 0, 0, 1, pad - ox, pad - oy);
     for (const e of s.ents) if (e.kind === "water" || e.kind === "floe") {
-      const [x, y, v] = pos(e);
-      if (v.alpha < 0.02) continue;
-      b.globalAlpha = v.alpha; drawWater(b, x, y, T, now, e.id); b.globalAlpha = 1;
+      const [x, y, v] = pos(e); if (v.alpha < 0.02) continue;
+      b.globalAlpha = v.alpha; if (e.kind === "water") water(b, e, x, y, T, { t: now, alpha: v.alpha, ...this.ambient.look(s, e, now) }); else drawWater(b, x, y, T, now, e.id); b.globalAlpha = 1;
     }
     b.setTransform(1, 0, 0, 1, 0, 0);
     this.lightMap(now, win);
-    b.globalCompositeOperation = "multiply";
-    b.imageSmoothingEnabled = true; b.imageSmoothingQuality = "high";
-    b.drawImage(this.lm, 0, 0, st.width, st.height);
-    b.globalCompositeOperation = "destination-in";
-    b.drawImage(st, 0, 0);
+    b.globalCompositeOperation = "multiply"; b.imageSmoothingEnabled = true; b.drawImage(this.lm, 0, 0, st.width, st.height);
+    b.globalCompositeOperation = "destination-in"; b.drawImage(st, 0, 0);
     c.drawImage(this.buf, ox - pad, oy - pad);
-    // the small life of the walls: carvings that catch a glint, lamps, sand from a joint
-    if (save.motes && this.stone) {
-      this.stone.life(c, ox, oy, T, now, dt, 1 - 0.45 * this.gloom);
-      for (const f of this.stone.feats) {
-        if (f.k !== "sand" || (now * 0.11 + f.ph) % 1 > 0.3 || Math.random() > 0.5) continue;
-        this.parts.push({
-          x: f.x + (Math.random() - 0.5) * 0.02, y: f.y, vx: (Math.random() - 0.5) * 0.03, vy: 0.1, grav: 2.2,
-          life: 0, max: 0.42 + Math.random() * 0.1, size: 0.008 + Math.random() * 0.006, color: "rgba(226,200,150,0.75)", glow: false,
-        });
-      }
-    }
-    this.shadows(c, ox, oy);
+    if (this.stone) this.stone.life(c, ox, oy, T, now, dt, 1 - 0.45 * this.gloom);
+    this.ambient.drawFloor(c, geo, now);
+    this.murals.forEach((g, i) => drawMural(c, g, this.ox + T * (this.s.w * 0.5 + 0.25 + (i - (this.murals.length - 1) / 2) * 3), this.cy(0) - T * 0.13, T * 2.5, T * 0.88, now));
+    if (s.rail.length) this.rail(c, s);
+    this.shadows(c);
+    this.read(now);
 
-    // ---- law: the tiles where a rule holds
-    const live = new Set<string>();
-    for (const r of litRules(s)) {
-      const key = r.id + ":" + r.text;
-      live.add(key);
-      let p = this.rules.get(key);
-      if (!p) {
-        p = { text: r.text, neg: r.neg, x: r.x, y: r.y, born: this.first ? now - 0.2 : now };
-        this.rules.set(key, p);
-        if (!this.first) {
-          this.formed.push({ neg: r.neg });
-          for (let i = 0; i < 16; i++) {
-            const a = (i / 16) * TAU;
-            this.parts.push({
-              x: r.x + 0.5 + Math.cos(a) * 0.45, y: r.y + 0.5 + Math.sin(a) * 0.45, vx: Math.cos(a) * 1.1, vy: Math.sin(a) * 1.1,
-              life: 0, max: 0.55, size: 0.045, color: r.neg ? "rgba(255,255,255,0.9)" : "rgba(255,90,220,0.9)", glow: true,
-            });
-          }
-        }
-      }
-      p.x = r.x; p.y = r.y;
-    }
-    for (const key of [...this.rules.keys()]) if (!live.has(key)) {
-      const p = this.rules.get(key)!;
-      if (!this.ghosts.some((gh) => gh.x === p.x && gh.y === p.y && now - gh.at < 0.05)) this.ghosts.push({ x: p.x, y: p.y, neg: p.neg, at: now });
-      this.rules.delete(key); if (!this.first) this.lost++;
-    }
-    this.first = false;
-
-    const tiles = new Map<string, { neg: boolean; x: number; y: number; id: number; born: number }>();
-    for (const [key, p] of this.rules) {
-      const id = key.split(":")[0];
-      tiles.set(id, { neg: p.neg, x: p.x, y: p.y, id: +id, born: Math.min(p.born, tiles.get(id)?.born ?? 1e9) });
-    }
-    c.save();
-    c.globalCompositeOperation = "lighter";
-    for (const t of tiles.values()) {
-      const e = s.ents.find((q) => q.id === t.id);
-      if (!e) continue;
-      const [x, y] = pos(e);
-      const col = t.neg ? EXCEPTION : LAW;
-      const pulse = 0.65 + 0.35 * Math.sin(now * 4.2);
-      const g = c.createRadialGradient(x, y, T * 0.1, x, y, T * 0.75);
-      g.addColorStop(0, rgba(col, 0.22 * pulse)); g.addColorStop(1, rgba(col, 0));
-      c.fillStyle = g; c.fillRect(x - T, y - T, T * 2, T * 2);
-    }
-    c.restore();
-
-    // ---- low things, then beams, then tall things (they stand in the light)
-    const glyphLit = new Set<number>();
-    for (const g of s.segs) {
-      if (!g.text) continue;
-      for (const e of s.ents) if (!e.dead && e.kind === "glyph" && e.x === g.x && e.y === g.y && e.word === g.text && wordColor(e.word!) === g.color) glyphLit.add(e.id);
-    }
+    // ---- low things, light, then what stands in the light
+    const lit = this.tabletsLit();
     const look = (e: Ent, v: Vis) => {
-      const d = Math.abs(e.x - v.x) + Math.abs(e.y - v.y);
-      const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && o.kind !== "water" && o.kind !== "sand" && o.kind !== "gate" && o.kind !== "steam" && o.kind !== "floe");
-      return { t: now, alpha: v.alpha, active: glyphLit.has(e.id), open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held };
+      const d = Math.hypot(hexX(e.x, e.y) - v.x, hexY(e.y) - v.y);
+      const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && !isFlat(o));
+      return { t: now, alpha: v.alpha, lit: lit.get(e.id), blank: this.blank, open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held, ...this.ambient.look(s, e, now) };
     };
-    const LOW = new Set(["plate", "gate", "door", "sand", "ankh", "star", "rats", "scarab", "glyph", "floe", "coal", "portal", "well"]);
+    const put = (e: Ent) => { const [x, y, v] = pos(e); if (v.alpha > 0.02) { drawEnt(c, e, x, y, T, look(e, v)); } };
+    for (const e of s.ents) if (isFlat(e) && e.kind !== "water" && e.kind !== "steam") put(e);
+    if (this.hover && tileAt(s, this.hover.x, this.hover.y) === FLOOR) { c.strokeStyle = "rgba(255,240,200,0.35)"; c.lineWidth = Math.max(1, T * 0.025); c.beginPath(); hexPath(c, this.cx(this.hover.x, this.hover.y), this.cy(this.hover.y), T * 0.92); c.stroke(); }
     const reach = (now - this.born) * 16 - 4;
-    this.words(c, ox, oy, win, reach);
-    this.beams(c, ox, oy, now, win, reach);
-    const put = (e: Ent) => {
-      const [x, y, v] = pos(e);
-      if (v.alpha <= 0.02) return;
-      const sp = Math.min(1, Math.hypot(v.vx ?? 0, v.vy ?? 0) / 13);
-      if (sp > 0.06 && e.kind !== "seeker" && e.kind !== "lamp") {
-        const hx = Math.abs(v.vx ?? 0) > Math.abs(v.vy ?? 0);
-        c.save(); c.translate(x, y);
-        c.scale(hx ? 1 + sp * 0.16 : 1 - sp * 0.1, hx ? 1 - sp * 0.1 : 1 + sp * 0.16);
-        c.translate(-x, -y);
-        drawEnt(c, e, x, y, T, look(e, v));
-        c.restore();
-      } else drawEnt(c, e, x, y, T, look(e, v));
-    };
-    for (const e of s.ents) if (e.kind === "plate") put(e);
-    for (const e of s.ents) if (LOW.has(e.kind) && e.kind !== "plate") put(e);
+    this.beams(c, now, win, reach);
+    if (this.stone) this.stone.over(c, ox, oy, T, (x, y) => tileAt(s, x, y), s.w, s.h);
+    this.drawHalos(c, now, false);
+    const standing = s.ents.filter((e) => !isFlat(e) || e.kind === "steam").sort((p, q) => (p.kind === "steam" ? 1 : 0) - (q.kind === "steam" ? 1 : 0) || p.y - q.y);
+    for (const e of standing) put(e);
+    this.drawHalos(c, now, true);
+    this.drawFlashes(c, now);
+    this.ambient.drawAir(c, geo, now);
+    this.particles(c, now, dt);
+    this.banners(c, now, inspect);
 
-    const tall = s.ents.filter((e) => !LOW.has(e.kind) && e.kind !== "water").sort((a, b) => a.y - b.y);
-    for (const e of tall) put(e);
-
-    // ---- the law's outline sits over everything
-    for (const t of tiles.values()) {
-      const e = s.ents.find((q) => q.id === t.id);
-      if (!e || e.dead) continue;
-      const [x, y] = pos(e);
-      const col = t.neg ? EXCEPTION : LAW;
-      const pulse = 0.6 + 0.4 * Math.sin(now * 4.2);
-      const age = now - t.born;
-      const snap = Math.max(0, 1 - age * 4.2);
-      const h = T * (0.47 + 0.015 * pulse) * (1 + 0.6 * snap * snap);
-      c.globalAlpha = Math.min(1, age * 9);
-      c.strokeStyle = col; c.lineWidth = Math.max(2, T * 0.05);
-      c.shadowColor = col; c.shadowBlur = T * 0.22 * pulse;
-      c.lineCap = "round";
-      const L = T * 0.2;
-      c.beginPath();
-      for (const [sx2, sy2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        c.moveTo(x + sx2 * h, y + sy2 * (h - L)); c.lineTo(x + sx2 * h, y + sy2 * h); c.lineTo(x + sx2 * (h - L), y + sy2 * h);
-      }
-      c.stroke();
-      c.shadowBlur = 0; c.lineCap = "butt"; c.globalAlpha = 1;
-    }
-    // a rule that has just ended lets go: its outline opens and fades
-    this.ghosts = this.ghosts.filter((gh) => now - gh.at < 0.4);
-    for (const gh of this.ghosts) {
-      const k2 = (now - gh.at) / 0.4;
-      const x = ox + (gh.x + 0.5) * T, y = oy + (gh.y + 0.5) * T, h = T * (0.47 + 0.3 * k2), L = T * 0.2;
-      c.globalAlpha = (1 - k2) * 0.7;
-      c.strokeStyle = gh.neg ? EXCEPTION : LAW; c.lineWidth = Math.max(1.5, T * 0.035 * (1 - k2)); c.lineCap = "round";
-      c.beginPath();
-      for (const [sx2, sy2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        c.moveTo(x + sx2 * h, y + sy2 * (h - L)); c.lineTo(x + sx2 * h, y + sy2 * h); c.lineTo(x + sx2 * (h - L), y + sy2 * h);
-      }
-      c.stroke(); c.lineCap = "butt"; c.globalAlpha = 1;
-    }
-
-    // dust in the air, and embers off the torch of whoever is YOU
-    if (save.motes && this.parts.length < 380) {
-      if (Math.random() < 0.08) {
-        const fx = Math.floor(Math.random() * s.w), fy = Math.floor(Math.random() * s.h);
-        if (tileAt(s, fx, fy) === FLOOR) this.parts.push({
-          x: fx + Math.random(), y: fy + Math.random(), vx: (Math.random() - 0.5) * 0.08, vy: -0.02 - Math.random() * 0.05,
-          life: 0, max: 4 + Math.random() * 4, size: 0.008 + Math.random() * 0.012, color: "rgba(255,236,200,0.35)", glow: true,
-        });
-      }
-      for (const e of s.ents) {
-        if (e.dead || e.kind !== "seeker" || !has(e, P.YOU) || Math.random() > 0.22) continue;
-        const v = this.vis.get(e.id)!;
-        const side = e.dir === 2 ? -1 : 1;
-        this.parts.push({
-          x: v.x + 0.5 + side * 0.28 + (Math.random() - 0.5) * 0.05, y: v.y + 0.5 - 0.3, vx: (Math.random() - 0.5) * 0.3 - (v.vx ?? 0) * 0.08,
-          vy: -0.4 - Math.random() * 0.6, life: 0, max: 0.5 + Math.random() * 0.7, size: 0.01 + Math.random() * 0.014,
-          color: Math.random() < 0.5 ? "rgba(255,170,60,0.9)" : "rgba(255,225,130,0.9)", glow: true,
-        });
-      }
-    }
-
-    this.particles(c, ox, oy, now, dt);
-
-    // ---- rule names: for a moment when they form, or while the inspector is held
-    const shown = new Map<string, number>();
-    for (const p of this.rules.values()) {
-      const age = now - p.born;
-      const a = inspect ? 1 : age < 2.4 ? Math.min(1, age * 6) * Math.min(1, (2.4 - age) * 2) : 0;
-      if (a <= 0.01) continue;
-      const tk = p.x + "," + p.y;
-      const row = shown.get(tk) ?? 0;
-      shown.set(tk, row + 1);
-      const rise = inspect ? 0 : Math.min(1, age * 3) * T * 0.1;
-      this.pill(c, p.text, ox + (p.x + 0.5) * T, oy + p.y * T - T * 0.2 - row * T * 0.32 - rise, a, p.neg);
-    }
-
-    // ---- winning: the room fills with light
     if (this.rewind > 0.01) {
-      c.save();
-      c.globalCompositeOperation = "lighter";
-      c.fillStyle = `rgba(110,150,255,${0.13 * this.rewind})`;
-      c.fillRect(ox, oy, s.w * T, s.h * T);
-      c.restore();
+      c.save(); c.globalCompositeOperation = "lighter"; c.fillStyle = `rgba(110,150,255,${0.13 * this.rewind})`;
+      c.beginPath(); for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (tileAt(s, x, y) !== VOID) hexPath(c, this.cx(x, y), this.cy(y), T); c.fill(); c.restore();
       this.rewind = Math.max(0, this.rewind - dt * 7);
     }
-    if (win > 0) {
-      c.save();
-      c.globalCompositeOperation = "lighter";
-      const wx = ox + (this.winX + 0.5) * T, wy = oy + (this.winY + 0.5) * T;
-      const ra = Math.sin(Math.min(1, (now - this.winAt) / 2.2) * Math.PI);
-      c.translate(wx, wy); c.rotate(now * 0.35);
-      for (let i = 0; i < 12; i++) {
-        c.rotate(TAU / 12);
-        const len = T * (2.2 + 1.6 * Math.sin(now * 2 + i * 1.7)) * (0.4 + win);
-        const rg = c.createLinearGradient(0, 0, len, 0);
-        rg.addColorStop(0, `rgba(255,232,160,${0.5 * ra})`); rg.addColorStop(1, "rgba(255,232,160,0)");
-        c.fillStyle = rg;
-        c.beginPath(); c.moveTo(0, 0); c.lineTo(len, -len * 0.07); c.lineTo(len, len * 0.07); c.closePath(); c.fill();
-      }
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.fillStyle = `rgba(255,236,190,${0.25 * Math.sin(win * Math.PI)})`;
-      c.fillRect(ox - pad, oy - pad, s.w * T + pad * 2, s.h * T + pad * 2);
-      c.restore();
-    }
+    if (win > 0) this.glory(c, now, win);
+    this.ox = keepX;
   }
 
-  /** Behind every tall thing a beam lands on, the floor it would have lit lies in shadow. */
-  private shadows(c: C, ox: number, oy: number) {
-    const { s, T } = this;
-    const done = new Set<number>();
-    for (const q of s.segs) {
-      if (q.din < 0 || q.dout >= 0) continue;
-      if (s.ents.some((e) => !e.dead && e.kind === "mirror" && e.x === q.x && e.y === q.y)) continue;
-      const key = (q.y * s.w + q.x) * 4 + q.din;
-      if (done.has(key)) continue;
-      done.add(key);
-      let n = 0, x = q.x, y = q.y;
-      while (n < 4) {
-        x += DX[q.din]; y += DY[q.din];
-        if (tileAt(s, x, y) !== FLOOR || s.ents.some((e) => !e.dead && e.kind === "lamp" && e.x === x && e.y === y)) break;
-        n++;
+  /** Work out what has just been said, what has just stopped being true, and whose name each beam now carries. */
+  private read(now: number) {
+    const { s } = this;
+    const live = new Set<string>(), wearing = new Set<string>();
+    for (const m of s.sentences) {
+      const src = s.ents.find((e) => e.id === m.src)!;
+      if (m.formed) for (const q of clauses(s, m)) {
+        const key = `${m.src}:${q.noun}:${m.color}:${q.obj}`;
+        live.add(key);
+        const p = this.said.get(key);
+        if (!p) {
+          this.said.set(key, { ...q, text: key, src: m.src, x: src.x, y: src.y, born: this.first ? now - 0.3 : now });
+          if (!this.first) { this.formed.push(m.color); this.burst(src.x, src.y, 14, rgba(BEAM_RGB[m.color], 0.9), 1.3, { glow: true }); }
+        } else { p.x = src.x; p.y = src.y; }
       }
-      if (!n) continue;
-      const v = this.vis.get(s.ents.find((e) => !e.dead && e.x === q.x && e.y === q.y && e.kind !== "glyph" && e.kind !== "water")?.id ?? -1);
-      const cx = ox + ((v?.x ?? q.x) + 0.5) * T, cy = oy + ((v?.y ?? q.y) + 0.5) * T;
-      const dx = DX[q.din], dy = DY[q.din], len = (n + 0.1) * T;
-      const g = c.createLinearGradient(cx + dx * T * 0.2, cy + dy * T * 0.2, cx + dx * len, cy + dy * len);
-      g.addColorStop(0, "rgba(6,4,14,0.42)"); g.addColorStop(0.55, "rgba(6,4,14,0.2)"); g.addColorStop(1, "rgba(6,4,14,0)");
-      c.fillStyle = g;
-      const w0 = T * 0.3, w1 = T * 0.46;
-      c.beginPath();
-      c.moveTo(cx + dx * T * 0.2 - dy * w0, cy + dy * T * 0.2 + dx * w0);
-      c.lineTo(cx + dx * len - dy * w1, cy + dy * len + dx * w1);
-      c.lineTo(cx + dx * len + dy * w1, cy + dy * len - dx * w1);
-      c.lineTo(cx + dx * T * 0.2 + dy * w0, cy + dy * T * 0.2 - dx * w0);
-      c.closePath(); c.fill();
+      // the halo belongs to the first thing the tip finds
+      m.subj.forEach((a, i) => {
+        const tip = a.id !== undefined ? s.ents.find((e) => e.id === a.id) : this.tipTablet(m, a.noun!);
+        if (!tip) return;
+        const key = m.src + "/" + i; wearing.add(key);
+        const h = this.halos.get(key), X = hexX(tip.x, tip.y), Y = hexY(tip.y);
+        if (!h) this.halos.set(key, { x: X, y: Y, fx: src ? hexX(src.x, src.y) : X, fy: hexY(src.y), at: this.first ? now - 1 : now, id: tip.id, a: 1 });
+        else if (h.id !== tip.id) { const [px, py] = this.haloAt(h, now); h.fx = px; h.fy = py; h.x = X; h.y = Y; h.at = now; h.id = tip.id; }
+        else if (now - h.at > 0.35) { const v = this.vis.get(tip.id); h.x = v ? v.x : X; h.y = v ? v.y : Y; h.fx = h.x; h.fy = h.y; }
+        else { h.x = X; h.y = Y; }
+      });
+    }
+    for (const k of [...this.halos.keys()]) if (!wearing.has(k)) this.halos.delete(k);
+    for (const [key, p] of [...this.said]) if (!live.has(key)) {
+      this.said.delete(key);
+      if (this.first) continue;
+      this.lost++;
+      // whatever stands at the end of the broken beam did it: show it
+      const m = s.sentences.find((q) => q.src === p.src);
+      const end = s.segs.find((g) => g.src === p.src && g.half === (m && !m.subj.length ? "tip" : "base") && g.din >= 0 && g.dout < 0);
+      const body = m?.cutBy !== undefined ? s.ents.find((e) => e.id === m.cutBy) : end ? s.ents.find((e) => !e.dead && e.x === end.x && e.y === end.y && isTall(e) && e.kind !== "tablet") : undefined;
+      if (body && !this.flashes.some((f) => f.id === body.id && now - f.at < 0.1)) this.flashes.push({ id: body.id, x: body.x, y: body.y, at: now });
+    }
+    this.first = false;
+  }
+  private tipTablet(m: Sentence, noun: string): Ent | undefined {
+    for (const g of this.s.segs) if (g.src === m.src && g.half === "tip" && g.din >= 0 && g.dout < 0) { const e = this.s.ents.find((q) => !q.dead && q.x === g.x && q.y === g.y && (noun === "APEX" ? q.kind === "apex" : q.kind === "tablet" && q.word === noun)); if (e) return e; }
+    return undefined;
+  }
+  /** Which tablets a formed sentence is reading, and in what colour. */
+  private tabletsLit(): Map<number, Color> {
+    const out = new Map<number, Color>();
+    for (const g of this.s.segs) if (g.formed && g.din >= 0 && g.dout < 0) for (const e of this.s.ents) if (!e.dead && e.kind === "tablet" && e.x === g.x && e.y === g.y) out.set(e.id, g.color);
+    return out;
+  }
+  private haloAt(h: Halo, now: number): [number, number] {
+    const k = Math.min(1, (now - h.at) / 0.32), e = k * k * (3 - 2 * k);
+    return [h.fx + (h.x - h.fx) * e, h.fy + (h.y - h.fy) * e];
+  }
+  /** A ring on the floor round the subject: its far half behind the body, its near half in front. */
+  private drawHalos(c: C, now: number, front: boolean) {
+    const { T } = this;
+    c.save(); c.globalCompositeOperation = "lighter"; c.lineCap = "round";
+    for (const [key, h] of this.halos) {
+      const m = this.s.sentences.find((q) => q.src === +key.split("/")[0]);
+      if (!m) continue;
+      const [hx, hy] = this.haloAt(h, now), x = this.ox + (hx + 0.5) * T, y = this.oy + (hy + HEX_H / 2) * T + T * 0.24;
+      const a = m.formed ? 1 : 0.32, p = 0.8 + 0.2 * Math.sin(now * 3.4), rgb = BEAM_RGB[m.color];
+      for (const [w, al] of [[0.14, 0.25], [0.05, 0.95]]) { c.strokeStyle = rgba(rgb.map((v) => Math.min(255, v + 60)) as RGB, al * a * p); c.lineWidth = T * w; c.beginPath(); c.ellipse(x, y, T * 0.42, T * 0.17, 0, front ? 0 : Math.PI, front ? Math.PI : TAU); c.stroke(); }
+      if (front) for (let k = 0; k < 3; k++) { const q = now * 1.6 + (k * TAU) / 3; if (Math.sin(q) < 0) continue; c.fillStyle = `rgba(255,255,255,${0.9 * a})`; c.beginPath(); c.arc(x + Math.cos(q) * T * 0.42, y + Math.sin(q) * T * 0.17, T * 0.025, 0, TAU); c.fill(); }
+    }
+    c.restore();
+  }
+  private drawFlashes(c: C, now: number) {
+    this.flashes = this.flashes.filter((f) => now - f.at < 0.7);
+    for (const f of this.flashes) {
+      const k = (now - f.at) / 0.7, v = this.vis.get(f.id), x = this.ox + ((v?.x ?? f.x) + 0.5) * this.T, y = this.oy + ((v?.y ?? hexY(f.y)) + HEX_H / 2) * this.T;
+      c.save(); c.globalAlpha = (1 - k) * Math.abs(Math.cos(k * 9)); c.strokeStyle = "#fff"; c.lineWidth = this.T * 0.06; c.shadowColor = "#fff"; c.shadowBlur = this.T * 0.2;
+      c.beginPath(); hexPath(c, x, y, this.T * (0.86 + 0.25 * k)); c.stroke(); c.restore();
+    }
+  }
+  /** Small signs that hang by a thing for the qualities the light has given it. The common ones show in the thing itself. */
+  private rail(c: C, s: State) {
+    const T = this.T;
+    c.save(); c.lineJoin = "round";
+    for (const [w, col] of [[0.16, "rgba(20,12,4,0.55)"], [0.1, "#c99b4a"], [0.045, "#3a2a14"]] as const) {
+      c.strokeStyle = col; c.lineWidth = T * w; c.beginPath(); s.rail.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](this.cx(x, y), this.cy(y))); c.stroke();
+    }
+    c.restore();
+  }
+
+  private shadows(c: C) {
+    const { s, T } = this;
+    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+      const i = y * s.w + x;
+      if (s.dark[i]) { c.fillStyle = "rgba(12,6,28,0.55)"; c.beginPath(); hexPath(c, this.cx(x, y), this.cy(y), T); c.fill(); }
+      if (s.uses.shadow && s.shade[i]) {
+        c.fillStyle = s.shadeQ & Q.STOP ? "rgba(10,6,24,0.82)" : "rgba(10,6,24,0.5)"; c.beginPath(); hexPath(c, this.cx(x, y), this.cy(y), T * 0.97); c.fill();
+        if (s.shadeQ & Q.STOP) { c.strokeStyle = "rgba(190,165,255,0.7)"; c.lineWidth = Math.max(1.5, T * 0.04); c.stroke(); }
+      }
+    }
+    if (s.uses.shadow) return;
+    // where the word SHADOW isn't in play, a shadow is only a softness behind a body
+    const done = new Set<number>();
+    for (const g of s.segs) {
+      if (g.din < 0 || g.dout >= 0 || g.half === "night") continue;
+      const k = (g.y * s.w + g.x) * 6 + g.din; if (done.has(k)) continue; done.add(k);
+      if (!s.ents.some((e) => !e.dead && e.x === g.x && e.y === g.y && isTall(e))) continue;
+      const nx = stepX(g.x, g.y, g.din), ny = stepY(g.y, g.din); if (tileAt(s, nx, ny) !== FLOOR) continue;
+      const x = this.cx(g.x, g.y), y = this.cy(g.y), dx = VX[g.din], dy = VY[g.din], L = T * 1.5;
+      const gr = c.createLinearGradient(x + dx * T * 0.2, y + dy * T * 0.2, x + dx * L, y + dy * L); gr.addColorStop(0, "rgba(6,4,14,0.4)"); gr.addColorStop(1, "rgba(6,4,14,0)"); c.fillStyle = gr;
+      const w0 = T * 0.26, w1 = T * 0.42; c.beginPath(); c.moveTo(x - dy * w0, y + dx * w0); c.lineTo(x + dx * L - dy * w1, y + dy * L + dx * w1); c.lineTo(x + dx * L + dy * w1, y + dy * L - dx * w1); c.lineTo(x + dy * w0, y - dx * w0); c.closePath(); c.fill();
     }
   }
 
   private lightMap(now: number, win: number) {
     const { s } = this;
-    const W = (s.w + 1) * LM, H = (s.h + 1) * LM;
+    const W = Math.ceil((s.w + 0.5 + PAD * 2) * LM), H = Math.ceil(((s.h - 1) * ROW + HEX_H + PAD * 2) * LM);
     if (this.lm.width !== W || this.lm.height !== H) { this.lm.width = W; this.lm.height = H; }
-    const c = this.lm.getContext("2d")!;
-    const g = this.gloom;
-    const amb = [150 - 62 * g + 90 * win, 136 - 58 * g + 95 * win, 150 - 50 * g + 90 * win];
-    c.globalCompositeOperation = "source-over";
-    c.fillStyle = `rgb(${amb[0]},${amb[1]},${amb[2]})`;
-    c.fillRect(0, 0, W, H);
+    const c = this.lm.getContext("2d")!, g = this.gloom;
+    c.globalCompositeOperation = "source-over"; c.fillStyle = `rgb(${158 - 70 * g + 80 * win},${146 - 66 * g + 85 * win},${156 - 56 * g + 80 * win})`; c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = "lighter";
-    const o = LM / 2;
-    const glow = (x: number, y: number, r: number, col: [number, number, number], a: number) => {
-      const gr = c.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0));
-      c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2);
-    };
-    c.lineCap = "butt";
+    const o = PAD * LM;
+    const glow = (x: number, y: number, r: number, col: RGB, a: number) => { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0)); c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2); };
+    for (const f of this.stone?.feats ?? []) if (f.k === "lamp") glow(o + f.x * LM, o + f.y * LM, LM * 1.1, [255, 170, 80], 0.25);
     for (const q of s.segs) {
-      const col = BEAM_RGB[q.color];
-      const [x0, y0, x1, y1] = segLine(q, LM, o, o);
-      c.strokeStyle = rgba(col, q.text ? 0.15 : q.color === "fire" ? 0.22 : 0.07);
-      c.lineWidth = LM * 1.25;
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      if (q.half === "night") continue;
+      const [x0, y0, xm, ym, x1, y1] = this.line(q, LM, o, o);
+      c.strokeStyle = rgba(BEAM_RGB[q.color], q.formed ? (q.half === "tip" ? 0.2 : 0.12) : 0.07); c.lineWidth = LM * (q.half === "tip" ? 1.3 : 0.9);
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(xm, ym); c.lineTo(x1, y1); c.stroke();
     }
     for (const e of s.ents) {
       if (e.dead) continue;
-      const v = this.vis.get(e.id);
-      const x = o + ((v?.x ?? e.x) + 0.5) * LM, y = o + ((v?.y ?? e.y) + 0.5) * LM;
-      if (e.kind === "lamp" || (e.kind === "brazier" && e.burning)) glow(x, y, LM * 2.2, BEAM_RGB[e.color!], 0.55);
-      else if (e.kind === "coal" && has(e, P.HOT)) glow(x, y, LM * 1.6, [255, 130, 50], 0.45);
-      else if (e.kind === "ankh") glow(x, y, LM * 1.5, [255, 215, 120], 0.35);
-      else if (e.kind === "star") glow(x, y, LM * 1.6, [255, 245, 170], 0.4);
-      else if (e.kind === "crystal") glow(x, y, LM * 1.4, [170, 235, 255], 0.3);
-      if (has(e, P.YOU)) {
-        const f = 1 + 0.05 * Math.sin(now * 13 + e.id) + 0.04 * Math.sin(now * 23.7);
-        glow(x, y, LM * 3.4 * f, [255, 196, 120], 0.62);
-      }
+      const v = this.vis.get(e.id)!, x = o + (v.x + 0.5) * LM, y = o + (v.y + HEX_H / 2) * LM;
+      if (has(e, Q.GLOW) || e.kind === "barque") glow(x, y, LM * 2.2, [255, 214, 130], 0.6);
+      else if (e.kind === "torch") glow(x, y, LM * 2, BEAM_RGB[e.color ?? "white"], 0.5);
+      else if (has(e, Q.HOT)) glow(x, y, LM * 1.6, [255, 130, 50], 0.45);
+      else if (e.kind === "stair" && has(e, Q.UP)) glow(x, y, LM * 1.7, [255, 215, 120], 0.45);
+      else if (e.kind === "crystal" && !(e.asleep && !e.awake)) glow(x, y, LM * 1.4, BEAM_RGB[e.awake ?? e.color ?? "clear"], 0.3);
+      if (has(e, Q.I)) { const f = 1 + 0.05 * Math.sin(now * 13 + e.id) + 0.04 * Math.sin(now * 23.7) - (this.gutter ? 0.3 + 0.15 * Math.sin(now * 17) : 0); glow(x, y, LM * 3.3 * f, [255, 196, 120], 0.6 * f); }
     }
-    for (const p of this.rules.values()) glow(o + (p.x + 0.5) * LM, o + (p.y + 0.5) * LM, LM * 1.3, p.neg ? [255, 255, 255] : [255, 90, 220], 0.3);
   }
 
-  /** The word each beam carries, written faintly on the floor it crosses. */
-  private words(c: C, ox: number, oy: number, win: number, reach: number) {
-    const { s, T } = this;
-    const busy = new Set<number>();
-    for (const e of s.ents) if (!e.dead && (e.kind === "glyph" || e.kind === "lamp" || e.kind === "mirror" || e.kind === "crystal")) busy.add(e.y * s.w + e.x);
-    c.save();
-    c.textAlign = "center"; c.textBaseline = "middle";
-    let n = 0;
-    for (const q of s.segs) {
-      n = q.din < 0 && !q.text ? 0 : n + 1;
-      if (n > reach) continue;
-      if (!q.text || q.din < 0 || busy.has(q.y * s.w + q.x)) continue;
-      const cx = ox + (q.x + 0.5) * T, cy = oy + (q.y + 0.5) * T;
-      const horiz = q.din % 2 === 0;
-      const side = q.color === "red" ? -1 : q.color === "blue" ? 1 : q.color === "green" ? -1.9 : 1.9;
-      c.save();
-      c.translate(cx + (horiz ? 0 : side * T * 0.3), cy + (horiz ? side * T * 0.3 : 0));
-      if (!horiz) c.rotate(q.din === 1 ? Math.PI / 2 : -Math.PI / 2);
-      if (!q.word) c.scale(-1, 1); // mirror-writing
-      fitWord(c, q.text, T * 0.92, T * 0.185, 800);
-      const col = win > 0 ? BEAM_RGB.white : BEAM_RGB[q.color];
-      c.fillStyle = rgba(col.map((v) => Math.min(255, v + 70)) as any, q.word ? 0.8 : 0.35);
-      c.fillText(q.text, 0, 0);
-      c.restore();
-    }
-    c.restore();
+  /** A beam's path inside its hex: in at one edge, through the centre, out at another. */
+  private line(q: Seg, T: number, ox: number, oy: number): number[] {
+    const cx = ox + (hexX(q.x, q.y) + 0.5) * T, cy = oy + (hexY(q.y) + HEX_H / 2) * T;
+    let x0 = cx, y0 = cy, x1 = cx, y1 = cy;
+    if (q.din >= 0) { x0 = cx - VX[q.din] * T * 0.5; y0 = cy - VY[q.din] * T * 0.5; }
+    if (q.dout >= 0) { x1 = cx + VX[q.dout] * T * 0.5; y1 = cy + VY[q.dout] * T * 0.5; }
+    return [x0, y0, cx, cy, x1, y1];
   }
 
-  private beams(c: C, ox: number, oy: number, now: number, win: number, reach: number) {
+  private beams(c: C, now: number, win: number, reach: number) {
     const { s, T } = this;
     c.save();
-    c.globalCompositeOperation = "lighter";
-    c.lineCap = "butt";
-    let n = 0;
     for (const q of s.segs) {
-      n = q.din < 0 && !q.text ? 0 : n + 1;
-      const kindle = Math.max(0, Math.min(1, reach - n));
-      if (kindle <= 0) continue;
-      const base = BEAM_RGB[q.color];
-      const col = base.map((v) => v + (255 - v) * win) as [number, number, number];
-      let [x0, y0, x1, y1] = segLine(q, T, ox, oy);
-      // a beam that meets a mirror runs to its middle, where the turned beam begins
-      const onMirror = q.dout < 0 && q.din >= 0 && s.ents.some((e) => !e.dead && e.kind === "mirror" && e.x === q.x && e.y === q.y);
-      if (onMirror) { x1 = ox + (q.x + 0.5) * T; y1 = oy + (q.y + 0.5) * T; }
-      const garbled = q.text && !q.word;
-      let a = q.text ? 1 : 0.42;
-      if (garbled) a = 0.45 + 0.12 * Math.sin(now * 31 + q.x * 3 + q.y);
-      const fire = q.color === "fire";
-      if (fire) {
-        // the killing light: full strength, a wide red heat around it, and it never holds still
-        a = 0.9 + 0.1 * Math.sin(now * 37 + q.x * 5 + q.y * 3) + 0.06 * Math.sin(now * 61 + q.y);
-        c.strokeStyle = `rgba(255,60,20,${0.13 * a * kindle})`; c.lineWidth = T * (0.62 + 0.05 * Math.sin(now * 23 + q.x));
-        c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      const kindle = Math.max(0, Math.min(1, reach - q.n)); if (kindle <= 0) continue;
+      const [x0, y0, xm, ym, x1, y1] = this.line(q, T, this.ox, this.oy);
+      const path = () => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(xm, ym); c.lineTo(x1, y1); };
+      if (q.half === "night") {
+        c.globalCompositeOperation = "source-over"; c.strokeStyle = `rgba(14,8,34,${0.85 * kindle})`; c.lineWidth = T * 0.42; path(); c.stroke();
+        const d = Math.hypot(x1 - x0, y1 - y0) || 1, nx = (-(y1 - y0) / d) * T * 0.21, ny = ((x1 - x0) / d) * T * 0.21;
+        c.strokeStyle = rgba(GOLD, 0.8 * kindle); c.lineWidth = Math.max(1, T * 0.022); for (const k of [-1, 1]) { c.beginPath(); c.moveTo(x0 + nx * k, y0 + ny * k); c.lineTo(x1 + nx * k, y1 + ny * k); c.stroke(); }
+        continue;
       }
-      a *= kindle;
-      c.strokeStyle = rgba(col, 0.07 * a); c.lineWidth = T * 0.36;
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-      c.strokeStyle = rgba(col, 0.16 * a); c.lineWidth = T * 0.16;
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-      c.strokeStyle = rgba(col, 0.55 * a); c.lineWidth = T * (fire ? 0.11 : 0.07);
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-      c.strokeStyle = `rgba(255,255,255,${0.6 * a})`; c.lineWidth = Math.max(1, T * 0.022);
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-      // each color has its own moving texture, so the beams can be told apart without color
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      if (len > T * 0.3) {
-        const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
-        const ph = (now * 0.7 + (q.x + q.y) * 0.5) % 1;
-        for (let m = 0; m < 2; m++) {
-          const d = ((ph + m * 0.5) % 1) * len;
-          const mx = x0 + ux * d, my = y0 + uy * d;
-          c.fillStyle = c.strokeStyle = `rgba(255,255,255,${0.42 * a})`;
-          c.lineWidth = Math.max(1, T * 0.028);
-          if (q.color === "red") { c.beginPath(); c.moveTo(mx - ux * T * 0.07, my - uy * T * 0.07); c.lineTo(mx + ux * T * 0.07, my + uy * T * 0.07); c.lineWidth = T * 0.06; c.stroke(); }
-          else if (q.color === "blue") {
-            c.beginPath();
-            c.moveTo(mx - ux * T * 0.05 - uy * T * 0.07, my - uy * T * 0.05 + ux * T * 0.07);
-            c.lineTo(mx + ux * T * 0.04, my + uy * T * 0.04);
-            c.lineTo(mx - ux * T * 0.05 + uy * T * 0.07, my - uy * T * 0.05 - ux * T * 0.07);
-            c.stroke();
-          } else { c.beginPath(); c.arc(mx, my, T * 0.04, 0, TAU); c.fill(); }
+      c.globalCompositeOperation = "lighter";
+      const col = BEAM_RGB[q.color].map((v) => Math.round(v + (255 - v) * win)) as RGB, tip = q.half === "tip", fire = q.half === "fire", plain = q.half === "plain";
+      const sput = q.formed || plain || fire ? 1 : 0.42 + 0.16 * Math.sin(now * 23 + q.src) * Math.sin(now * 7.3 + q.src * 2), a = sput * kindle;
+      // the band of glow; the subject's half is wide, the object's half is thin and hard
+      const band = tip ? 0.36 : fire ? 0.5 : plain ? 0.3 : 0.16;
+      c.lineCap = "butt"; c.lineJoin = "round";
+      c.strokeStyle = rgba(col, 0.1 * a); c.lineWidth = T * (band + 0.2); path(); c.stroke();
+      c.strokeStyle = rgba(col, (tip ? 0.24 : 0.2) * a); c.lineWidth = T * band; path(); c.stroke();
+      if (!q.formed && !plain && !fire) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = (q.half === "base" ? 1 : -1) * now * T * 0.2; }
+      this.texture(c, q, [x0, y0, xm, ym, x1, y1], col, a, now, tip ? 0.1 : 0.055, path);
+      c.setLineDash([]);
+      // motes run from the object, in at the crystal's base, and out of its tip to the subject
+      if (!plain) {
+        const len = [Math.hypot(xm - x0, ym - y0), Math.hypot(x1 - xm, y1 - ym)], tot = len[0] + len[1];
+        for (let m = 0; m < 2 && tot > 1; m++) {
+          let u = (now * 0.8 + m * 0.5 + q.src * 0.3) % 1; if (q.half === "base") u = 1 - u;
+          const d = u * tot, w = d < len[0] ? [x0 + ((xm - x0) * d) / (len[0] || 1), y0 + ((ym - y0) * d) / (len[0] || 1)] : [xm + ((x1 - xm) * (d - len[0])) / (len[1] || 1), ym + ((y1 - ym) * (d - len[0])) / (len[1] || 1)];
+          c.fillStyle = `rgba(255,255,255,${0.85 * a})`; c.beginPath(); c.arc(w[0], w[1], T * (q.formed ? 0.032 : 0.02), 0, TAU); c.fill();
         }
       }
-      // where a beam ends on something, it flares
-      if (q.dout < 0 && q.din >= 0 && !onMirror) {
-        const f = 0.8 + 0.2 * Math.sin(now * 20 + q.x);
-        const g = c.createRadialGradient(x1, y1, 0, x1, y1, T * 0.3 * f);
-        g.addColorStop(0, rgba(col, 0.7 * a)); g.addColorStop(1, rgba(col, 0));
-        c.fillStyle = g; c.fillRect(x1 - T * 0.4, y1 - T * 0.4, T * 0.8, T * 0.8);
-      }
-      // motes drifting in the light
-      if (Math.random() < 0.035 && this.parts.length < 400) {
-        const d = Math.random();
-        this.parts.push({
-          x: (x0 + (x1 - x0) * d - ox) / T + (Math.random() - 0.5) * 0.2, y: (y0 + (y1 - y0) * d - oy) / T + (Math.random() - 0.5) * 0.2,
-          vx: (Math.random() - 0.5) * 0.12, vy: -0.05 - Math.random() * 0.12, life: 0, max: 1.5 + Math.random() * 1.5,
-          size: 0.012 + Math.random() * 0.02, color: rgba(col.map((v) => Math.min(255, v + 80)) as any, 0.8), glow: true,
-        });
-      }
     }
     c.restore();
   }
 
-  private particles(c: C, ox: number, oy: number, now: number, dt: number) {
-    const T = this.T;
-    const keep: Particle[] = [];
+  /** The core line, in its colour's own texture, so that no two verbs need telling apart by hue. */
+  private texture(c: C, q: Seg, p: number[], col: RGB, a: number, now: number, w: number, path: () => void) {
+    const T = this.T, on = q.formed;
+    c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 50)) as RGB, 0.95 * a); c.lineWidth = T * w;
+    const along = (step: number, f: (x: number, y: number, ux: number, uy: number) => void) => { for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; for (let d = step / 2; d < L; d += step) f(ax + ux * d, ay + uy * d, ux, uy); } };
+    if (!on || q.half === "plain" || q.color === "red" || q.color === "fire" || q.color === "clear") { path(); c.stroke(); if (on) { c.strokeStyle = `rgba(255,255,255,${0.7 * a})`; c.lineWidth = Math.max(1, T * w * 0.3); path(); c.stroke(); } return; }
+    if (q.color === "green") along(T * 0.125, (x, y) => { c.beginPath(); c.arc(x, y, T * w * 0.75, 0, TAU); c.fill(); });
+    else if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "base" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
+    else if (q.color === "magenta") { c.lineWidth = T * w * 1.7; path(); c.stroke(); c.globalCompositeOperation = "source-over"; c.strokeStyle = "rgba(40,6,34,0.85)"; c.lineWidth = T * w * 0.75; path(); c.stroke(); c.globalCompositeOperation = "lighter"; }
+    else if (q.color === "yellow") { c.setLineDash([T * 0.166, T * 0.0835]); path(); c.stroke(); c.setLineDash([]); }
+    else if (q.color === "cyan") { c.lineWidth = T * w * 0.7; for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; c.beginPath(); for (let k = 0; k <= 10; k++) { const d = (k / 10) * L, o = Math.sin((k / 10) * TAU) * T * w * 0.9; c[k ? "lineTo" : "moveTo"](ax + ux * d - uy * o, ay + uy * d + ux * o); } c.stroke(); } }
+    else { c.globalAlpha = 0.7 + 0.3 * Math.sin(now * 11 + q.n * 1.7); path(); c.stroke(); c.globalAlpha = 1; }
+  }
+
+  private particles(c: C, now: number, dt: number) {
+    const T = this.T, keep: Particle[] = [];
+    if (save.motes && this.parts.length < 300 && Math.random() < 0.07) this.parts.push({ x: Math.random() * this.s.w, y: Math.random() * this.s.h * ROW, vx: (Math.random() - 0.5) * 0.08, vy: -0.03, life: 0, max: 5, size: 0.012, color: "rgba(255,236,200,0.35)", glow: true });
     for (const p of this.parts) {
-      p.life += dt;
-      if (p.life >= p.max) continue;
-      p.vy += (p.grav ?? 0) * dt;
-      p.x += p.vx * dt; p.y += p.vy * dt;
-      p.vx *= 1 - dt * 1.5; if (!p.grav) p.vy *= 1 - dt * 1.5;
-      const a = Math.sin((p.life / p.max) * Math.PI);
-      c.globalAlpha = a;
-      c.globalCompositeOperation = p.glow ? "lighter" : "source-over";
-      c.fillStyle = p.color;
-      c.beginPath(); c.arc(ox + p.x * T, oy + p.y * T, Math.max(0.6, p.size * T), 0, TAU); c.fill();
-      keep.push(p);
+      p.life += dt; if (p.life >= p.max) continue;
+      p.vy += (p.grav ?? 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 1.5; if (!p.grav) p.vy *= 1 - dt * 1.5;
+      c.globalAlpha = Math.sin((p.life / p.max) * Math.PI); c.globalCompositeOperation = p.glow ? "lighter" : "source-over"; c.fillStyle = p.color;
+      c.beginPath(); c.arc(this.ox + p.x * T, this.oy + p.y * T, Math.max(0.6, p.size * T), 0, TAU); c.fill(); keep.push(p);
     }
-    c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
-    this.parts = keep;
+    c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; this.parts = keep;
   }
 
-  /** A rule on a small dark plate, each word in its color, joined by the sign of the beam. */
-  private pill(c: C, text: string, x: number, y: number, a: number, neg: boolean) {
-    const T = this.T;
-    const px = Math.max(10, Math.min(T * 0.2, 22 * (window.devicePixelRatio || 1)));
-    c.save();
-    c.globalAlpha = a;
-    c.font = `800 ${px}px ${FONT_MONO}`;
-    const words = text.split(" ");
-    const gap = px * 0.45;
-    const widths = words.map((w) => (w === "IS" ? px * 2.1 : c.measureText(w).width)); // the beam is longer than the word it stands for
-    const total = widths.reduce((p, w) => p + w, 0) + gap * (words.length - 1);
-    const w = total + px * 1.2, h = px * 1.8;
-    const left = Math.max(this.ox + 2, Math.min(this.ox + this.s.w * T - w - 2, x - w / 2));
-    c.fillStyle = "rgba(12,10,18,0.88)";
-    c.strokeStyle = neg ? EXCEPTION : LAW; c.lineWidth = Math.max(1.5, px * 0.12);
-    c.shadowColor = neg ? EXCEPTION : LAW; c.shadowBlur = px * 0.8;
-    c.beginPath(); c.roundRect(left, y - h, w, h, h / 2); c.fill(); c.stroke();
-    c.shadowBlur = 0;
-    c.textBaseline = "middle"; c.textAlign = "left";
-    let cx = left + px * 0.6;
-    words.forEach((word, i) => {
-      const col = wordColor(word);
-      if (word === "IS") beamMark(c, cx, y - h / 2, widths[i], px);
-      else { c.fillStyle = col ? BEAM[col] : "#fff"; c.fillText(word, cx, y - h / 2 + px * 0.05); }
-      cx += widths[i] + gap;
-    });
+  /** A sentence is written big when it forms, then flies to the panel. While the light is being read, all of them show. */
+  private banners(c: C, now: number, inspect: boolean) {
+    const T = this.T, rows = new Map<number, number>();
+    for (const p of this.said.values()) {
+      const age = now - p.born, a = inspect ? 1 : age < 1.9 ? Math.min(1, age * 7) * Math.min(1, (1.9 - age) * 3) : 0;
+      if (a <= 0.01) continue;
+      const row = rows.get(p.src) ?? 0; rows.set(p.src, row + 1);
+      const h = T * (inspect ? 0.5 : 0.62 + 0.25 * Math.max(0, 1 - age * 5)), w = clauseWidth(h) / 2;
+      const x = Math.max(this.ox + w, Math.min(this.ox + (this.s.w + 0.5) * T - w, this.cx(p.x, p.y)));
+      drawClause(c, p, x, this.cy(p.y) - T * 0.72 - row * h * 1.12, h, now, { alpha: a, blank: this.blank });
+    }
+  }
+
+  private glory(c: C, now: number, win: number) {
+    const T = this.T; c.save(); c.globalCompositeOperation = "lighter"; c.translate(this.cx(this.winX, this.winY), this.cy(this.winY)); c.rotate(now * 0.35);
+    const ra = Math.sin(Math.min(1, (now - this.winAt) / 2.2) * Math.PI);
+    for (let i = 0; i < 12; i++) {
+      c.rotate(TAU / 12); const len = T * (2.2 + 1.6 * Math.sin(now * 2 + i * 1.7)) * (0.4 + win), g = c.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, `rgba(255,232,160,${0.5 * ra})`); g.addColorStop(1, "rgba(255,232,160,0)"); c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.lineTo(len, -len * 0.07); c.lineTo(len, len * 0.07); c.closePath(); c.fill();
+    }
     c.restore();
   }
-}
-
-/** The line of one beam segment inside its tile. */
-function segLine(q: { x: number; y: number; din: number; dout: number }, T: number, ox: number, oy: number) {
-  const cx = ox + (q.x + 0.5) * T, cy = oy + (q.y + 0.5) * T;
-  let x0 = cx, y0 = cy, x1 = cx, y1 = cy;
-  if (q.din >= 0) { x0 = cx - DX[q.din] * T * 0.5; y0 = cy - DY[q.din] * T * 0.5; }
-  if (q.dout >= 0) { x1 = cx + DX[q.dout] * T * 0.5; y1 = cy + DY[q.dout] * T * 0.5; }
-  else if (q.din >= 0) { x1 = cx - DX[q.din] * T * 0.22; y1 = cy - DY[q.din] * T * 0.22; }
-  return [x0, y0, x1, y1];
 }

@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer } = require("electron");
-contextBridge.exposeInMainWorld("penumra", {
+contextBridge.exposeInMainWorld("vyse", {
   toggleFullscreen: () => ipcRenderer.send("fullscreen"),
   quit: () => ipcRenderer.send("quit"),
 });

@@ -1,7 +1,8 @@
 # Vyse
 
-A puzzle game where the rules are made of light. Each word is a stencil you push around; a lamp shining
-through it throws that word across the floor, and a rule only exists where its light lands.
+A puzzle game where the rules are sentences of light. A crystal throws a beam from both ends: one end finds
+who the sentence is about, the other finds what is said of them, and the colour of the light is the verb.
+While the beam is whole, the sentence is true. Step into it, and it is about you.
 
 In 1837 Colonel Richard Howard Vyse blasts his way into the Great Pyramid. This is a fictional Vyse,
 and what he finds inside was never built by people.
@@ -21,14 +22,11 @@ a sandbox error (some distributions, such as Ubuntu 24.04, restrict it), either 
 
 Version 0.1.0 has six floors and 40 chambers. The climb continues in later versions.
 
-The design is in `docs/`:
+## The design
 
-- [DIRECTION.md](docs/DIRECTION.md): what the owner wants the game to be. Read this first.
-- [STORY.md](docs/STORY.md): the premise, the story of the climb, and open story questions.
-- [PUZZLE_BRIEF.md](docs/PUZZLE_BRIEF.md): the exact rules and the standard every room is measured by.
-- [DISCOVERIES.md](docs/DISCOVERIES.md): what the player finds out about each piece, and in which room.
-- [PREMISE_STUDY.md](docs/PREMISE_STUDY.md): a study of why the light premise felt thin, with options.
-- [Penumra Design Document.pdf](docs/Penumra%20Design%20Document.pdf): the original concept (December 2026), from when the game was called Penumra.
+[Vyse Design Document](docs/Vyse%20Design%20Document.html) ([PDF](docs/Vyse%20Design%20Document.pdf)) is the single source for the rules,
+the story, the rooms and the art direction. The hex-floor rewrite it describes is being built now; the
+downloads above are still version 0.1.0, the earlier square-floor game.
 
 ## Run it
 
@@ -44,14 +42,16 @@ npm run dist:mac   # macOS app (run this on a Mac), in release/
 
 ## Keys
 
-Arrows or WASD move · Space waits · Z undoes · R restarts · Tab reads the light · Esc menu · F full screen.
-A controller and touch (swipe, tap, two-finger tap) work too.
+Q E, A D and Z X walk the six ways, as do 7 9, 4 6 and 1 3 on the number pad · W S, 8 2 or the up and down arrows zigzag straight up and down · Space or 5 waits · U or Backspace undoes · Y redoes · R restarts · Tab reads the light ·
+N opens the notebook · click a tablet to turn it over · Esc menu · F full screen. 
+Controller: either stick or the d-pad walks, straight up and down included · B undoes · A redoes · Y restarts · X waits · LB reads the light · RB turns the nearest tablet ·
+RT opens the notebook · Menu opens the menu. On phones and tablets there is a pad on the screen, and swipes work too.
 
 ## Layout
 
-- `src/core/` the rules: light, law, turns (`sim.ts`), the room format (`level.ts`), the solver (`solver.ts`). No drawing in here.
-- `src/levels/` the chambers, one file per tier, drawn as text.
-- `src/render/` the canvas drawing: stone, lighting, beams, objects. Everything is drawn by code; there are no image files.
+- `src/core/` the rules: the hex floor (`hex.ts`), the lexicon (`words.ts`), light, law and turns (`sim.ts`), the room format (`level.ts`), the solver (`solver.ts`). No drawing in here.
+- `src/levels/` the chambers, one file per floor, drawn as text.
+- `src/render/` the canvas drawing: stone, lighting, beams, objects. Everything is drawn by code; there are no image files; the hieroglyphs are a font in `src/fonts/`.
 - `src/audio/` every sound and the score, synthesized with the Web Audio API.
 - `src/ui/` title, the pyramid map, the play screen and menus.
 - `desktop/` the Electron shell for Windows and macOS.

@@ -3,7 +3,8 @@ const { app, BrowserWindow, ipcMain, Menu } = require("electron");
 const path = require("path");
 
 // Saved progress stays in the folder the game used when it was called Penumra, whatever the product is named.
-app.setPath("userData", path.join(app.getPath("appData"), "penumra"));
+// Tests set VYSE_PROFILE to a folder of their own, so they never touch it.
+app.setPath("userData", process.env.VYSE_PROFILE || path.join(app.getPath("appData"), "penumra"));
 
 let win;
 function create() {

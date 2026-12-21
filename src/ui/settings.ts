@@ -12,7 +12,7 @@ export function applyAudio() {
 }
 
 type Vol = "master" | "sfx" | "music" | "ambience";
-type Flag = "bgMute" | "shake" | "motes" | "hints" | "prompts";
+type Flag = "bgMute" | "shake" | "motes" | "hints" | "prompts" | "scribe";
 const PACE = ["Unhurried", "Steady", "Swift"];
 /** Milliseconds between steps while a key is held. */
 export const paceMs = () => [150, 105, 72][save.pace] ?? 105;
@@ -67,16 +67,21 @@ export function settingsMenu(back: () => void): Menu {
     },
     flag("Words of advice", "hints"),
     flag("Key prompts", "prompts"),
+    flag("The scribe's nudges", "scribe"),
     { label: "Back", select: () => top(2) },
   ]);
   const controls = () => show("Controls", [
-    info("Walk", "Arrows  ·  W A S D"),
-    info("Wait a turn", "Space"),
-    info("Undo  ·  Restart", "Z  ·  R"),
+    info("Up-left  ·  Up-right", "Q  ·  E   or   7  ·  9"),
+    info("Left  ·  Right", "A  ·  D   or   4  ·  6"),
+    info("Down-left  ·  Down-right", "Z  ·  X   or   1  ·  3"),
+    info("Straight up, down", "W  ·  S   or   8  ·  2"),
+    info("Wait a turn", "Space   or   5"),
+    info("Undo  ·  Redo  ·  Restart", "U  ·  Y  ·  R"),
+    info("Notebook  ·  Turn a tablet", "N  ·  Click it"),
     info("Read the light", "Hold Tab"),
     info("Menu", "Esc"),
     { label: "Back", select: () => top(3) },
-  ], 5);
+  ], 9);
   const erase = () => show("Erase all progress?", [
     { label: "Keep it", select: () => top(4) },
     {

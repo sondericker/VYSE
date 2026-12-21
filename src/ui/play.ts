@@ -2,18 +2,29 @@
 import { app } from "../app";
 import { audio } from "../audio/audio";
 import { LevelDef, buildState } from "../core/level";
-import { Dir, Input, State, anyYou, cloneState, has, stateKey, step } from "../core/sim";
-import { P, wordColor } from "../core/words";
-import { ALL_LEVELS, Tier, tierOf, tierOpen } from "../levels";
-import { RoomView } from "../render/room";
-import { BEAM, beamMark, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, rgba } from "../render/theme";
+import { DIR_OF, Dir, stepX, stepY } from "../core/hex";
+import { Input, State, clone, has, isFlat, stateKey, step, tileAt } from "../core/sim";
+import { Color, Q, isSign } from "../core/words";
+import { Tier, tierOf } from "../levels";
+import { RoomView, clauseWidth, drawClause, inForce } from "../render/room";
+import { BEAM, FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
-import { C, Menu, Scene, bar, body, drawSky, spaced, vignette } from "./common";
-import { EndScene } from "./end";
+import { C, Menu, Scene, body, drawSky, spaced, vignette } from "./common";
 import { MapScene } from "./map";
+import { Notebook, Turned, meet } from "./notebook";
+import { TouchPad, icon } from "./touch";
 
+/** Six ways: Q E, A D, Z X and the number pad. W and S, and the up and down arrows, zigzag straight up and down a column. */
 const MOVE: Record<string, Dir> = {
-  ArrowRight: 0, KeyD: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowUp: 3, KeyW: 3,
+  KeyD: 0, KeyX: 1, KeyZ: 2, KeyA: 3, KeyQ: 4, KeyE: 5, ArrowRight: 0, ArrowLeft: 3,
+  Numpad6: 0, Numpad3: 1, Numpad1: 2, Numpad4: 3, Numpad7: 4, Numpad9: 5,
+};
+const anyI = (s: State) => s.ents.some((e) => !e.dead && has(e, Q.I)) || (s.shadeQ & Q.I) !== 0;
+/** What is printed on each device for the same thing. */
+const PROMPTS: Record<string, [string, string][]> = {
+  keys: [["U", "UNDO"], ["Y", "REDO"], ["R", "RESTART"], ["SPACE", "WAIT"], ["TAB", "READ"], ["N", "NOTEBOOK"], ["ESC", "MENU"]],
+  pad: [["B", "UNDO"], ["A", "REDO"], ["Y", "RESTART"], ["X", "WAIT"], ["LB", "READ"], ["RB", "TURN TABLET"], ["RT", "NOTEBOOK"], ["MENU", "MENU"]],
+  touch: [],
 };
 
 import { paceMs, settingsMenu } from "./settings";
@@ -22,25 +33,37 @@ export { settingsMenu };
 export class PlayScene implements Scene {
   private s: State;
   private view: RoomView;
-  private undo: State[] = [];
+  /** What was, and how many moves it had taken; and what was undone, for as long as nothing new is done. */
+  private undo: { s: State; moves: number }[] = [];
+  private redo: { s: State; moves: number }[] = [];
   private tier: Tier;
   private moves = 0;
   private inspect = false;
   private lastAct = 0;
   private menu: Menu | null = null;
   private pause: Menu;
+  private book: Notebook | Turned | null = null;
+  private glass = new TouchPad();
+  private worked = new Set<string>();
+  private startAt = -1;
+  private nudge: Input | undefined;
+  private worker: Worker | null = null;
+  private asked = 0;
+  private freshSign = false;
+  /** Six ways while he walks; plain up and down while a menu is open. */
+  get hex() { return !this.menu; }
   private wonAt = -1;
   private hadYou = true;
   private darkAt = -1;
-  private shut = "";
   private tone = "";
   private bornAt = -1;
   private muffled = false;
+  private rumbled = false;
   private buttons: { x: number; y: number; r: number; code: string; icon: string }[] = [];
-  /** Moves to play back at once, for screenshots and tests ("EEN.S"). */
+  /** Moves to play back at once, for screenshots and tests ("E SE . NW"). */
   constructor(private def: LevelDef, auto = "") {
     this.tier = tierOf(def.id);
-    this.s = buildState(def);
+    this.s = buildState(def, this.floorLaw());
     // ?alien=0.7 shows a chamber as it would look higher up the pyramid
     const q = new URLSearchParams(location.search).get("alien");
     const alien = q ? parseFloat(q) : this.tier.alien;
@@ -52,20 +75,45 @@ export class PlayScene implements Scene {
       { label: "Settings", select: () => (this.menu = settingsMenu(() => (this.menu = this.pause))) },
       { label: "Leave to the map", select: () => app.go(new MapScene(this.def.id)) },
     ], "Paused");
-    for (const ch of auto) this.act(ch === "." ? "wait" : ("ESWN".indexOf(ch) as Dir), true);
+    this.view.murals = (def.mural ?? []).filter(isSign);
+    this.freshSign = meet([...this.s.ents.map((e) => e.word ?? ""), ...this.s.carved.map((r) => r.obj), ...(def.mural ?? [])]);
+    this.view.blank = !save.used.includes("VYSE");
+    this.note();
+    try {
+      this.worker = new Worker(new URL("../core/dead.worker.ts", import.meta.url), { type: "module" });
+      this.worker.onmessage = (e) => { if (e.data.n === this.asked) { this.view.gutter = e.data.dead; this.nudge = e.data.next; } };
+      this.worker.onerror = () => (this.worker = null);
+    } catch { /* then the torch simply never gutters */ }
+    for (const mv of auto.split(/[ ,]+/).filter(Boolean)) this.act(mv === "." ? "wait" : DIR_OF[mv], true);
     if (auto || location.search.includes("t=")) this.view.settle();
     save.last = def.id; storeSave();
   }
 
-  enter() { this.bornAt = app.now; audio.setMood("room"); audio.sfx("enter"); }
+  /** White sentences left standing in a floor's map rooms hold in every room of it. */
+  private floorLaw() { return tierOf(this.def.id).rooms.flatMap((r) => (r.id === this.def.id ? [] : save.law[r.id] ?? [])); }
+  /** Remember what has been said in this room, for the notebook. */
+  private note() { for (const q of inForce(this.s)) { if (isSign(q.obj)) this.worked.add(q.obj); if (!q.carved) this.worked.add("verb:" + q.color); } }
+  /** Can the room still be solved from here? */
+  private ask() {
+    this.asked++; this.view.gutter = false; this.nudge = undefined;
+    clearTimeout(this.askLater);
+    this.askLater = window.setTimeout(() => this.worker?.postMessage({ n: this.asked, s: { ...this.s, segs: [], sentences: [] } }), 700);
+  }
+  private askLater = 0;
+
+  focus(): [number, number] | null {
+    const i = this.s.ents.find((e) => !e.dead && has(e, Q.I));
+    return i && this.view.T > 1 ? [this.view.cx(i.x, i.y), this.view.cy(i.y)] : null;
+  }
+  enter() { this.startAt = this.bornAt = app.now; audio.setMood("room"); audio.sfx("enter"); }
 
   private doorKey() {
-    return this.s.ents.filter((e) => e.kind === "door").map((e) => (has(e, P.SHUT) && !has(e, P.OPEN) ? "s" : "o")).join("");
+    return this.s.ents.filter((e) => e.kind === "door" || e.kind === "gate").map((e) => (e.closed ? "s" : "o")).join("");
   }
 
   private act(input: Input, quiet = false) {
     if (this.s.won) return;
-    const before = cloneState(this.s);
+    const before = clone(this.s);
     const k0 = stateKey(this.s);
     const doors = this.doorKey();
     const ev = step(this.s, input);
@@ -77,18 +125,22 @@ export class PlayScene implements Scene {
       if (!quiet && bumps.length) audio.sfx("bump");
       return;
     }
-    this.undo.push(before);
+    this.undo.push({ s: before, moves: this.moves }); this.redo = [];
     this.moves++;
+    this.note();
+    if (!this.s.won && !quiet) this.ask();
     this.view.onEvents(ev, app.now);
     if (quiet) return;
-    let pushed = false, stepped = "", died = "";
+    let pushed = false, stepped = "", died = "", melted = false;
     for (const e of ev) {
       if (e.t === "move") { if (e.pushed) pushed = true; else stepped = this.s.ents.find((q) => q.id === e.id)?.kind ?? ""; }
       else if (e.t === "die") died = e.cause;
+      else if (e.t === "change") melted = true;
     }
-    if (died) audio.sfx(died === "sink" ? "sink" : "die");
+    if (died) audio.sfx(died === "devour" ? "sink" : "die");
+    if (melted) audio.sfx("melt");
     if (pushed) audio.sfx("push");
-    else if (stepped) audio.sfx(stepped === "scarab" || stepped === "rats" ? "skitter" : "step");
+    else if (stepped) audio.sfx(stepped === "scarab" ? "skitter" : "step");
     else if (input === "wait") audio.sfx("wait");
     if (this.doorKey() !== doors) audio.sfx("door");
     if (this.s.won) { audio.sfx("win"); this.wonAt = app.now; this.finish(); }
@@ -97,82 +149,130 @@ export class PlayScene implements Scene {
   private finish() {
     const best = save.solved[this.def.id];
     if (best === undefined || this.moves < best) save.solved[this.def.id] = this.moves;
+    for (const w of [...this.worked, ...(this.def.id === "1-8" ? ["VYSE"] : [])]) if (!save.used.includes(w)) save.used.push(w);
+    if (this.def.mapRoom) save.law[this.def.id] = this.s.sentences.filter((m) => m.formed && m.color === "white").flatMap((m) => m.subj.flatMap((a) => (a.noun ? m.obj.map((o) => `${a.noun} MUST ${o.sign}`) : [])));
     storeSave();
   }
 
-  private undoOne() {
-    if (this.s.won) return;
-    const prev = this.undo.pop();
-    if (!prev) return;
-    this.s = prev; this.view.setState(prev);
-    this.moves = Math.max(0, this.moves - 1);
-    this.view.rewind = 1;
-    audio.sfx("undo");
+  private undoOne() { if (this.goTo(this.undo, this.redo)) { this.view.rewind = 1; audio.sfx("undo"); } }
+  private redoOne() { if (this.goTo(this.redo, this.undo)) audio.sfx("step"); }
+  /** Take the last step off one pile and lay how things stand now on the other. */
+  private goTo(from: { s: State; moves: number }[], to: { s: State; moves: number }[]): boolean {
+    const p = this.s.won ? undefined : from.pop();
+    if (!p) return false;
+    to.push({ s: this.s, moves: this.moves });
+    this.s = p.s; this.moves = p.moves; this.view.setState(p.s); this.ask();
+    return true;
   }
 
   private reset() {
     if (this.s.won || !this.undo.length) return;
-    this.undo.push(cloneState(this.s));
-    const fresh = buildState(this.def);
-    this.s = fresh; this.view.setState(fresh);
+    this.undo.push({ s: this.s, moves: this.moves }); this.redo = [];
+    const fresh = buildState(this.def, this.floorLaw());
+    this.s = fresh; this.view.setState(fresh); this.ask();
     this.moves = 0;
     this.view.rewind = 1;
     audio.sfx("reset");
   }
 
+  typing(e: KeyboardEvent) { return this.book instanceof Notebook && this.book.typing(e); }
+  private turnNear() {
+    const i = this.s.ents.find((e) => !e.dead && has(e, Q.I)), far = (a: { x: number; y: number }) => (i ? Math.hypot(this.view.cx(a.x, a.y) - this.view.cx(i.x, i.y), this.view.cy(a.y) - this.view.cy(i.y)) : 0);
+    const t = this.s.ents.filter((e) => !e.dead && e.kind === "tablet").sort((a, b) => far(a) - far(b))[0];
+    if (t) this.lift(t.word!);
+  }
+  private lift(word: string) { this.book = new Turned(word, () => (this.book = null)); }
+  private tabletAt(x: number, y: number) { const h = this.view.pick(x, y); return h ? this.s.ents.find((e) => !e.dead && e.kind === "tablet" && e.x === h.x && e.y === h.y) : undefined; }
+  floorAt(x: number, y: number) {
+    const h = this.view.pick(x, y);
+    return !this.book && !this.menu && !!h && tileAt(this.s, h.x, h.y) === 1 && !this.s.ents.some((e) => !e.dead && e.x === h.x && e.y === h.y && !isFlat(e));
+  }
+  private get glassUp() { return app.input === "touch" && !this.menu && !this.book && !this.s.won; }
+  press(x: number, y: number, id: number) { return this.glassUp && this.glass.press(x, y, id, (code, rep) => this.key(code, rep)); }
+  release(id: number) { this.glass.release(id, (code) => this.keyUp(code)); }
+  update() { if (this.glassUp) this.glass.repeat((code, rep) => this.key(code, rep), paceMs() + 30); else this.glass.clear(); }
+  tap(x: number, y: number, held: boolean) {
+    if (this.menu || this.book || this.s.won) { this.click(x, y); return; }
+    for (const b of this.buttons) if (Math.hypot(x - b.x, y - b.y) < b.r * 1.4) { this.key(b.code, false); return; }
+    const t = this.tabletAt(x, y), h = this.view.pick(x, y);
+    // a tap on a hex beside him walks there
+    if (h && !held) for (const e of this.s.ents) if (!e.dead && has(e, Q.I)) for (let d = 0; d < 6; d++) if (stepX(e.x, e.y, d) === h.x && stepY(e.y, d) === h.y) { this.act(d as Dir); return; }
+    if (t) this.lift(t.word!); else if (!held) this.key("Space", false);
+  }
+
   key(code: string, repeat: boolean) {
+    if (this.book) { if (!repeat) this.book.key(code); return; }
     if (this.menu) {
-      if (code === "Escape") { audio.sfx("back"); this.menu = this.menu === this.pause ? null : this.pause; }
+      if (code === "Escape" || code === "KeyU") { audio.sfx("back"); this.menu = this.menu === this.pause ? null : this.pause; }
       else this.menu.key(code);
       return;
     }
     if (code === "Tab") { this.inspect = true; return; }
     if (this.s.won) {
-      if (!repeat && app.now - this.wonAt > 0.7 && (code === "Enter" || code === "Space" || code === "Escape")) this.leave();
+      if (!repeat && app.now - this.wonAt > 0.7 && (code === "Enter" || code === "Space" || code === "Escape" || code === "KeyY")) this.leave();
       return;
     }
     if (code === "Escape") { audio.sfx("select"); this.pause.index = 0; this.menu = this.pause; return; }
     const t = performance.now();
     if (repeat && t - this.lastAct < paceMs()) return;
     if (code in MOVE) { this.lastAct = t; this.act(MOVE[code]); }
-    else if (code === "Space") { this.lastAct = t; this.act("wait"); }
-    else if (code === "KeyZ" || code === "KeyU" || code === "Backspace") { this.lastAct = t - 30; this.undoOne(); }
+    else if (code === "ArrowUp" || code === "KeyW" || code === "Numpad8") { this.lastAct = t; this.act(this.lean(5, 4)); }
+    else if (code === "ArrowDown" || code === "KeyS" || code === "Numpad2") { this.lastAct = t; this.act(this.lean(1, 2)); }
+    else if (code === "KeyN" && !repeat) { this.freshSign = false; this.inspect = false; this.book = new Notebook(() => (this.book = null)); }
+    else if (code === "TurnTablet") this.turnNear();
+    else if (code === "Space" || code === "Numpad5") { this.lastAct = t; this.act("wait"); }
+    else if (code === "KeyU" || code === "Backspace") { this.lastAct = t - 30; this.undoOne(); }
+    else if (code === "KeyY") { this.lastAct = t - 30; this.redoOne(); }
     else if (code === "KeyR" && !repeat) this.reset();
+  }
+  /** No hex lies straight above another, so up and down zigzag: the slants alternate row by row and he keeps to one column.
+   *  If the slant in turn is walled, he takes the other. */
+  private lean(right: Dir, left: Dir): Dir {
+    const i = this.s.ents.find((e) => !e.dead && has(e, Q.I)), odd = !!i && (i.y & 1) === 1, a = odd ? left : right, b = odd ? right : left;
+    const open = (d: Dir) => !!i && tileAt(this.s, stepX(i.x, i.y, d), stepY(i.y, d)) === 1;
+    return !open(a) && open(b) ? b : a;
   }
   keyUp(code: string) { if (code === "Tab") this.inspect = false; }
 
   click(x: number, y: number) {
+    if (this.book) { this.book.click(x, y); return; }
     if (this.menu) { this.menu.click(x, y, app.w); return; }
     if (this.s.won) { if (app.now - this.wonAt > 0.7) this.leave(); return; }
     for (const b of this.buttons) if (Math.hypot(x - b.x, y - b.y) < b.r * 1.2) { this.key(b.code, false); return; }
+    const t = this.tabletAt(x, y);
+    if (t) this.lift(t.word!);
   }
-  hover(x: number, y: number) { this.menu?.hover(x, y); }
+  hover(x: number, y: number) { this.menu?.hover(x, y); this.view.hover = this.menu || this.book ? null : this.view.pick(x, y); }
 
   private leave() {
-    const all = ALL_LEVELS.every((l) => l.id in save.solved);
-    if (all && !save.ended) { save.ended = true; storeSave(); app.go(new EndScene()); }
-    else app.go(new MapScene(this.def.id, true));
+    this.worker?.terminate(); this.worker = null;
+    app.go(new MapScene(this.def.id, true));
   }
 
   draw(c: C, w: number, h: number, now: number, dt: number) {
-    const u = app.u;
+    // on a small screen the words keep a size that can be read
+    const touch = app.input === "touch", u = Math.max(app.u, app.dpr * 0.62), narrow = w < u * 900;
     const s = this.s;
     drawSky(c, w, h, now, 0.5);
     c.fillStyle = rgba(NIGHT, 0.55); c.fillRect(0, 0, w, h);
 
-    const top = u * 112, bottom = u * 118;
-    this.view.layout(u * 24, top, w - u * 48, h - top - bottom, app.dpr);
+    if (touch) this.glass.layout(w, h);
+    const below = touch ? this.glass.below : 0, beside = touch ? this.glass.beside : 0;
+    const sf = app.safe, drop = sf.t + (narrow ? u * 40 : 0), top = u * 112 + drop, lawY = h - below - u * (touch ? 34 : 64), bottom = below + u * (touch ? 66 : 118);
+    this.view.layout(u * 24 + beside * 0.72, top, w - u * 48 - beside * 1.72, h - top - bottom, touch && !this.inspect ? app.dpr * 30 : 0, dt);
     this.view.draw(c, now, dt, this.inspect);
 
     // ---- sound follows the light
-    for (const f of this.view.formed) audio.rule(f.neg);
+    for (const f of this.view.formed) audio.sentence(f);
     if (this.view.lost && !this.view.formed.length) audio.ruleLost();
     this.view.formed = []; this.view.lost = 0;
-    const lv: Record<string, number> = { red: 0, blue: 0, green: 0 };
-    for (const q of s.segs) if (q.color in lv) lv[q.color] = Math.max(lv[q.color], q.word ? 1 : 0.45);
+    if (this.view.rumble > 0 && !this.rumbled) audio.sfx("rumble");
+    this.rumbled = this.view.rumble > 0;
+    const lv: Partial<Record<Color, number>> = {};
+    for (const q of s.segs) if (q.half !== "plain") lv[q.color] = Math.max(lv[q.color] ?? 0, q.formed || q.half === "night" ? 1 : 0.35);
     const tone = JSON.stringify(lv) + (this.menu ? "p" : "");
     if (tone !== this.tone) { this.tone = tone; audio.beams(this.menu ? {} : lv); }
-    const you = anyYou(s);
+    const you = anyI(s);
     if (!you && this.hadYou && !s.won) { audio.sfx("dark"); this.darkAt = now; }
     else if (you && !this.hadYou && !s.won) audio.sfx("light");
     this.hadYou = you;
@@ -187,35 +287,42 @@ export class PlayScene implements Scene {
     c.globalAlpha = intro;
     c.font = `600 ${u * 12}px ${FONT_DISPLAY}`;
     c.fillStyle = rgba("#7fd9cc", 0.85);
-    spaced(c, `TIER ${this.tier.n}  ·  ${this.tier.name.toUpperCase()}`, w / 2, u * 30, u * 3.5);
-    c.font = `600 ${u * 32}px ${FONT_DISPLAY}`;
+    spaced(c, `FLOOR ${this.tier.n}  ·  ${this.tier.name.toUpperCase()}`, w / 2, u * 30 + drop, u * 3.5);
+    c.font = `600 ${u * (narrow ? 23 : 32)}px ${FONT_DISPLAY}`;
     c.fillStyle = GOLD; c.shadowColor = rgba(GOLD, 0.5); c.shadowBlur = u * 16;
-    spaced(c, this.def.name.toUpperCase(), w / 2, u * 60 + (1 - intro) * u * 6, u * 7);
+    spaced(c, this.def.name.toUpperCase(), w / 2, u * 60 + drop + (1 - intro) * u * 6, u * (narrow ? 3 : 7));
     c.shadowBlur = 0;
     if (this.def.hint && save.hints) {
       body(c, u, 19, true);
       c.fillStyle = "rgba(226,212,184,0.72)";
-      c.fillText(this.def.hint, w / 2, u * 92);
+      c.fillText(this.def.hint, w / 2, u * 92 + drop, w - u * 30);
     }
     c.globalAlpha = 1;
 
     // ---- carved law, on cartouches under the room
-    this.cartouches(c, w, h - u * 62, u);
+    this.laws(c, beside ? w / 2 - beside * 0.5 : w / 2, w - u * 60 - beside * 1.72, lawY, u, now);
 
     // ---- corner notes
     c.font = `500 ${u * 12}px ${FONT_DISPLAY}`;
     c.fillStyle = "rgba(200,188,160,0.5)";
     c.textAlign = "left";
-    c.fillText(`MOVES  ${this.moves}`, u * 28, h - u * 24);
-    if (save.prompts) keycaps(c, [["Z", "UNDO"], ["R", "RESTART"], ["SPACE", "WAIT"], ["TAB", "READ THE LIGHT"], ["ESC", "MENU"]], w - u * 28, h - u * 24, u);
+    c.fillText(`MOVES  ${this.moves}`, app.safe.l + u * 28, touch ? app.safe.t + u * 48 : h - u * 24);
+    if (save.prompts) keycaps(c, PROMPTS[app.input], w - u * 28, h - u * 24, u);
 
     // ---- buttons for mouse and touch
-    this.buttons = [
-      { x: w - u * 44, y: u * 44, r: u * 20, code: "Escape", icon: "menu" },
-      { x: w - u * 96, y: u * 44, r: u * 20, code: "KeyR", icon: "reset" },
-      { x: w - u * 148, y: u * 44, r: u * 20, code: "KeyZ", icon: "undo" },
-    ];
+    const sa = app.safe, br = touch ? app.dpr * 19 : u * 20, bx = (i: number) => w - sa.r - u * 14 - br - i * br * 2.5;
+    this.buttons = [{ x: bx(0), y: sa.t + u * 14 + br, r: br, code: "Escape", icon: "menu" }];
+    // the pad on the glass has the rest
+    if (!touch) for (const [i, [code, ic]] of ([["KeyR", "reset"], ["KeyU", "undo"], ["KeyN", "book"]] as const).entries()) this.buttons.push({ x: bx(i + 1), y: sa.t + u * 14 + br, r: br, code, icon: ic });
     for (const b of this.buttons) this.button(c, b, u);
+    if (this.glassUp) this.glass.draw(c);
+    if (this.freshSign && !touch) { const b = this.buttons[3]; c.fillStyle = "#ff8a5a"; c.beginPath(); c.arc(b.x + b.r * 0.75, b.y - b.r * 0.75, u * (5 + Math.sin(now * 4)), 0, 6.283); c.fill(); }
+    // ---- the scribe, if he has been asked for: after ten minutes, a ring on the hex to try next
+    const me = s.ents.find((e) => !e.dead && has(e, Q.I));
+    if (save.scribe && !s.won && me && this.nudge !== undefined && this.nudge !== "wait" && now - this.startAt > 600) {
+      c.strokeStyle = rgba(GOLD, 0.35 + 0.25 * Math.sin(now * 2)); c.lineWidth = u * 2.5; c.beginPath();
+      c.arc(this.view.cx(stepX(me.x, me.y, this.nudge), stepY(me.y, this.nudge)), this.view.cy(stepY(me.y, this.nudge)), this.view.T * 0.36, 0, 6.283); c.stroke();
+    }
 
     // ---- the very first room says how to move, until you do
     if (this.def.id === "0-1" && this.moves === 0 && !s.won) {
@@ -223,7 +330,7 @@ export class PlayScene implements Scene {
       c.globalAlpha = 0.55 + 0.35 * Math.sin(now * 2.4);
       c.font = `600 ${u * 13}px ${FONT_DISPLAY}`;
       c.fillStyle = "#fff1c4";
-      spaced(c, "ARROW KEYS OR WASD TO WALK", w / 2, h - u * 150, u * 4);
+      spaced(c, { keys: "Q W E   A S D   Z X   WALK", pad: "STICK OR D-PAD WALKS", touch: "THE PAD WALKS SIX WAYS" }[app.input], w / 2, lawY - u * (touch ? 32 : 44), u * (narrow ? 2 : 4));
       c.globalAlpha = 1;
     }
 
@@ -232,15 +339,20 @@ export class PlayScene implements Scene {
       const a = Math.min(1, (now - this.darkAt) / 0.6);
       c.globalAlpha = a;
       c.textAlign = "center";
-      const y = h - u * 150;
+      const y = lawY - u * 88;
       c.fillStyle = "rgba(8,8,14,0.7)";
-      c.beginPath(); c.roundRect(w / 2 - u * 250, y - u * 34, u * 500, u * 68, u * 10); c.fill();
+      // say why: here only the light named him, so out of the beam he is no one
+      const why = s.carved.some((r) => r.obj === "I") ? "What made you is gone." : "Nothing cut in the stone names him here. Only the light did.";
+      c.beginPath(); c.roundRect(w / 2 - u * 260, y - u * 44, u * 520, u * 88, u * 10); c.fill();
       body(c, u, 24, true);
       c.fillStyle = "#e9dcc0";
-      c.fillText("The light has left Vyse.", w / 2, y - u * 10);
+      c.fillText("The light has left Vyse.", w / 2, y - u * 16);
+      body(c, u, 14, true);
+      c.fillStyle = "rgba(233,220,192,0.75)";
+      c.fillText(why, w / 2, y + u * 8);
       c.font = `500 ${u * 11}px ${FONT_DISPLAY}`;
       c.fillStyle = rgba(GOLD, 0.8);
-      spaced(c, "Z  UNDO   ·   SPACE  WAIT   ·   R  RESTART", w / 2, y + u * 16, u * 2);
+      spaced(c, { keys: "U  UNDO   ·   SPACE  WAIT   ·   R  RESTART", pad: "B  UNDO   ·   X  WAIT   ·   Y  RESTART", touch: "UNDO, OR START AGAIN" }[app.input], w / 2, y + u * 30, u * 2);
       c.globalAlpha = 1;
     }
 
@@ -265,66 +377,37 @@ export class PlayScene implements Scene {
       if (t > 3.2) this.leave();
     }
 
+    this.book?.draw(c, w, h, now, dt);
     if (this.menu) {
       c.fillStyle = "rgba(5,6,12,0.82)"; c.fillRect(0, 0, w, h);
       this.menu.draw(c, w / 2, h / 2 - u * 120, u, now, dt);
     }
   }
 
-  private cartouches(c: C, w: number, y: number, u: number) {
-    const rules = this.def.carved ?? [];
-    if (!rules.length) return;
-    c.font = `800 ${u * 15}px ${FONT_MONO}`;
-    const gap = u * 8, padX = u * 20, hgt = u * 36;
-    const sizes = rules.map((r) => r.split(" ").reduce((p, wd) => p + (wd === "IS" ? u * 32 : c.measureText(wd).width), 0) + gap * 2 + padX * 2);
-    const total = sizes.reduce((p, v) => p + v, 0) + u * 16 * (rules.length - 1);
-    let x = w / 2 - total / 2;
-    c.textBaseline = "middle";
-    c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`;
-    c.fillStyle = "rgba(200,188,160,0.55)"; c.textAlign = "center";
-    spaced(c, "CARVED IN THE WALL", w / 2, y - hgt / 2 - u * 14, u * 3);
-    rules.forEach((r, i) => {
-      const wd = sizes[i];
-      // the stone plate
-      const g = c.createLinearGradient(0, y - hgt / 2, 0, y + hgt / 2);
-      g.addColorStop(0, "#3a2c1a"); g.addColorStop(1, "#231a0e");
-      c.fillStyle = g;
-      c.beginPath(); c.roundRect(x, y - hgt / 2, wd, hgt, hgt / 2); c.fill();
-      c.strokeStyle = rgba(GOLD, 0.75); c.lineWidth = Math.max(1, u * 1.4); c.stroke();
-      c.strokeStyle = rgba(GOLD, 0.25); c.lineWidth = Math.max(1, u);
-      c.beginPath(); c.roundRect(x + u * 3.5, y - hgt / 2 + u * 3.5, wd - u * 7, hgt - u * 7, hgt / 2); c.stroke();
-      // the bar that closes a cartouche
-      c.strokeStyle = rgba(GOLD, 0.75); c.lineWidth = Math.max(1.5, u * 2);
-      c.beginPath(); c.moveTo(x + wd + u * 3, y - hgt * 0.38); c.lineTo(x + wd + u * 3, y + hgt * 0.38); c.stroke();
-      c.font = `800 ${u * 15}px ${FONT_MONO}`;
-      c.textAlign = "left";
-      let cx = x + padX;
-      for (const word of r.split(" ")) {
-        const col = wordColor(word);
-        const ww = word === "IS" ? u * 32 : c.measureText(word).width;
-        if (word === "IS") beamMark(c, cx, y, ww, u * 15);
-        else { c.fillStyle = col ? BEAM[col] : "#fff"; c.fillText(word, cx, y + u); }
-        cx += ww + gap;
-      }
-      x += wd + u * 16;
-    });
+  /** Every sentence in force: the ones cut in the wall, then the ones the light is saying now. */
+  private laws(c: C, cx: number, room: number, y: number, u: number, now: number) {
+    const seen = new Set<string>();
+    const list = inForce(this.s).filter((q) => { const k = q.noun + q.color + q.obj + !!q.one; return !seen.has(k) && !!seen.add(k); });
+    const gap = u * 10, n = list.length, H = Math.min(u * 40, (room - (n - 1) * gap) / Math.max(1, n) / clauseWidth(1));
+    let x = cx - (n * clauseWidth(H) + (n - 1) * gap) / 2 + clauseWidth(H) / 2;
+    // say where each sentence comes from: cut in the stone holds everywhere, spoken by light only where the beam is
+    const heads: [string, number, number, boolean][] = [];
+    for (const q of list) {
+      if (!q.carved) { c.save(); c.globalAlpha = 0.18 + 0.08 * Math.sin(now * 3); c.fillStyle = BEAM[q.color]; c.beginPath(); c.roundRect(x - clauseWidth(H) / 2 - u * 3, y - H / 2 - u * 3, clauseWidth(H) + u * 6, H + u * 6, H * 0.35); c.fill(); c.restore(); }
+      drawClause(c, q, x, y, H, now, { carved: q.carved, blank: this.view.blank });
+      const last = heads[heads.length - 1];
+      if (last && last[3] === q.carved) last[2] = x; else heads.push([q.carved ? "CUT IN STONE" : "SPOKEN BY LIGHT", x, x, q.carved]);
+      x += clauseWidth(H) + gap;
+    }
+    c.textAlign = "center"; c.textBaseline = "alphabetic"; c.font = `600 ${u * 9}px ${FONT_DISPLAY}`;
+    for (const [t, a, b, carved] of heads) { c.fillStyle = carved ? rgba(GOLD, 0.7) : "rgba(255,150,130,0.85)"; spaced(c, t, (a + b) / 2, y - H / 2 - u * 7, u * 2); }
   }
 
   private button(c: C, b: { x: number; y: number; r: number; icon: string }, u: number) {
     c.fillStyle = "rgba(20,18,26,0.6)"; c.strokeStyle = rgba(GOLD, 0.45); c.lineWidth = Math.max(1, u * 1.2);
     c.beginPath(); c.arc(b.x, b.y, b.r, 0, 6.283); c.fill(); c.stroke();
     c.strokeStyle = rgba(GOLD, 0.85); c.lineWidth = Math.max(1.5, u * 2); c.lineCap = "round"; c.lineJoin = "round";
-    const r = b.r * 0.45;
-    c.beginPath();
-    if (b.icon === "menu") { for (const k of [-1, 0, 1]) { c.moveTo(b.x - r, b.y + k * r * 0.7); c.lineTo(b.x + r, b.y + k * r * 0.7); } }
-    else if (b.icon === "undo") {
-      c.arc(b.x, b.y + r * 0.1, r, Math.PI * 1.15, Math.PI * 0.35);
-      c.moveTo(b.x - r * 1.25, b.y - r * 1.0); c.lineTo(b.x - r * 0.95, b.y - r * 0.3); c.lineTo(b.x - r * 0.25, b.y - r * 0.6);
-    } else {
-      c.arc(b.x, b.y, r, Math.PI * 1.7, Math.PI * 1.35);
-      c.moveTo(b.x + r * 0.2, b.y - r * 1.45); c.lineTo(b.x + r * 0.65, b.y - r * 0.9); c.lineTo(b.x - r * 0.05, b.y - r * 0.55);
-    }
-    c.stroke(); c.lineCap = "butt";
+    icon(c, b.icon, b.x, b.y, b.r * 0.45); c.lineCap = "butt";
   }
 }
 
@@ -349,4 +432,3 @@ export function keycaps(c: C, items: [string, string][], x: number, y: number, u
   }
 }
 
-export { tierOpen };
