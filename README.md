@@ -3,6 +3,16 @@
 A puzzle game where the rules are made of light. Each word is a stencil you push around; a lamp shining
 through it throws that word across the floor, and a rule only exists where its light lands.
 
+In 1837 Colonel Richard Howard Vyse blasts his way into the Great Pyramid. This is a fictional Vyse,
+and what he finds inside was never built by people.
+
+## Download
+
+Windows: get `Vyse-<version>-setup.exe` from the [Releases](../../releases) page. The installer is not
+code-signed yet, so Windows SmartScreen may warn you first: choose *More info*, then *Run anyway*.
+
+Version 0.1.0 has six floors and 39 chambers. The climb continues in later versions.
+
 The design is in `docs/`:
 
 - [DIRECTION.md](docs/DIRECTION.md): what the owner wants the game to be. Read this first.
