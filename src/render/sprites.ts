@@ -1306,6 +1306,211 @@ function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   }
 }
 
+
+// ------------------------------------------------------------------------------------ materials
+/** A block of ice: pale, cloudy, with a frosted rim and a crack. It stands tall and stops light. */
+function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const s = T * 0.84, r = T * 0.1, d = T * 0.08;
+  const x0 = x - s / 2, y0 = y - s / 2 - T * 0.03, x1 = x0 + s, y1 = y0 + s;
+  const lw = outline(T);
+  shadow(c, x, y, T, 0.34, 0.24);
+  const body = () => rr(c, x0, y0, s, s, r);
+  c.lineJoin = "round";
+  c.strokeStyle = rgba(OUT, 0.7); c.lineWidth = lw * 1.8; body(); c.stroke();
+  const g = c.createLinearGradient(x0, y0, x1, y1);
+  g.addColorStop(0, "#f4fdff"); g.addColorStop(0.45, "#bfe6f2"); g.addColorStop(1, "#7fb9d4");
+  c.fillStyle = g; body(); c.fill();
+  c.save(); body(); c.clip();
+  // the cloudy heart of the block
+  const h = c.createRadialGradient(x + T * 0.06, y + T * 0.05, T * 0.02, x, y, T * 0.4);
+  h.addColorStop(0, "rgba(255,255,255,0.55)"); h.addColorStop(1, "rgba(255,255,255,0)");
+  c.fillStyle = h; c.fillRect(x0, y0, s, s);
+  // frosted top face and a shaded lower face
+  c.fillStyle = "rgba(255,255,255,0.5)"; c.fillRect(x0, y0, s, d);
+  c.fillStyle = "rgba(40,100,140,0.22)"; c.fillRect(x0, y1 - d, s, d);
+  // a crack, different on every block
+  c.strokeStyle = "rgba(255,255,255,0.85)"; c.lineWidth = Math.max(0.75, lw * 0.5); c.lineCap = "round";
+  const a = hash(e.id) * 0.8 - 0.4;
+  c.beginPath();
+  c.moveTo(x0 + s * (0.2 + 0.2 * hash(e.id + 1)), y0 + d);
+  c.lineTo(x + Math.cos(a) * T * 0.05, y - T * 0.02);
+  c.lineTo(x + T * 0.1, y + T * 0.18 + a * T * 0.1);
+  c.moveTo(x + Math.cos(a) * T * 0.05, y - T * 0.02); c.lineTo(x1 - d, y - T * 0.08);
+  c.stroke();
+  c.restore();
+  c.strokeStyle = "rgba(240,252,255,0.95)"; c.lineWidth = lw * 0.7; body(); c.stroke();
+  const tw = 0.35 + 0.65 * Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6);
+  glint(c, x0 + d * 1.2, y0 + d * 1.3, T * 0.09 * tw, 0.95 * tw);
+}
+
+/** A floe: water frozen flat. Drawn over the water, a sheet of white with scored lines; slippery. */
+function floe(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const s = T * 0.96, x0 = x - s / 2, y0 = y - s / 2;
+  const g = c.createLinearGradient(x0, y0, x0 + s, y0 + s);
+  g.addColorStop(0, "rgba(246,253,255,0.95)"); g.addColorStop(1, "rgba(178,222,238,0.92)");
+  c.fillStyle = g; rr(c, x0, y0, s, s, T * 0.12); c.fill();
+  c.strokeStyle = "rgba(90,150,180,0.55)"; c.lineWidth = Math.max(1, T * 0.02); c.stroke();
+  // skate marks: they show which way things go across it
+  c.save(); rr(c, x0, y0, s, s, T * 0.12); c.clip();
+  c.strokeStyle = "rgba(120,175,200,0.45)"; c.lineCap = "round"; c.lineWidth = Math.max(0.75, T * 0.014);
+  c.beginPath();
+  for (let k = 0; k < 3; k++) {
+    const oy = (hash(e.id * 1.3 + k) - 0.5) * T * 0.6;
+    c.moveTo(x0 + T * 0.1, y + oy); c.quadraticCurveTo(x, y + oy - T * 0.06, x0 + s - T * 0.1, y + oy + T * 0.04);
+  }
+  c.stroke();
+  c.restore();
+  const ph = (L.t * 0.4 + hash(e.id)) % 1;
+  glint(c, x0 + s * (0.2 + 0.6 * ph), y0 + s * 0.3, T * 0.07 * Math.sin(ph * Math.PI), 0.9);
+}
+
+/** Coal: a heap of black lumps with fire in the cracks. Hot: it glows and breathes. */
+function coal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const lw = outline(T);
+  const hot = has(e, P.HOT);
+  const breath = 0.7 + 0.3 * Math.sin(L.t * 2.3 + e.id);
+  shadow(c, x, y, T, 0.33, 0.3);
+  if (hot) glow(c, x, y + T * 0.05, T * 0.6, [255, 120, 40], 0.35 * breath);
+  const lumps: [number, number, number][] = [[-0.17, 0.1, 0.17], [0.16, 0.12, 0.16], [0, -0.04, 0.19], [-0.06, 0.2, 0.13], [0.1, -0.12, 0.11]];
+  for (const [dx, dy, r] of lumps) {
+    const lx = x + dx * T, ly = y + dy * T, R = r * T;
+    c.fillStyle = OUT; c.beginPath(); c.arc(lx, ly, R + lw, 0, TAU); c.fill();
+  }
+  for (const [dx, dy, r] of lumps) {
+    const lx = x + dx * T, ly = y + dy * T, R = r * T;
+    const g = c.createRadialGradient(lx - R * 0.4, ly - R * 0.4, R * 0.1, lx, ly, R);
+    g.addColorStop(0, "#5a524c"); g.addColorStop(1, "#141011");
+    c.fillStyle = g; c.beginPath(); c.arc(lx, ly, R, 0, TAU); c.fill();
+  }
+  if (hot) {
+    // fire in the cracks between the lumps
+    c.save(); c.globalCompositeOperation = "lighter"; c.lineCap = "round";
+    c.strokeStyle = `rgba(255,${Math.round(120 + 80 * breath)},40,${0.75 * breath})`; c.lineWidth = Math.max(1, T * 0.03);
+    c.beginPath();
+    c.moveTo(x - T * 0.2, y + T * 0.02); c.lineTo(x - T * 0.02, y + T * 0.08); c.lineTo(x + T * 0.18, y);
+    c.moveTo(x - T * 0.02, y + T * 0.08); c.lineTo(x + T * 0.02, y + T * 0.25);
+    c.moveTo(x + T * 0.04, y - T * 0.2); c.lineTo(x + T * 0.02, y - T * 0.05);
+    c.stroke();
+    c.restore();
+    drawFlame(c, x + Math.sin(e.id) * T * 0.04, y - T * 0.08, T * 0.11, L.t, e.id);
+  } else {
+    c.fillStyle = "rgba(200,200,200,0.35)";
+    c.beginPath(); c.arc(x - T * 0.05, y - T * 0.09, T * 0.05, 0, TAU); c.fill();
+  }
+}
+
+/** A wooden crate: planks, a cross brace and nails. Tall; it burns. */
+function wood(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const s = T * 0.8, x0 = x - s / 2, y0 = y - s / 2 - T * 0.04;
+  const lw = outline(T);
+  shadow(c, x, y, T, 0.34, 0.32);
+  const body = () => rr(c, x0, y0, s, s, T * 0.04);
+  c.strokeStyle = OUT; c.lineWidth = lw * 2; body(); c.stroke();
+  const g = c.createLinearGradient(x0, y0, x0 + s, y0 + s);
+  g.addColorStop(0, "#c98f4f"); g.addColorStop(1, "#7a4c22");
+  c.fillStyle = g; body(); c.fill();
+  c.save(); body(); c.clip();
+  // planks
+  c.strokeStyle = "rgba(60,30,10,0.55)"; c.lineWidth = Math.max(1, lw * 0.6);
+  c.beginPath();
+  for (let k = 1; k < 4; k++) { const py = y0 + (s * k) / 4; c.moveTo(x0, py); c.lineTo(x0 + s, py); }
+  c.stroke();
+  // grain
+  c.strokeStyle = "rgba(255,220,170,0.18)";
+  c.beginPath();
+  for (let k = 0; k < 4; k++) { const py = y0 + (s * (k + 0.5)) / 4 + (hash(e.id + k) - 0.5) * T * 0.04; c.moveTo(x0 + T * 0.05, py); c.quadraticCurveTo(x, py - T * 0.03, x0 + s - T * 0.05, py + T * 0.01); }
+  c.stroke();
+  c.restore();
+  // the frame and brace
+  const f = T * 0.09;
+  c.fillStyle = "#a56a33"; c.strokeStyle = OUT; c.lineWidth = lw * 0.8;
+  for (const [fx, fy, fw, fh] of [[x0, y0, s, f], [x0, y0 + s - f, s, f], [x0, y0, f, s], [x0 + s - f, y0, f, s]] as const) { c.fillRect(fx, fy, fw, fh); c.strokeRect(fx, fy, fw, fh); }
+  c.lineWidth = f * 0.9; c.strokeStyle = "#8a5526"; c.lineCap = "butt";
+  c.beginPath(); c.moveTo(x0 + f, y0 + s - f); c.lineTo(x0 + s - f, y0 + f); c.stroke();
+  c.fillStyle = "#3b2a1a";
+  for (const [nx, ny] of [[x0 + f / 2, y0 + f / 2], [x0 + s - f / 2, y0 + f / 2], [x0 + f / 2, y0 + s - f / 2], [x0 + s - f / 2, y0 + s - f / 2]]) { c.beginPath(); c.arc(nx, ny, T * 0.016, 0, TAU); c.fill(); }
+  c.fillStyle = "rgba(255,235,200,0.35)"; c.fillRect(x0 + lw, y0 + lw, s - lw * 2, Math.max(1, lw * 0.6));
+}
+
+/** Steam: a slow white cloud where water boiled. You walk through it; light does not. */
+function steam(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  c.save();
+  for (let k = 0; k < 6; k++) {
+    const ph = (L.t * 0.18 + k / 6 + hash(e.id + k)) % 1;
+    const px = x + (hash(e.id * 2 + k) - 0.5) * T * 0.6 + Math.sin(L.t * 0.7 + k) * T * 0.04;
+    const py = y + T * 0.3 - ph * T * 0.6;
+    const r = T * (0.2 + 0.12 * ph);
+    const a = 0.55 * Math.sin(ph * Math.PI);
+    const g = c.createRadialGradient(px, py, 0, px, py, r);
+    g.addColorStop(0, `rgba(250,250,255,${a})`); g.addColorStop(0.6, `rgba(225,232,240,${a * 0.6})`); g.addColorStop(1, "rgba(220,230,240,0)");
+    alpha(c, 1);
+    c.fillStyle = g; c.beginPath(); c.arc(px, py, r, 0, TAU); c.fill();
+  }
+  // a steady core, so the cloud always reads as something in the way of the light
+  const g = c.createRadialGradient(x, y, 0, x, y, T * 0.42);
+  g.addColorStop(0, "rgba(245,248,255,0.6)"); g.addColorStop(1, "rgba(230,236,245,0)");
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, T * 0.42, 0, TAU); c.fill();
+  c.restore();
+}
+
+/** A brazier: a bronze bowl on three feet, cold until heat reaches it; then a lamp. */
+function brazier(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  if (e.burning) { lamp(c, e, x, y, T, L); return; }
+  const lw = outline(T);
+  shadow(c, x, y, T, 0.32, 0.3);
+  const g = c.createRadialGradient(x - T * 0.08, y - T * 0.1, T * 0.05, x, y, T * 0.36);
+  g.addColorStop(0, "#c9ab70"); g.addColorStop(0.6, "#8a6a34"); g.addColorStop(1, "#4d3818");
+  c.fillStyle = g; c.strokeStyle = OUT; c.lineWidth = lw;
+  c.beginPath(); c.arc(x, y, T * 0.34, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = "#17110b"; c.beginPath(); c.arc(x, y, T * 0.24, 0, TAU); c.fill();
+  // cold ash and black lumps in the bowl
+  for (let k = 0; k < 5; k++) {
+    const a = hash(e.id + k) * TAU, r = T * 0.12 * hash(e.id * 3 + k);
+    c.fillStyle = k % 2 ? "#3a3532" : "#5c5650";
+    c.beginPath(); c.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, T * 0.05, 0, TAU); c.fill();
+  }
+  // the spout the light will leave by, its jewel dark
+  c.save(); c.translate(x, y); c.rotate([0, Math.PI / 2, Math.PI, -Math.PI / 2][e.dir]);
+  c.fillStyle = "#b8975a"; c.strokeStyle = OUT; c.lineWidth = lw * 0.8;
+  c.beginPath(); c.moveTo(T * 0.48, 0); c.lineTo(T * 0.32, -T * 0.1); c.lineTo(T * 0.32, T * 0.1); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = rgba(BEAM_RGB[e.color!] ?? [255, 255, 255], 0.45); c.beginPath(); c.arc(T * 0.38, 0, T * 0.028, 0, TAU); c.fill();
+  c.restore();
+}
+
+/**
+ * A portal: a ring of something that is not bronze, set flush in the floor, its middle a turning dark
+ * that is the same place as its twin. Its name is cut small on the rim so twins can be matched.
+ */
+function portal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const lw = outline(T);
+  const R = T * 0.4;
+  glow(c, x, y, T * 0.65, [70, 230, 210], 0.22 + 0.08 * Math.sin(L.t * 2 + e.id));
+  c.fillStyle = OUT; c.beginPath(); c.arc(x, y, R + lw, 0, TAU); c.fill();
+  const g = c.createRadialGradient(x, y, 0, x, y, R);
+  g.addColorStop(0, "#020608"); g.addColorStop(0.7, "#0b2a30"); g.addColorStop(1, "#1d5d62");
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill();
+  // the dark turns
+  c.save(); c.beginPath(); c.arc(x, y, R * 0.92, 0, TAU); c.clip();
+  c.lineCap = "round";
+  for (let k = 0; k < 3; k++) {
+    const a0 = L.t * (1.2 + k * 0.3) + k * 2.1 + e.id;
+    c.strokeStyle = `rgba(110,250,230,${0.5 - k * 0.12})`; c.lineWidth = Math.max(1, T * (0.03 - k * 0.006));
+    c.beginPath(); c.arc(x, y, R * (0.3 + k * 0.2), a0, a0 + 2.2); c.stroke();
+  }
+  c.restore();
+  // the rim, with its name
+  c.strokeStyle = "#8ff3e4"; c.lineWidth = Math.max(1, T * 0.04);
+  c.beginPath(); c.arc(x, y, R, 0, TAU); c.stroke();
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * TAU + 0.3;
+    c.fillStyle = "#d6fff8"; c.beginPath(); c.arc(x + Math.cos(a) * R, y + Math.sin(a) * R, T * 0.018, 0, TAU); c.fill();
+  }
+  if (e.word) {
+    c.font = `800 ${Math.round(T * 0.18)}px ${FONT_MONO}`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillStyle = "rgba(200,255,245,0.85)"; c.fillText(e.word, x, y + R * 0.02);
+  }
+}
+
 /** Draw one object centred on (x, y) in a tile of size T. Water is drawn with the floor. */
 export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   c.save();
@@ -1328,6 +1533,13 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "crystal": crystal(c, e, x, y, T, L); break;
     case "plate": plate(c, e, x, y, T, L); break;
     case "gate": gate(c, e, x, y, T, L); break;
+    case "ice": ice(c, e, x, y, T, L); break;
+    case "floe": floe(c, e, x, y, T, L); break;
+    case "coal": coal(c, e, x, y, T, L); break;
+    case "wood": wood(c, e, x, y, T, L); break;
+    case "steam": steam(c, e, x, y, T, L); break;
+    case "brazier": brazier(c, e, x, y, T, L); break;
+    case "portal": portal(c, e, x, y, T, L); break;
   }
   c.restore(); // line caps, joins, shadows, clips and composite mode all go back
   c.globalAlpha = 1;

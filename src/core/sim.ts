@@ -1,5 +1,5 @@
 // The simulation core: grid, light, law and turns. Pure and deterministic; no rendering here.
-import { Color, Kind, NOUN_OF, P, PROPS, SOLID_KINDS, TALL_KINDS, reverseWord, wordColor } from "./words";
+import { Color, Kind, MATERIAL_KINDS, NOUN_OF, P, PROPS, SOLID_KINDS, TALL_KINDS, reverseWord, wordColor } from "./words";
 
 export type Dir = 0 | 1 | 2 | 3; // east, south, west, north
 export const DX = [1, 0, -1, 0];
@@ -14,7 +14,7 @@ export interface Ent {
   x: number;
   y: number;
   dir: Dir;
-  word?: string;          // glyph: the word cut through it
+  word?: string;          // glyph: the word cut through it; portal: the name it shares with its twin
   color?: Color;          // lamp
   shape?: "/" | "\\";     // mirror
   dead?: boolean;
@@ -22,6 +22,7 @@ export interface Ent {
   lit: number;            // the part of props that comes from light on its tile
   neg: number;            // properties negated on it by white light
   closed?: boolean;       // gate: down across the way (no plate is held, and nothing stands in it)
+  burning?: boolean;      // brazier: kindled by heat; from then on it shines like a lamp and is HOT
 }
 
 /** One tile of one beam, for the law and for drawing. din/dout -1 = starts / ends in this tile. */
@@ -47,10 +48,11 @@ export interface State {
 }
 
 export type Event =
-  | { t: "move"; id: number; fx: number; fy: number; tx: number; ty: number; pushed: boolean }
+  | { t: "move"; id: number; fx: number; fy: number; tx: number; ty: number; pushed: boolean; warp?: boolean }
   | { t: "bump"; id: number; dir: Dir }
   | { t: "turn"; id: number }
-  | { t: "die"; id: number; x: number; y: number; cause: "sink" | "evil" | "melt" }
+  | { t: "die"; id: number; x: number; y: number; cause: "sink" | "evil" | "melt" | "burn" | "quench" }
+  | { t: "change"; id: number; x: number; y: number; from: Kind; to: Kind }
   | { t: "win"; x: number; y: number };
 
 const idx = (s: State, x: number, y: number) => y * s.w + x;
@@ -64,6 +66,20 @@ export function entsAt(s: State, x: number, y: number): Ent[] {
 }
 
 export const has = (e: Ent, p: number) => (e.props & p) !== 0;
+
+/**
+ * What a material is by nature: properties it has with no rule at all. They count like carved
+ * rules (light can add to them, white light can take them away).
+ */
+export function natureOf(e: Ent): number {
+  switch (e.kind) {
+    case "ice": return P.PUSH;
+    case "wood": return P.PUSH;
+    case "coal": return P.PUSH | P.HOT;
+    case "brazier": return e.burning ? P.HOT : 0;
+    default: return 0;
+  }
+}
 const shut = (e: Ent) => has(e, P.SHUT) && !has(e, P.OPEN);
 
 /** Does this object stop a beam (and get lit) instead of letting it pass over? */
@@ -87,16 +103,18 @@ function castLight(s: State): Seg[] {
   const glyphs: (Ent | undefined)[] = new Array(n);
   const mirrors: (Ent | undefined)[] = new Array(n);
   const crystals = new Uint8Array(n);
+  const portals: (Ent | undefined)[] = new Array(n);
   for (const e of s.ents) {
     if (e.dead) continue;
     const i = idx(s, e.x, e.y);
+    if (e.kind === "portal") portals[i] = e;
     if (e.kind === "glyph") glyphs[i] = e;
     else if (e.kind === "mirror") mirrors[i] = e;
     else if (e.kind === "crystal") crystals[i] = 1;
     if (isTall(e)) tall[i] = 1;
   }
   for (const lamp of s.ents) {
-    if (lamp.dead || lamp.kind !== "lamp") continue;
+    if (lamp.dead || !(lamp.kind === "lamp" || (lamp.kind === "brazier" && lamp.burning))) continue;
     segs.push({ x: lamp.x, y: lamp.y, din: -1, dout: lamp.dir, color: lamp.color!, text: "", word: null });
     const seen = new Set<number>();
     // a crystal sends a copy of the beam out of each side, so one lamp can make several rays
@@ -133,6 +151,18 @@ function castLight(s: State): Seg[] {
       if (tall[i]) {
         segs.push({ x, y, din: dir, dout: -1, color, text, word });
         break;
+      }
+      const p = portals[i];
+      const q = p && twin(s, p);
+      if (q) {
+        // the beam goes into the ring and comes out of its twin, the same way, with the same word
+        segs.push({ x, y, din: dir, dout: -1, color, text, word });
+        x = q.x; y = q.y;
+        const j = idx(s, x, y);
+        if (tall[j] || seen.has(j * 4 + dir)) { segs.push({ x, y, din: -1, dout: -1, color, text, word }); break; }
+        seen.add(j * 4 + dir);
+        segs.push({ x, y, din: -1, dout: dir, color, text, word });
+        continue;
       }
       segs.push({ x, y, din: dir, dout: dir, color, text, word });
       if (crystals[i]) {
@@ -183,7 +213,7 @@ function applyLaw(s: State, segs: Seg[], carved: Map<string, number>): string {
     }
     e.lit = lit;
     e.neg = neg;
-    e.props = ((carved.get(noun) ?? 0) | lit) & ~neg;
+    e.props = ((carved.get(noun) ?? 0) | natureOf(e) | lit) & ~neg;
     sig += e.props.toString(36) + ",";
   }
   return sig;
@@ -196,7 +226,7 @@ export function solveLight(s: State): void {
   s.flicker = false;
   // gates: up while every plate has something resting on it; a gate never comes down on what stands in it
   const plates = s.ents.filter((e) => !e.dead && e.kind === "plate");
-  const weighs = (o: Ent) => !o.dead && o.kind !== "plate" && o.kind !== "gate" && o.kind !== "water" && o.kind !== "sand";
+  const weighs = (o: Ent) => !o.dead && o.kind !== "plate" && o.kind !== "gate" && o.kind !== "water" && o.kind !== "sand" && o.kind !== "steam" && o.kind !== "floe";
   const held = plates.length > 0 && plates.every((p) => s.ents.some((o) => o.x === p.x && o.y === p.y && weighs(o)));
   for (const e of s.ents) if (e.kind === "gate") e.closed = !held && !s.ents.some((o) => o !== e && o.x === e.x && o.y === e.y && weighs(o));
   for (let pass = 0; pass < 8; pass++) {
@@ -233,15 +263,101 @@ function canMove(s: State, e: Ent, dir: Dir, depth = 0): boolean {
   return true;
 }
 
-function doMove(s: State, e: Ent, dir: Dir, ev: Event[], pushed: boolean): void {
+function doMove(s: State, e: Ent, dir: Dir, ev: Event[], pushed: boolean, moved?: Map<Ent, Dir>): void {
   const nx = e.x + DX[dir], ny = e.y + DY[dir];
-  for (const o of entsAt(s, nx, ny)) if (isPush(o)) doMove(s, o, dir, ev, true);
+  for (const o of entsAt(s, nx, ny)) if (isPush(o)) doMove(s, o, dir, ev, true, moved);
   ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: nx, ty: ny, pushed });
   e.x = nx; e.y = ny;
   if (!pushed) e.dir = dir;
+  moved?.set(e, dir);
 }
 
-function kill(e: Ent, cause: "sink" | "evil" | "melt", ev: Event[]) {
+// ---------------------------------------------------------------- materials
+
+/** A portal's twin: the other ring with the same name. */
+function twin(s: State, p: Ent): Ent | undefined {
+  return s.ents.find((o) => !o.dead && o.kind === "portal" && o !== p && o.word === p.word);
+}
+
+/** A thing that has just come onto a portal steps out of its twin, if the twin is clear. */
+function warp(s: State, e: Ent, ev: Event[]): boolean {
+  if (e.kind === "portal") return false;
+  const p = entsAt(s, e.x, e.y).find((o) => o.kind === "portal");
+  const q = p && twin(s, p);
+  if (!q || entsAt(s, q.x, q.y).some((o) => o !== e && (isSolid(o) || isPush(o)))) return false;
+  ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: q.x, ty: q.y, pushed: true, warp: true });
+  e.x = q.x; e.y = q.y;
+  return true;
+}
+
+const near = (a: Ent, b: Ent) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= 1;
+
+function change(e: Ent, to: Kind, ev: Event[]) {
+  ev.push({ t: "change", id: e.id, x: e.x, y: e.y, from: e.kind, to });
+  e.kind = to;
+}
+
+/**
+ * Sliding. Ice that has been moved keeps going; so does anything that moves while it stands on a
+ * floe. A slider stops before a wall or anything solid or pushable (it never pushes), on sand, in
+ * water (ice freezes the water into a floe and is used up), and, if it is not ice, the moment it
+ * stands on anything but a floe.
+ */
+function slide(s: State, e: Ent, dir: Dir, ev: Event[]): void {
+  for (let n = 0; n < 64; n++) {
+    if (e.dead) return;
+    const under = entsAt(s, e.x, e.y);
+    const water = under.find((o) => o.kind === "water");
+    if (e.kind === "ice" && water) {
+      change(water, "floe", ev);
+      kill(e, "melt", ev);
+      return;
+    }
+    if (water || under.some((o) => o.kind === "sand")) return;
+    if (e.kind !== "ice" && !under.some((o) => o.kind === "floe")) return;
+    const nx = e.x + DX[dir], ny = e.y + DY[dir];
+    if (tileAt(s, nx, ny) !== FLOOR) return;
+    if (entsAt(s, nx, ny).some((o) => isSolid(o) || isPush(o))) return;
+    ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: nx, ty: ny, pushed: true });
+    e.x = nx; e.y = ny;
+    warp(s, e, ev);
+  }
+}
+
+/**
+ * Heat. Everything HOT warms its own tile and the four beside it; killing (fire) light warms the
+ * tiles it lights. Warmth melts ice and floes into water, turns wood to coal and kindles braziers.
+ * Water boils into steam only when a HOT thing stands in it; a coal that boils water goes out.
+ * Repeats until nothing more changes, so fire runs along a line of wood in one turn.
+ */
+function heat(s: State, ev: Event[]): boolean {
+  let any = false;
+  for (let pass = 0; pass < 16; pass++) {
+    const hot = s.ents.filter((e) => !e.dead && has(e, P.HOT));
+    const fire = new Set<number>();
+    for (const g of s.segs) if (g.color === "fire" && !(g.din < 0 && g.dout >= 0)) fire.add(idx(s, g.x, g.y));
+    if (!hot.length && !fire.size) break;
+    const warm = (o: Ent) => fire.has(idx(s, o.x, o.y)) || hot.some((h) => near(h, o));
+    const todo: (() => void)[] = [];
+    for (const o of s.ents) {
+      if (o.dead) continue;
+      if ((o.kind === "ice" || o.kind === "floe") && warm(o)) todo.push(() => change(o, "water", ev));
+      else if (o.kind === "wood" && warm(o)) todo.push(() => change(o, "coal", ev));
+      else if (o.kind === "brazier" && !o.burning && warm(o)) todo.push(() => { o.burning = true; ev.push({ t: "change", id: o.id, x: o.x, y: o.y, from: "brazier", to: "brazier" }); });
+      else if (o.kind === "water") {
+        const h = hot.find((h) => h !== o && h.x === o.x && h.y === o.y);
+        if (h) todo.push(() => { change(o, "steam", ev); if (h.kind === "coal") kill(h, "quench", ev); });
+      }
+    }
+    if (!todo.length) break;
+    for (const f of todo) f();
+    any = true;
+    solveLight(s);
+  }
+  return any;
+}
+
+function kill(e: Ent, cause: "sink" | "evil" | "melt" | "burn" | "quench", ev: Event[]) {
   if (e.dead) return;
   e.dead = true;
   ev.push({ t: "die", id: e.id, x: e.x, y: e.y, cause });
@@ -253,6 +369,8 @@ export function step(s: State, input: Input): Event[] {
   if (s.won) return ev;
   s.turn++;
 
+  const moved = new Map<Ent, Dir>();
+
   // 1. Act: everything that is YOU tries to move; the ones in front go first
   if (input !== "wait") {
     const dir = input;
@@ -263,7 +381,9 @@ export function step(s: State, input: Input): Event[] {
       e.dir = dir;
       const ahead = entsAt(s, e.x + DX[dir], e.y + DY[dir]);
       if (ahead.some((o) => has(o, P.EVIL) && isSolid(o) && !isPush(o))) { kill(e, "evil", ev); continue; }
-      if (canMove(s, e, dir)) doMove(s, e, dir, ev, false);
+      // bare hands do not touch a HOT thing: it can only be pushed by pushing something into it
+      if (ahead.some((o) => isPush(o) && has(o, P.HOT))) { ev.push({ t: "bump", id: e.id, dir }); continue; }
+      if (canMove(s, e, dir)) doMove(s, e, dir, ev, false, moved);
       else ev.push({ t: "bump", id: e.id, dir });
     }
   }
@@ -275,14 +395,25 @@ export function step(s: State, input: Input): Event[] {
       e.dir = ((e.dir + 2) % 4) as Dir;
       ev.push({ t: "turn", id: e.id });
     }
-    if (canMove(s, e, e.dir)) doMove(s, e, e.dir, ev, false);
+    if (canMove(s, e, e.dir)) doMove(s, e, e.dir, ev, false, moved);
   }
+
+  // 2b. Sliding: moved ice, and anything moved on a floe, keeps going (front ones first)
+  for (const [e, dir] of moved) { warp(s, e, ev); slide(s, e, dir, ev); }
 
   // 3 + 4. Light and law
   solveLight(s);
 
+  // 4b. Heat: melting, freezing back to water, burning, kindling, boiling
+  heat(s, ev);
+
   // 5. Effects
   let again = false;
+  // killing light burns anything VYSE that stands in it
+  for (const g of s.segs) {
+    if (g.color !== "fire" || (g.din < 0 && g.dout >= 0)) continue;
+    for (const e of entsAt(s, g.x, g.y)) if (has(e, P.YOU)) { kill(e, "burn", ev); again = true; }
+  }
   for (const a of s.ents) {
     if (a.dead) continue;
     for (const b of s.ents) {
@@ -312,10 +443,15 @@ export function cloneState(s: State): State {
   return { ...s, ents: s.ents.map((e) => ({ ...e })), segs: s.segs };
 }
 
+const MAT_CODE: Partial<Record<Kind, string>> = { water: "w", ice: "i", coal: "c", wood: "d", steam: "s", floe: "f", brazier: "b" };
+
 /** Everything that tells two positions apart, for the solver and the dead-end check. */
 export function stateKey(s: State): string {
   let k = s.flicker ? String(s.turn & 1) : "";
-  for (const e of s.ents) k += e.dead ? "x" : String.fromCharCode(48 + e.x, 48 + e.y) + e.dir;
+  for (const e of s.ents) {
+    k += e.dead ? "x" : String.fromCharCode(48 + e.x, 48 + e.y) + e.dir;
+    if (!e.dead && MATERIAL_KINDS.has(e.kind)) k += MAT_CODE[e.kind] + (e.burning ? "!" : "");
+  }
   return k;
 }
 

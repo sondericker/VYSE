@@ -12,10 +12,10 @@ export const PAPER = "#f2e8d5";
 export const INK = "#2a1d10";
 
 export const BEAM: Record<string, string> = {
-  red: "#ff4a3d", blue: "#3f86ff", green: "#3ddc74", white: "#fff6e0",
+  red: "#ff4a3d", blue: "#3f86ff", green: "#3ddc74", white: "#fff6e0", fire: "#ff8a1e",
 };
 export const BEAM_RGB: Record<string, [number, number, number]> = {
-  red: [255, 74, 61], blue: [63, 134, 255], green: [61, 220, 116], white: [255, 246, 224],
+  red: [255, 74, 61], blue: [63, 134, 255], green: [61, 220, 116], white: [255, 246, 224], fire: [255, 138, 30],
 };
 export const LAW = "#ff4fd8";        // magenta: a rule in force
 export const EXCEPTION = "#ffffff";  // white light: negated
