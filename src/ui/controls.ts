@@ -2,7 +2,7 @@
 // slot on it, press the new key or button, and it is bound; a clash with another action swaps the two.
 import { app } from "../app";
 import { audio } from "../audio/audio";
-import { ACTION, ACTIONS, Device, MAX, PADDLES, PaddleId, assign, binds, first, label, paddle, unbind } from "../input";
+import { ACTION, ACTIONS, Device, MAX, PADDLES, PaddleId, assign, binds, first, label, paddle, restoreDefaults, unbind } from "../input";
 import { FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, TEAL, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
 import { C, MenuPage, diamond, fillFit, fit, goldFill, ornament, panel, spaced, spacedLeft, spacedWidth, wrapLines } from "./common";
@@ -14,6 +14,7 @@ type Row =
   | { kind: "act"; id: string }
   | { kind: "paddle"; id: PaddleId }
   | { kind: "toggle" }
+  | { kind: "reset" }
   | { kind: "back" };
 
 const STEP = 38, HEAD = 46;
@@ -51,12 +52,12 @@ export class BindPage implements MenuPage {
       this.rows.push({ kind: "head", text: tk("Back buttons") }, { kind: "note", text: PADDLE_NOTE }, { kind: "toggle" });
       for (const p of PADDLES) this.rows.push({ kind: "paddle", id: p.id });
     }
-    this.rows.push({ kind: "back" });
+    this.rows.push({ kind: "reset" }, { kind: "back" });
     this.sel = this.rows.findIndex((r) => this.pickable(r));
     if (paddles) { this.seq = true; this.nextPaddle(); }
   }
 
-  private pickable(r: Row) { return r.kind === "act" || r.kind === "paddle" || r.kind === "toggle" || r.kind === "back"; }
+  private pickable(r: Row) { return r.kind === "act" || r.kind === "paddle" || r.kind === "toggle" || r.kind === "reset" || r.kind === "back"; }
   /** The bindings on a line, in order. */
   private list(r: Row): string[] {
     if (r.kind === "act") return binds(this.dev, r.id);
@@ -74,6 +75,8 @@ export class BindPage implements MenuPage {
     if (r.kind === "paddle") return t(PADDLES.find((p) => p.id === r.id)!.side);
     // i18n: a switch in the controller list: the back buttons walk the four diagonal directions
     if (r.kind === "toggle") return t("Walk the slants");
+    // i18n: the last line of the Keyboard and Controller lists: put every binding on this page back as it came
+    if (r.kind === "reset") return t("Restore defaults");
     return t("Back");
   }
   private say(text: string, bad = false) { this.note = { text, at: this.clock, bad }; }
@@ -125,6 +128,14 @@ export class BindPage implements MenuPage {
     this.slot = Math.min(this.slot, Math.max(0, this.slots(r) - 1));
   }
 
+  /** The first press asks, a second within a few seconds puts this device's bindings back as they came. */
+  private armed = -9;
+  private reset() {
+    if (this.clock - this.armed > 3) { this.armed = this.clock; audio.sfx("select"); this.say(t("Press again to restore the defaults")); return; }  // i18n: a short note at the foot of the Controls list
+    this.armed = -9; restoreDefaults(this.dev); audio.sfx("erase");
+    this.say(t("Defaults restored"));  // i18n: a short note at the foot of the Controls list
+  }
+
   private toggle() {
     save.backDiag = !save.backDiag; storeSave();
     audio.sfx(save.backDiag ? "on" : "off");
@@ -135,6 +146,7 @@ export class BindPage implements MenuPage {
     const r = this.rows[this.sel];
     if (r.kind === "back") { audio.sfx("back"); this.close(); }
     else if (r.kind === "toggle") this.toggle();
+    else if (r.kind === "reset") this.reset();
     else this.listen();
   }
 
@@ -188,7 +200,7 @@ export class BindPage implements MenuPage {
     this.follow = false;
     const r = this.rows[b.row];
     if (b.slot >= 0) { this.sel = b.row; this.slot = b.slot; this.listen(); return; }
-    if (r.kind === "back" || r.kind === "toggle") { this.sel = b.row; this.choose(); return; }
+    if (r.kind === "back" || r.kind === "toggle" || r.kind === "reset") { this.sel = b.row; this.choose(); return; }
     // a click on the name: the first empty slot, or the first one
     this.sel = b.row; this.slot = Math.min(this.list(r).length, this.slots(r) - 1); audio.sfx("move");
   }
@@ -318,6 +330,14 @@ export class BindPage implements MenuPage {
         c.font = `500 ${size * 0.82}px ${FONT_DISPLAY}`;
         c.fillStyle = rgba(on ? TEAL : "#6fb9ae", 0.62 + 0.38 * gl);
         spacedLeft(c, upper(save.backDiag ? t("On") : t("Off")), sx, yy + u * 0.5, u * 2.5);
+        return;
+      }
+      if (r.kind === "reset") {
+        // asked once: the line says so until it is pressed again or the moment passes
+        if (this.clock - this.armed <= 3) {
+          c.font = `500 ${size * 0.82}px ${FONT_DISPLAY}`; c.fillStyle = rgba(TEAL, 0.62 + 0.38 * gl);
+          spacedLeft(c, upper(t("Press again")), sx, yy + u * 0.5, u * 2.5);  // i18n: beside "Restore defaults" after one press; keep short
+        }
         return;
       }
       // the slots

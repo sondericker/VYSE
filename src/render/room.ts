@@ -8,7 +8,7 @@ import { art, drawNoun, drawSign, engrave, hexPath, relief } from "./pieces";
 import { drawEnt, drawWater, water } from "./sprites";
 import { drawMural } from "./scenes";
 import { Stone } from "./stone";
-import { BEAM, BEAM_RGB, GOLD, Palette, hashText, palette, rgba, rng } from "./theme";
+import { BEAM, BEAM_RGB, GOLD, Palette, hashText, hexRGB, mixHex, palette, rgba, rng } from "./theme";
 import { aid, colorMark } from "./colorAid";
 
 type C = CanvasRenderingContext2D;
@@ -91,8 +91,8 @@ const PAINTS = new Map<string, HTMLCanvasElement>();
  * a small crystal in the verb's colour with its flat base toward the sign and its tip toward the thing, and the thing.
  * Painted once, then weathered: faded, chipped and cracked.
  */
-export function paintedSentence(q: Clause, T: number, blank: boolean): HTMLCanvasElement {
-  const key = `${q.noun}|${q.color}|${q.obj}|${T}|${blank}|${aid() >= 2}`;
+export function paintedSentence(q: Clause, T: number, blank: boolean, pal?: Palette): HTMLCanvasElement {
+  const key = `${q.noun}|${q.color}|${q.obj}|${T}|${blank}|${aid() >= 2}|${pal ? pal.floorA + pal.seamGlow.toFixed(2) : ""}`;
   let cv = PAINTS.get(key);
   if (cv) return cv;
   cv = document.createElement("canvas");
@@ -120,7 +120,8 @@ export function paintedSentence(q: Clause, T: number, blank: boolean): HTMLCanva
     : relief(S, (h) => drawNoun(h, w, S / 2, S / 2, S * 1.02, 0, blank), 0.12), x - S / 2, cy - S / 2);
   put(q.obj, T * 0.5);
   const VW = Math.round(T * 1.2), VH = Math.round(T * 0.36);
-  g.drawImage(engrave(VW, VH, (h) => {
+  // the crystal and its light, cut last; when the stone takes the floor's colour the light's own colour is kept (inStone)
+  const arrow = () => g.drawImage(engrave(VW, VH, (h) => {
     h.translate(VW / 2, VH / 2); h.fillStyle = "#000"; h.strokeStyle = "#000";
     h.beginPath(); h.moveTo(-T * 0.17, -T * 0.1); h.lineTo(T * 0.05, -T * 0.1); h.lineTo(T * 0.19, 0); h.lineTo(T * 0.05, T * 0.1); h.lineTo(-T * 0.17, T * 0.1); h.closePath();
     h.globalAlpha = 0.55; h.fill(); h.globalAlpha = 1; h.lineWidth = Math.max(1.5, T * 0.03); h.stroke();
@@ -139,9 +140,50 @@ export function paintedSentence(q: Clause, T: number, blank: boolean): HTMLCanva
     g.strokeStyle = "rgba(255,240,210,0.35)"; g.lineWidth = Math.max(1, T * 0.014); g.save(); g.translate(T * 0.006, T * 0.006); g.stroke(); g.restore();
     g.strokeStyle = "rgba(60,36,16,0.6)"; g.lineWidth = Math.max(1, T * 0.01); g.stroke();
   }
+  arrow();
+  if (pal) {
+    inStone(cv, pal);
+    // higher up the stone is the ship's: a thread of its light runs in the groove, as in the walls' seams
+    if (pal.seamGlow > 0.45) {
+      g.beginPath(); g.roundRect(T * 0.13, T * 0.12, W - T * 0.26, H - T * 0.24, r * 0.6);
+      g.strokeStyle = rgba(pal.seam, 0.5 * pal.seamGlow); g.lineWidth = Math.max(1, T * 0.012);
+      g.shadowColor = rgba(pal.seam, 0.8 * pal.seamGlow); g.shadowBlur = T * 0.05; g.stroke(); g.shadowBlur = 0;
+    }
+  }
   if (PAINTS.size > 120) PAINTS.clear();
   PAINTS.set(key, cv);
   return cv;
+}
+
+/** The floor's stone for a carving: its light face and its shadow, lit as the floor is. */
+export function stoneTones(pal: Palette): [string, string] {
+  return [mixHex(pal.floorA, "#ffffff", 0.22), mixHex(pal.floorEdge, "#000000", 0.25)];
+}
+const SAND = [205, 180, 138];
+/** Re-cut a sandstone carving in the floor's own stone: every pixel keeps its light and shade and takes the stone's
+ *  colour, so it still reads as cut work, in granite, slate or hull as the floor is. On Egypt's floors it stays
+ *  sandstone; between, it goes over by degrees (a palette's seamGlow is how far up the pyramid it is). */
+function inStone(cv: HTMLCanvasElement, pal: Palette) {
+  const w = Math.min(1, pal.seamGlow / 0.3);
+  if (w < 0.02) return;
+  const [hi, lo] = stoneTones(pal).map(hexRGB);
+  const g = cv.getContext("2d")!, im = g.getImageData(0, 0, cv.width, cv.height), p = im.data;
+  const L0 = (0.3 * SAND[0] + 0.59 * SAND[1] + 0.11 * SAND[2]) / 255;
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    // how light this pixel is against the sandstone's face: 1 the face, less a shade or a cut, more a lit lip
+    const k = ((0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) / 255) / L0;
+    for (let c = 0; c < 3; c++) {
+      let v: number;
+      if (k > 1) v = hi[c] + (255 - hi[c]) * Math.min(1, (k - 1) * 1.4);
+      else if (k >= 0.3) v = lo[c] + (hi[c] - lo[c]) * ((k - 0.3) / 0.7);
+      else v = lo[c] * (k / 0.3);
+      // what is not sandstone in it (the light's colour in a cut) is carried over as it was
+      v += (p[i + c] - SAND[c] * Math.min(1.25, k)) * 0.9;
+      p[i + c] = Math.max(0, Math.min(255, p[i + c] + (v - p[i + c]) * w));
+    }
+  }
+  g.putImageData(im, 0, 0);
 }
 
 /**
@@ -173,7 +215,6 @@ export function paintedInlay(q: Clause, T: number, blank: boolean): HTMLCanvasEl
   return cv;
 }
 
-const STRIP_PAL = palette(0);
 
 export class RoomView {
   T = 64; ox = 0; oy = 0;
@@ -259,22 +300,27 @@ export class RoomView {
   /** Rows of stones the readable carvings fill now. */
   private liveRows() { return Math.ceil(this.carvings.filter((k) => !this.buriedStone(k)).length / this.stripPer); }
   private drawStrip(c: C) {
-    // the row of carved stones is the same old sandstone in every room, however strange the floor above has grown,
-    // so the rules always stand on stones and never float on a dark floor
-    const { s, T } = this, pal = STRIP_PAL;
+    // the row of carved stones is cut from the floor's own stone, lighter than its walls, so on the dark upper floors
+    // it still reads as stones under the room and never as slabs hanging in the night
+    const { s, T } = this, pal = this.pal, up = Math.min(1, pal.seamGlow / 0.3);
+    const top = mixHex(pal.wallLight, mixHex(pal.floorA, "#ffffff", 0.06), 0.85 * up), foot = mixHex(pal.wall, mixHex(pal.floorEdge, pal.floorA, 0.45), 0.85 * up);
     c.save();
+    // the rows the carvings stand on, and under them one row of plain stones, darker, that sets the room on its footing
+    const carved = this.strip + this.liveRows();
     for (let y = this.strip; y < this.strip + Math.ceil(this.stripEase - 0.01); y++) for (let x = 0; x < s.w; x++) {
       const cy = this.cy(y);
-      const cx = this.cx(x, y);
+      const cx = this.cx(x, y), base = y >= carved;
       c.beginPath(); hexPath(c, cx, cy, T * 0.97);
       const g = c.createLinearGradient(0, cy - T * 0.55, 0, cy + T * 0.55);
-      g.addColorStop(0, pal.wallLight); g.addColorStop(1, pal.wall);
+      g.addColorStop(0, base ? mixHex(top, foot, 0.6) : top); g.addColorStop(1, base ? mixHex(foot, "#000000", 0.3) : foot);
       c.fillStyle = g; c.fill();
       // old stones: shaded toward the foot, a worn lip on top, dark joints
       const sh = c.createLinearGradient(0, cy - T * 0.55, 0, cy + T * 0.55);
       sh.addColorStop(0, "rgba(0,0,0,0.05)"); sh.addColorStop(1, "rgba(0,0,0,0.38)");
       c.fillStyle = sh; c.fill();
       c.strokeStyle = "rgba(20,12,6,0.32)"; c.lineWidth = Math.max(1, T * 0.014); c.stroke();
+      // up in the ship the joints carry its light, as the walls' seams do
+      if (pal.seamGlow > 0.45) { c.strokeStyle = rgba(pal.seam, 0.22 * pal.seamGlow); c.lineWidth = Math.max(1, T * 0.01); c.stroke(); }
     }
     // a buried inlay's stone is not there at all: the others close up, so no gap gives the sand away
     const buriedAt = (k: (typeof this.carvings)[number]) => this.buriedStone(k);
@@ -290,7 +336,7 @@ export class RoomView {
       if (!gone) { k.mx! += (tx - k.mx!) * ease; k.my! += (ty - k.my!) * ease; }
       if (k.shown < 0.01) { if (gone) { k.mx = tx; k.my = ty; } continue; }
       c.globalAlpha = k.shown;
-      const im = paintedSentence(k.q, Math.round(T), this.blank), mx = k.mx!, cy = k.my!;
+      const im = paintedSentence(k.q, Math.round(T), this.blank, pal), mx = k.mx!, cy = k.my!;
       // a little shadow under the slab, then the slab
       c.fillStyle = "rgba(10,6,2,0.35)"; c.beginPath(); c.roundRect(mx - im.width / 2 + T * 0.04, cy - im.height / 2 + T * 0.06, im.width, im.height, T * 0.08); c.fill();
       c.drawImage(im, mx - im.width / 2, cy - im.height / 2);
@@ -312,7 +358,9 @@ export class RoomView {
       c.beginPath(); hexPath(c, cx, cy, T * 0.9); c.fillStyle = "rgba(12,8,4,0.55)"; c.fill();
       c.beginPath(); hexPath(c, cx + T * 0.01, cy + T * 0.015, T * 0.84);
       const g = c.createLinearGradient(cx - T * 0.4, cy - T * 0.45, cx + T * 0.4, cy + T * 0.45);
-      g.addColorStop(0, "#d6bd92"); g.addColorStop(1, "#9c8058"); c.fillStyle = g; c.fill();
+      // sandstone in Egypt, the floor's own stone higher up
+      const [hi, lo] = stoneTones(this.pal), up = Math.min(1, this.pal.seamGlow / 0.3);
+      g.addColorStop(0, mixHex("#d6bd92", hi, up)); g.addColorStop(1, mixHex("#9c8058", lo, up)); c.fillStyle = g; c.fill();
       c.strokeStyle = "rgba(255,240,205,0.45)"; c.lineWidth = Math.max(1, T * 0.02); c.stroke();
       c.clip();
       // the words, cut as large as the slab allows
@@ -339,9 +387,16 @@ export class RoomView {
     return best;
   }
 
+  /** The hex size the room would have in a box this big (layout's sum, with nothing changed). */
+  fitT(w: number, h: number) {
+    const cols = this.s.w + 0.5, rows = (this.s.h - 1 + (this.strip ? this.liveRows() + 1 : 0)) * ROW + HEX_H;
+    return Math.max(12, Math.floor(Math.min(w / (cols + 0.4), h / (rows + 0.4), h / 6)));
+  }
+
   /** Fit the room in this box. When that would make hexes smaller than `least`, the view moves in and follows him instead. */
   layout(x: number, y: number, w: number, h: number, least = 0, dt = 0) {
-    const need = this.liveRows();
+    // the carvings' rows, and the plain row of stones under them
+    const need = this.liveRows() + (this.strip ? 1 : 0);
     this.stripEase = this.stripEase < 0 || !dt ? need : this.stripEase + (need - this.stripEase) * Math.min(1, dt * 6);
     if (Math.abs(this.stripEase - need) < 0.002) this.stripEase = need;
     const cols = this.s.w + 0.5, rows = (this.s.h - 1 + (this.strip ? this.stripEase : 0)) * ROW + HEX_H;
@@ -360,6 +415,8 @@ export class RoomView {
   }
 
   // ------------------------------------------------------------ static stone
+
+  private wadeCv = document.createElement("canvas");
 
   private buildStatic() {
     const { s, T, pal } = this;
@@ -524,7 +581,38 @@ export class RoomView {
       const broke = e.kind === "stair" && this.winAt >= 0 && e.x === this.winX && e.y === this.winY ? now - this.winAt : undefined;
       return { t: now, alpha: v.alpha, lit: lit.get(e.id), blank: this.blank, open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held, broke, ...this.ambient.look(s, e, now) };
     };
-    const put = (e: Ent) => { const [x, y, v] = pos(e); if (v.alpha > 0.02) { drawEnt(c, e, x, y, T, look(e, v)); } };
+    // standing in harmless water: whatever stands there is drawn sunk to the shins, the lit pool laid back over its
+    // feet, with rings going out from it; how deep follows where it is drawn, so it wades in and out step by step
+    const pools = s.ents.filter((o) => !o.dead && o.kind === "water" && !has(o, Q.DEVOURS));
+    const wade = (e: Ent, x: number, y: number, a: number) => {
+      if (!pools.length || e.kind === "steam") return false;
+      let best: Ent | null = null, w = 0;
+      for (const o of pools) { const d = Math.hypot(this.cx(o.x, o.y) - x, this.cy(o.y) - y) / T, k = Math.max(0, Math.min(1, (0.72 - d) / 0.32)); if (k > w) { w = k; best = o; } }
+      if (!best || w < 0.02) return false;
+      const hx = this.cx(best.x, best.y), hy = this.cy(best.y), line = y + T * (0.2 - 0.13 * w);
+      // the figure is drawn on its own, the lit pool laid over it below the waterline (only where the figure is), then put down
+      const cv = this.wadeCv, m = c.getTransform();
+      if (cv.width !== c.canvas.width || cv.height !== c.canvas.height) { cv.width = c.canvas.width; cv.height = c.canvas.height; }
+      const k = cv.getContext("2d")!;
+      k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-over"; k.globalAlpha = 1; k.clearRect(0, 0, cv.width, cv.height);
+      k.setTransform(m); drawEnt(k, e, x, y, T, look(e, this.vis.get(e.id)!));
+      k.save(); k.beginPath(); hexPath(k, hx, hy, T * 1.02); k.clip(); k.beginPath(); k.rect(x - T, line, T * 2, T); k.clip();
+      k.globalCompositeOperation = "source-atop"; k.globalAlpha = 0.86; k.drawImage(this.buf, ox - pad, oy - pad);
+      k.fillStyle = "rgba(150,215,225,0.18)"; k.fillRect(x - T, line, T * 2, T);
+      k.restore();
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(cv, 0, 0); c.restore();
+      // rings going out from the shins, and the bright line where the water meets them
+      c.save(); c.beginPath(); hexPath(c, hx, hy, T); c.clip();
+      c.lineWidth = Math.max(1, T * 0.016);
+      for (let j = 0; j < 2; j++) {
+        const p = (now * 0.55 + j / 2 + e.id * 0.13) % 1;
+        c.strokeStyle = `rgba(225,248,255,${0.5 * (1 - p) * w * a})`; c.beginPath(); c.ellipse(x, line + T * 0.005, T * (0.13 + p * 0.26), T * (0.04 + p * 0.09), 0, 0, Math.PI * 2); c.stroke();
+      }
+      c.strokeStyle = `rgba(240,252,255,${0.55 * w * a})`; c.lineWidth = Math.max(1, T * 0.018); c.beginPath(); c.ellipse(x, line, T * 0.11, T * 0.03, 0, 0, Math.PI * 2); c.stroke();
+      c.restore();
+      return true;
+    };
+    const put = (e: Ent) => { const [x, y, v] = pos(e); if (v.alpha > 0.02) { if (isFlat(e) || !wade(e, x, y, v.alpha)) drawEnt(c, e, x, y, T, look(e, v)); } };
     // the Apex breaking free: once it rises, the flower and whoever stands on it are drawn last, lifted
     const L = this.launch(now), rider = (e: Ent) => L.rising && (e.kind === "apex" || art.apex.has(e.x + "," + e.y));
     for (const e of s.ents) if (isFlat(e) && e.kind !== "water" && e.kind !== "steam" && !rider(e)) put(e);

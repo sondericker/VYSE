@@ -9,7 +9,7 @@ import { Tier, tierOf } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
 import { BEAM, FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
-import { C, Menu, Scene, body, drawSky, fillFit, fit, spaced, vignette } from "./common";
+import { C, Menu, MenuItem, Scene, body, drawSky, fillFit, fit, ornament, spaced, spacedWidth, vignette, wrapLines } from "./common";
 import { t, t as tl, tk, upper } from "../i18n";
 import { EndScene } from "./end";
 import { MapScene } from "./map";
@@ -110,11 +110,17 @@ export class PlayScene implements Scene {
     const alien = q ? parseFloat(q) : this.tier.alien;
     this.view = new RoomView(this.s, def.id, alien);
     audio.alien = alien;
+    // the ways out, in the pause menu and again at the foot of Settings
+    const exits: MenuItem[] = [
+      { label: tk("Return to map"), select: () => app.go(new MapScene(this.def.id)) },
+      // i18n: in the pause menu and Settings: leave the chamber for the title screen
+      { label: tk("Main menu"), select: () => { import("./title").then((m) => app.go(new m.TitleScene())); } },
+    ];
     this.pause = new Menu([
       { label: tk("Resume"), select: () => (this.menu = null) },
       { label: tk("Restart the chamber"), select: () => { this.menu = null; this.reset(); } },
-      { label: tk("Settings"), select: () => (this.menu = settingsMenu(() => (this.menu = this.pause))) },
-      { label: tk("Leave to the map"), select: () => app.go(new MapScene(this.def.id)) },
+      { label: tk("Settings"), select: () => (this.menu = settingsMenu(() => (this.menu = this.pause), exits)) },
+      ...exits,
     ], tk("Paused"));
     this.view.murals = (def.mural ?? []).filter(isSign);
     this.view.placeCarvings();
@@ -189,7 +195,11 @@ export class PlayScene implements Scene {
     if (died) audio.sfx(died === "devour" ? "sink" : "die");
     if (melted) audio.sfx("melt");
     if (pushed) audio.sfx("push");
-    else if (stepped) audio.sfx(stepped === "scarab" ? "skitter" : "step");
+    else if (stepped) {
+      const me = this.s.ents.find((q) => !q.dead && q.kind === "vyse" && ev.some((e) => e.t === "move" && e.id === q.id));
+      const wet = me && this.s.ents.some((q) => !q.dead && q.kind === "water" && q.x === me.x && q.y === me.y);
+      audio.sfx(stepped === "scarab" ? "skitter" : wet ? "wade" : "step");
+    }
     else if (input === "wait") audio.sfx("wait");
     if (this.doorKey() !== doors) audio.sfx("door");
     if (this.s.won) {
@@ -332,8 +342,16 @@ export class PlayScene implements Scene {
 
     if (touch) this.glass.layout(w, h);
     const below = touch ? this.glass.below : 0, beside = touch ? this.glass.beside : 0;
-    const sf = app.safe, drop = sf.t + (narrow ? u * 40 : 0), top = u * 112 + drop, lawY = h - below - u * (touch ? 34 : 64), bottom = below + u * (touch ? 66 : 118);
-    this.view.layout(u * 24 + beside * 0.72, top, w - u * 48 - beside * 1.72, h - top - bottom, touch && !this.inspect ? app.dpr * 30 : 0, dt);
+    const sf = app.safe, drop = sf.t + (narrow ? u * 40 : 0), top = u * 112 + drop, lawY = h - below - u * (touch ? 34 : 64), bottom = below + u * (touch ? 66 : 54);
+    // on a wide screen the room's name stands in a column at the left and the room takes the whole height,
+    // whenever that makes the room bigger than it is under the name
+    let side = 0;
+    if (!touch && !narrow) {
+      const col = Math.min(w * 0.24, u * 380), up = sf.t + u * 30, down = u * 54;
+      if (this.view.fitT(w - col * 2, h - up - down) > this.view.fitT(w - u * 48, h - top - bottom) * 1.04) side = col;
+    }
+    if (side) this.view.layout(side, sf.t + u * 30, w - side * 2, h - sf.t - u * 84, 0, dt);
+    else this.view.layout(u * 24 + beside * 0.72, top, w - u * 48 - beside * 1.72, h - top - bottom, touch && !this.inspect ? app.dpr * 30 : 0, dt);
     this.view.draw(c, now, dt, this.inspect);
 
     // ---- sound follows the light
@@ -359,21 +377,48 @@ export class PlayScene implements Scene {
     const intro = Math.min(1, (now - this.bornAt) / 0.9);
     c.textAlign = "center"; c.textBaseline = "middle";
     c.globalAlpha = intro;
-    c.font = `600 ${u * 12}px ${FONT_DISPLAY}`;
-    c.fillStyle = rgba("#7fd9cc", 0.85);
-    const where = upper(t("Floor {n}", { n: this.tier.n })) + "  ·  " + upper(t(this.tier.name));
-    spaced(c, where, w / 2, u * 30 + drop, u * 3.5 * fit(c, where, w - u * 40, u * 3.5));
-    c.font = `600 ${u * (narrow ? 23 : 32)}px ${FONT_DISPLAY}`;
-    c.fillStyle = GOLD; c.shadowColor = rgba(GOLD, 0.5); c.shadowBlur = u * 16;
-    const title = upper(t(this.def.name)), tsp = u * (narrow ? 3 : 7);
-    spaced(c, title, w / 2, u * 60 + drop + (1 - intro) * u * 6, tsp * fit(c, title, w - u * 40, tsp));
-    c.shadowBlur = 0;
     if (this.enteredAt < 0) this.enteredAt = now;
     if (this.hintAt < 0 && (this.resets >= 2 || this.effort >= 60 || now - this.enteredAt > 240)) this.hintAt = now;
-    if (this.def.hint && save.hints && this.hintAt >= 0) {
-      body(c, u, 19, true);
-      c.fillStyle = `rgba(226,212,184,${0.72 * Math.min(1, (now - this.hintAt) / 2)})`;
-      fillFit(c, t(this.def.hint), w / 2, u * 92 + drop, w - u * 30);
+    const hinted = !!this.def.hint && save.hints && this.hintAt >= 0;
+    if (side) {
+      // the column: the floor in two small lines, the name in gold over as many lines as it needs, an ornament, the hint
+      const cx = sf.l + side / 2, max = side - u * 56;
+      let y = sf.t + u * 120;
+      c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.85);
+      for (const line of [upper(t("Floor {n}", { n: this.tier.n })), upper(t(this.tier.name))]) { spaced(c, line, cx, y, u * 3.5 * fit(c, line, max, u * 3.5)); y += u * 22; }
+      y += u * 26;
+      const size = u * 30, tsp = u * 5;
+      c.font = `600 ${size}px ${FONT_DISPLAY}`;
+      const lines: string[] = [];
+      for (const word of upper(t(this.def.name)).split(" ")) {
+        const last = lines.length ? lines[lines.length - 1] + " " + word : "";
+        if (last && spacedWidth(c, last, tsp) <= max) lines[lines.length - 1] = last; else lines.push(word);
+      }
+      c.fillStyle = GOLD; c.shadowColor = rgba(GOLD, 0.5); c.shadowBlur = u * 16;
+      for (const line of lines) { spaced(c, line, cx, y + (1 - intro) * u * 6, tsp * fit(c, line, max, tsp)); y += size * 1.3; }
+      c.shadowBlur = 0;
+      ornament(c, cx, y + u * 2, Math.min(max / 2, u * 110), u, intro);
+      if (hinted) {
+        y += u * 40;
+        body(c, u, 19, true);
+        c.fillStyle = `rgba(226,212,184,${0.72 * Math.min(1, (now - this.hintAt) / 2)})`;
+        for (const line of wrapLines(c, t(this.def.hint!), max)) { c.fillText(line, cx, y); y += u * 28; }
+      }
+    } else {
+      c.font = `600 ${u * 12}px ${FONT_DISPLAY}`;
+      c.fillStyle = rgba("#7fd9cc", 0.85);
+      const where = upper(t("Floor {n}", { n: this.tier.n })) + "  ·  " + upper(t(this.tier.name));
+      spaced(c, where, w / 2, u * 30 + drop, u * 3.5 * fit(c, where, w - u * 40, u * 3.5));
+      c.font = `600 ${u * (narrow ? 23 : 32)}px ${FONT_DISPLAY}`;
+      c.fillStyle = GOLD; c.shadowColor = rgba(GOLD, 0.5); c.shadowBlur = u * 16;
+      const title = upper(t(this.def.name)), tsp = u * (narrow ? 3 : 7);
+      spaced(c, title, w / 2, u * 60 + drop + (1 - intro) * u * 6, tsp * fit(c, title, w - u * 40, tsp));
+      c.shadowBlur = 0;
+      if (hinted) {
+        body(c, u, 19, true);
+        c.fillStyle = `rgba(226,212,184,${0.72 * Math.min(1, (now - this.hintAt) / 2)})`;
+        fillFit(c, t(this.def.hint!), w / 2, u * 92 + drop, w - u * 30);
+      }
     }
     c.globalAlpha = 1;
 

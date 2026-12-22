@@ -416,7 +416,16 @@ export class Colony {
       case "centipede": centipede(c, b); break;
       case "scorpion": scorpion(c, b); break;
       case "spider":
-        if (b.mode === M.Dangle) { c.strokeStyle = b.pal.ink ? b.pal.a : "rgba(230,230,240,0.45)"; c.lineWidth = Math.max(0.5, K.px * 0.6); c.beginPath(); c.moveTo(b.x, b.bx - 0.05); c.lineTo(b.x, b.y); c.stroke(); }
+        if (b.mode === M.Dangle) {
+          // the thread, a hair wide whatever the scale, and the little web it hangs from
+          const ink = b.pal.ink ? b.pal.a : "rgba(232,232,240,0.5)", ax = b.x, ay = b.bx - 0.05, r = b.sz * 0.9;
+          c.strokeStyle = ink; c.lineWidth = K.px * 0.8; c.beginPath(); c.moveTo(ax, ay); c.lineTo(b.x, b.y); c.stroke();
+          if (!b.pal.ink) c.strokeStyle = "rgba(232,232,240,0.28)";
+          c.beginPath();
+          for (let k = 0; k < 5; k++) { const a = Math.PI * (0.1 + 0.2 * k); c.moveTo(ax, ay); c.lineTo(ax + Math.cos(a) * r, ay + Math.sin(a) * r * 0.7); }
+          for (const f of [0.45, 0.8]) for (let k = 0; k < 4; k++) { const a0 = Math.PI * (0.1 + 0.2 * k), a1 = a0 + Math.PI * 0.2; c.moveTo(ax + Math.cos(a0) * r * f, ay + Math.sin(a0) * r * f * 0.7); c.quadraticCurveTo(ax + Math.cos((a0 + a1) / 2) * r * f * 0.82, ay + Math.sin((a0 + a1) / 2) * r * f * 0.57, ax + Math.cos(a1) * r * f, ay + Math.sin(a1) * r * f * 0.7); }
+          c.stroke();
+        }
         spider(c, b); break;
       case "cricket": cricket(c, b); break;
       case "agama": agama(c, b); break;

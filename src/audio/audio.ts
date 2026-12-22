@@ -335,6 +335,16 @@ export class AudioEngine {
         this.burst(t + 0.035, 0.09, 0.12, 4200, 2600, 0.7);
         break;
       }
+      case "wade": {
+        // a foot into shallow water: a low slosh, the drip after it, and a bubble or two
+        this.foot ^= 1;
+        const p = (this.foot ? 1 : 0.88) * (0.94 + r() * 0.12);
+        this.burst(t, 0.22, 0.3, 700 * p, 260, 1.3, "bandpass", S, 0.02);
+        this.burst(t + 0.03, 0.16, 0.12, 2600 * p, 1500, 1.6, "bandpass", S, 0.01);
+        this.bell(900 * p + r() * 200, t + 0.11, 0.025, S, 9, 1.5);
+        this.bell(1300 * p + r() * 300, t + 0.19, 0.016, S, 11, 1.5);
+        break;
+      }
       case "skitter": for (let i = 0; i < 4; i++) this.burst(t + i * 0.028 + r() * 0.008, 0.03, 0.3, 3400 + r() * 900, 2200, 2.5); break;
       case "push": {
         // stone dragged over stone, and where it comes to rest

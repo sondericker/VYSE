@@ -88,8 +88,10 @@ export const paddle = (id: PaddleId) => save.paddles?.[id] ?? "";
 function setPaddle(id: PaddleId, b: string) { (save.paddles ??= {})[id] = b; }
 export const isPad = (b: string) => /^b\d+(\+b\d+)*$/.test(b);
 
-export function restoreDefaults() {
-  save.keys = undefined; save.pad = undefined; save.paddles = undefined; save.backDiag = false;
+/** Every binding back as it came; or only the keyboard's, or only the controller's (with its back buttons). */
+export function restoreDefaults(dev?: Device) {
+  if (dev !== "pad") save.keys = undefined;
+  if (dev !== "keys") { save.pad = undefined; save.paddles = undefined; save.backDiag = false; }
   storeSave();
 }
 

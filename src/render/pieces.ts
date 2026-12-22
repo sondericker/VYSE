@@ -82,23 +82,37 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const A = (a: Act) => (act === a ? k : 0);
   // his gait: every step is his own. The hex he steps onto picks it, so a step looks the same each time it is
   // replayed: mostly a jaunty strut, now and then a high prance, and once in a while a ministerial high kick
-  const roll = (() => { const v = Math.sin((e.x * 73.1 + e.y * 151.7 + e.id * 17.3) * 12.9898) * 43758.5453; return v - Math.floor(v); })();
-  const walking = m > 0 && !push ? 1 : 0, silly = walking && roll < 0.14 ? 1 : 0, prance = walking && !silly ? (roll > 0.72 ? 1.6 : 1) : 0;
+  const hash = (k: number) => { const v = Math.sin((e.x * 73.1 + e.y * 151.7 + e.id * 17.3 + k) * 12.9898) * 43758.5453; return v - Math.floor(v); };
+  const roll = hash(0), roll2 = hash(5.3);
+  const walking = m > 0 && !push ? 1 : 0;
+  // the gaits: strut (most), prance, the high kick, a stiff march, a skip, a sneak, a torch flourish, a tip of the hat
+  const g = walking ? (roll < 0.08 ? "kick" : roll < 0.18 ? "march" : roll < 0.28 ? "skip" : roll < 0.36 ? "sneak" : roll < 0.44 ? "flourish" : roll < 0.5 ? "tip" : roll > 0.78 ? "prance" : "strut") : "";
+  const silly = g === "kick" ? 1 : 0, march = g === "march" ? 1 : 0, skip = g === "skip" ? 1 : 0, sneak = g === "sneak" ? 1 : 0;
+  const flourish = g === "flourish" ? Math.sin(m * Math.PI) : 0, tip = g === "tip" ? Math.sin(m * Math.PI) : 0;
+  const prance = walking && !silly ? (g === "prance" ? 1.6 : march ? 0.35 : sneak ? 1.3 : 1) : 0;
   const kick = silly * Math.pow(Math.max(0, Math.sin(m * TAU)), 0.7);
-  const hop = Math.sin(m * Math.PI) * 0.055 + walking * Math.abs(Math.sin(m * TAU)) * 0.018 * prance + kick * 0.03, stride = Math.sin(m * TAU), br = Math.sin(t * (w > 0.5 ? 2.1 : 0.9)) * 0.007, sink = (1 - w) * 0.05 + push * 0.03 + land * 0.05;
+  // after a step he does not simply stop: his weight carries on and comes back, his coat swings and settles, and now
+  // and then he finishes with something of his own (a bob of the torch, a tug at his coat, a little bounce on his heels)
+  const after = !walking && !push && L.still !== undefined ? L.still - 0.12 : -1;
+  const settle = after > 0 && after < 0.9 ? Math.sin(after * 15) * Math.exp(-after * 6) : 0;
+  const flair = after > 0.08 && after < 0.95 && roll2 < 0.45 ? Math.sin(clamp((after - 0.08) / 0.8) * Math.PI) : 0;
+  const bob2 = roll2 < 0.15 ? flair : 0, tug = roll2 >= 0.15 && roll2 < 0.3 ? flair : 0, heel = roll2 >= 0.3 && roll2 < 0.45 ? flair : 0;
+  const hop = (skip ? Math.abs(Math.sin(m * TAU)) * 0.06 : Math.sin(m * Math.PI) * 0.055 * (sneak ? 0.35 : march ? 0.6 : 1))
+    + walking * Math.abs(Math.sin(m * TAU)) * 0.018 * prance + kick * 0.03 + heel * Math.max(0, Math.sin(after * 22)) * 0.022;
+  const stride = Math.sin(m * TAU), br = Math.sin(t * (w > 0.5 ? 2.1 : 0.9)) * 0.007, sink = (1 - w) * 0.05 + push * 0.03 + land * 0.05 + sneak * Math.sin(m * Math.PI) * 0.05;
   const sway = walking * (stride * 0.045 * prance - kick * 0.18);
-  const lean = push * 0.2 + m * (1 - m) * 0.3 * (1 - silly) - bump * 0.24 - A(Act.Glare) * 0.08 + (1 - w) * 0.05 + sway;
+  const lean = push * 0.2 + m * (1 - m) * 0.3 * (1 - silly) * (1 - march) * (1 + sneak) - bump * 0.24 - A(Act.Glare) * 0.08 + (1 - w) * 0.05 + sway - settle * 0.07;
   const glance = act === Act.Look ? k * (u < 1.5 ? -1 : 0.6) : act === Act.Glare ? -0.4 * k : 0;
   shadow(c, x, y + T * 0.015, T, 0.27 - hop * 0.8, 0.36);
   if (w > 0.5) glow(c, x + s * T * 0.27, y - T * 0.2, T * 0.75, [255, 176, 82], 0.3 + 0.04 * Math.sin(t * 13) + 0.03 * Math.sin(t * 7.3));
   unit(c, x, y - hop * T, T, s, () => {
-    const lag = -Math.sin(m * Math.PI) * 0.085 + bump * 0.06, fl = Math.sin(t * 2.7) * 0.008 * w + (m ? Math.sin(t * 24) * 0.014 : 0);
+    const lag = -Math.sin(m * Math.PI) * 0.085 + bump * 0.06 + settle * 0.06, fl = Math.sin(t * 2.7) * 0.008 * w + (m ? Math.sin(t * 24) * 0.014 : 0);
     // legs and boots stay where they are planted; the rest leans over them
     const reach = 1 + walking * 0.4 * prance;
     const fA = -0.062 + stride * 0.075 * reach - push * 0.13 + kick * 0.32, fB = 0.062 - stride * 0.075 * reach + push * 0.03, hip = 0.17 + sink;
     for (const [hx, fx, lift, high] of [[-0.05, fA, Math.max(0, stride), kick], [0.05, fB, Math.max(0, -stride), 0]]) {
       // a strutting knee comes up and forward; the high kick goes up straight-legged, toe to the ceiling
-      const knee = lift * walking * (1 - silly) * 0.06 * prance;
+      const knee = lift * walking * (1 - silly) * (1 - march) * 0.06 * prance;
       const fy = 0.335 - lift * (0.03 + walking * 0.06 * prance) * (1 - high) - high * 0.34, kx = (hx + fx) / 2 + 0.018 + sink * 0.4 + knee * 1.6 - high * 0.01;
       const ky = (hip + fy) / 2 - knee * 0.6;
       const leg = (wd: number, f: string) => { c.strokeStyle = f; c.lineWidth = wd; c.beginPath(); c.moveTo(hx, hip); c.quadraticCurveTo(kx, ky, fx, fy); c.stroke(); };
@@ -111,14 +125,14 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     c.translate(0, 0.33); c.rotate(lean); c.translate(0, -0.33 + sink);
     const H = { x: 0.012 + (prof ? 0.012 : 0) + A(Act.Watch) * 0.012 + (1 - w) * 0.02, y: -0.2 - br * 1.4 + A(Act.Watch) * 0.014 + (1 - w) * 0.035 + land * 0.02, r: A(Act.Watch) * 0.16 + (1 - w) * 0.3 + glance * -0.05 - bump * 0.12 - A(Act.Whisker) * 0.08 - walking * 0.06 - kick * 0.1 };
     // where the hands are: the torch hand in front, the free hand wherever it is wanted
-    const th = { x: lerp(0.262, 0.275, push) + bump * 0.05, y: lerp(0.045, -0.1, push) + br - bump * 0.08 + (1 - w) * 0.13 + Math.abs(stride) * -0.012 };
+    const th = { x: lerp(0.262, 0.275, push) + bump * 0.05 - flourish * 0.05, y: lerp(0.045, -0.1, push) + br - bump * 0.08 + (1 - w) * 0.13 + Math.abs(stride) * -0.012 - flourish * 0.13 - bob2 * 0.06 + march * stride * 0.02 };
     // the free arm swings with the strut and flicks its wrist at the top of the swing; a high kick flings it up and back
-    let fh = { x: -0.19 - stride * 0.05 * (1 + walking * 0.8 * prance) + lag * 0.3 + (1 - w) * 0.03 - kick * 0.06, y: 0.135 + br - Math.abs(stride) * 0.02 + (1 - w) * 0.05 - walking * Math.max(0, -stride) * 0.06 * prance - kick * 0.13 };
+    let fh = { x: -0.19 - stride * 0.05 * (1 + walking * 0.8 * prance + march * 2.2) + lag * 0.3 + (1 - w) * 0.03 - kick * 0.06, y: 0.135 + br - Math.abs(stride) * 0.02 + (1 - w) * 0.05 - walking * Math.max(0, -stride) * 0.06 * prance - kick * 0.13 };
     const go = (gx: number, gy: number, g: number) => { fh = { x: lerp(fh.x, gx, g), y: lerp(fh.y, gy, g) }; };
-    go(0.345, 0.0, push); go(-0.27, -0.12, bump);
-    go(0.045, 0.045, A(Act.Watch)); go(H.x - 0.14, H.y - 0.09 - 0.02 * Math.sin(clamp((u - 0.5) / 1.6) * TAU), A(Act.Hat));
+    go(0.345, 0.0, push); go(-0.27, -0.12, bump); go(-0.1, 0.21, tug);
+    go(0.045, 0.045, A(Act.Watch)); go(H.x - 0.14, H.y - 0.09 - 0.02 * Math.sin(clamp((u - 0.5) / 1.6) * TAU), Math.max(A(Act.Hat), tip));
     go(H.x - 0.03 + Math.sin(u * 5) * 0.05, H.y - 0.055, A(Act.Brow)); go(H.x + 0.085 + Math.sin(u * 9) * 0.008, H.y + 0.045, A(Act.Whisker)); go(H.x + 0.075, H.y - 0.065, A(Act.Glare));
-    const front = push > 0.3 || (act !== Act.None && act !== Act.Look && k > 0.3), hatUp = bump * 0.12 + (act === Act.Hat ? k * 0.05 * Math.sin(clamp((u - 0.4) / 1.7) * Math.PI) : 0);
+    const front = push > 0.3 || tip > 0.3 || (act !== Act.None && act !== Act.Look && k > 0.3), hatUp = bump * 0.12 + tip * 0.035 + (act === Act.Hat ? k * 0.05 * Math.sin(clamp((u - 0.4) / 1.7) * Math.PI) : 0);
     const arm = (sx: number, sy: number, h: { x: number; y: number }, bend: number, f: string) => {
       const dx = h.x - sx, dy = h.y - sy, l = Math.hypot(dx, dy) || 1, b = bend * Math.max(0.02, 0.24 - l) * 1.2, ex = (sx + h.x) / 2 - (dy / l) * b, ey = (sy + h.y) / 2 + (dx / l) * b;
       const p = (wd: number, cl: string) => { c.strokeStyle = cl; c.lineWidth = wd; c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(ex, ey, h.x, h.y); c.stroke(); };
@@ -128,7 +142,7 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       dot(c, h.x + (ux / ul) * 0.014, h.y + (uy / ul) * 0.014, 0.036, col("skin"));
     };
     const torch = () => {
-      const a = 0.1 + (1 - w) * 0.9 - push * 0.35 + bump * 0.4;
+      const a = 0.1 + (1 - w) * 0.9 - push * 0.35 + bump * 0.4 - flourish * 0.9 - bob2 * 0.35;
       c.save(); c.translate(th.x, th.y); c.rotate(a); shape(c, "M-.017 .1L.017 .1L.024 -.11L-.024 -.11Z", "#8a5a2b", lw * 0.8); shape(c, "M-.03 -.1H.03L.036 -.16H-.036Z", w > 0.5 ? "#5a2f14" : "#2d2826", lw * 0.8); c.restore();
       const hx = th.x + Math.sin(a) * 0.17, hy = th.y - Math.cos(a) * 0.17;
       if (w > 0.5) { drawFlame(c, hx + lag * 0.3, hy, 0.078 * (0.7 + 0.3 * w), t, e.id); }

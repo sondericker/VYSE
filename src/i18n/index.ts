@@ -1,7 +1,7 @@
 // Languages. Every line the player reads goes through t(): the English text is its own key, and each language is
 // a table from English to its own words (src/i18n/<code>.ts). A line a table lacks stays in English.
 //
-//   t("Leave to the map")
+//   t("Return to map")
 //   t("{n} more open the stair", { n: 3 })      placeholders in braces keep their names in every language
 //
 // A translation may vary with a number, in ICU's plural form; the categories are those of Intl.PluralRules for

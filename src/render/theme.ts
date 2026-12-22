@@ -37,6 +37,10 @@ export interface Palette {
 
 type RGB = [number, number, number];
 const hex = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
+/** "#rrggbb" as [r, g, b]. */
+export const hexRGB = (h: string): RGB => hex(h);
+/** Two "#rrggbb" colours mixed, `t` of the way from a to b. */
+export const mixHex = (a: string, b: string, t: number) => mix(a, b, t);
 const mix = (a: string, b: string, t: number) => {
   const A = hex(a), B = hex(b);
   return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");

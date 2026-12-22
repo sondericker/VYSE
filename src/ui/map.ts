@@ -28,7 +28,14 @@ function doorX(n: number, j: number) {
   const cnt = TIERS[n].rooms.length;
   const dx = Math.min(74, (hallHalf(n) * 2 - 110) / Math.max(1, cnt));
   // the floors zig-zag: odd floors are walked right to left, so chamber I is always where the stair comes in
-  return (n % 2 ? (cnt - 1) / 2 - j : j - (cnt - 1) / 2) * dx;
+  let x = (n % 2 ? (cnt - 1) / 2 - j : j - (cnt - 1) / 2) * dx;
+  // where the hall above is much narrower (the Apex), the stair up stands inside this hall: the doors move along
+  // the hall to keep clear of its foot
+  if (n < TIERS.length - 1) {
+    const foot = hallHalf(n + 1) - 30 - BH - 40, last = ((cnt - 1) / 2) * dx + 14;
+    if (last > foot) x += (flip(n) ? 1 : -1) * (last - foot);
+  }
+  return x;
 }
 /** Odd floors' stairs climb to the left, even floors' to the right. */
 const flip = (n: number) => n % 2 === 1;
@@ -803,12 +810,15 @@ export class MapScene implements Scene {
     c.textBaseline = "middle"; c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`;
     c.fillStyle = rgba(TEAL, here ? 0.9 : 0.4);
-    const tw = spacedLeft(c, upper(t("Floor {n}", { n: tier.n })), x0 + u * 16, y0 + u * 14.5, u * 2.2);
+    // (on a floor whose stair climbs to the left, the name starts past the stair, which goes up through the lintel)
+    let nx = x0 + u * 16;
+    if (flip(tier.n) && tier.n < TIERS.length - 1) { const st = stairRight(tier.n); nx = Math.max(nx, X(-(st.xBot + FLOOR - CEIL - 46)) + u * 16); }
+    const tw = spacedLeft(c, upper(t("Floor {n}", { n: tier.n })), nx, y0 + u * 14.5, u * 2.2);
     c.fillStyle = rgba(GOLD, here ? 0.6 : 0.3);
-    diamond(c, x0 + u * 16 + tw + u * 11, y0 + u * 14, u * 2.4); c.fill();
+    diamond(c, nx + tw + u * 11, y0 + u * 14, u * 2.4); c.fill();
     c.fillStyle = rgba(GOLD, here ? 0.95 : 0.45);
     const hall = upper(t(tier.name));
-    spacedLeft(c, hall, x0 + u * 16 + tw + u * 22, y0 + u * 14.5, u * 2.2 * fit(c, hall, x1 - x0 - tw - u * 60, u * 2.2));
+    spacedLeft(c, hall, nx + tw + u * 22, y0 + u * 14.5, u * 2.2 * fit(c, hall, x1 - nx - tw - u * 60, u * 2.2));
 
     // numerals under the doors
     c.textAlign = "center"; c.font = `600 ${u * 8.5}px ${FONT_DISPLAY}`;
@@ -879,6 +889,17 @@ export class MapScene implements Scene {
     sg.addColorStop(0, pal.wall); sg.addColorStop(1, rgba(pal.floorEdge, 1));
     c.fillStyle = sg; c.fill();
     c.fillStyle = `rgba(0,0,0,${here ? 0.18 : 0.42})`; c.fill();
+    // laid in brick: a course to each step, the joints staggered
+    c.save(); c.clip();
+    const bw = STEP * 2.4, top = up ? s.yTop - 14 : s.yBot - hallH - STEP, x0 = s.xBot - STEP, x1 = (up ? s.xTop : s.xBot + run * STEP) + STEP;
+    c.lineWidth = lw(0.9);
+    for (let k = 0, y = s.yBot; y > top; k++, y -= STEP) {
+      c.strokeStyle = "rgba(0,0,0,0.32)"; c.beginPath(); c.moveTo(X(x0), Y(y)); c.lineTo(X(x1), Y(y));
+      for (let x = x0 + (k % 2) * bw * 0.5; x < x1; x += bw) { c.moveTo(X(x), Y(y)); c.lineTo(X(x), Y(y - STEP)); }
+      c.stroke();
+      c.strokeStyle = "rgba(255,232,196,0.07)"; c.beginPath(); c.moveTo(X(x0), Y(y - STEP) + lw(1)); c.lineTo(X(x1), Y(y - STEP) + lw(1)); c.stroke();
+    }
+    c.restore();
     // treads
     c.beginPath(); c.moveTo(X(s.xBot), yB);
     for (let i = 0; i < run; i++) { c.lineTo(X(s.xBot + i * STEP), yB - (i + 1) * STEP * u); c.lineTo(X(s.xBot + (i + 1) * STEP), yB - (i + 1) * STEP * u); }

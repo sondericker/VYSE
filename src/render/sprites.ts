@@ -678,7 +678,7 @@ const WATER_DEEP: RGB = [36, 108, 150], WATER_LIGHT: RGB = [66, 160, 188];
  * One tile of a pool. Everything is a function of the position on the canvas, not of the tile,
  * so neighbouring tiles join without a seam. Uses the globalAlpha it is called with.
  */
-export function drawWater(c: C, x: number, y: number, W: number, t: number, seed: number) {
+export function drawWater(c: C, x: number, y: number, W: number, t: number, seed: number, shallow = 0) {
   const T = W * 1.16;
   const ga = c.globalAlpha;
   const x0 = x - T / 2, y0 = y - T / 2;
@@ -694,6 +694,25 @@ export function drawWater(c: C, x: number, y: number, W: number, t: number, seed
     g.addColorStop(i / 6, mixRGB(WATER_DEEP, WATER_LIGHT, clamp01(b)));
   }
   c.fillStyle = g; c.fillRect(x0, y0, T + 0.5, T + 0.5);
+  // shallow water (nothing in it eats): the sandy bed shows through, ribbed by the current, with a few stones on it
+  if (shallow > 0) {
+    c.globalAlpha = ga * shallow;
+    c.fillStyle = "rgba(206,184,128,0.34)"; c.fillRect(x0, y0, T + 0.5, T + 0.5);
+    c.strokeStyle = "rgba(150,128,82,0.22)"; c.lineWidth = Math.max(1, T * 0.02); c.beginPath();
+    for (let n = Math.floor(y0 / (T / 5)) - 1; n <= Math.floor(y0 / (T / 5)) + 7; n++) {
+      for (let px = x0 - T * 0.1; px <= x0 + T * 1.1; px += T / 12) {
+        const py = n * (T / 5) + (px - x0) * 0.18 + T * 0.025 * Math.sin(px / T * 9 + n * 1.7);
+        px <= x0 - T * 0.05 ? c.moveTo(px, py) : c.lineTo(px, py);
+      }
+    }
+    c.stroke();
+    for (let k = 0; k < 3; k++) {
+      const px = x + W * (hash(seed * 2.3 + k * 5.7) - 0.5) * 0.9, py = y + W * (hash(seed * 4.1 + k * 3.3) - 0.5) * 0.7, r = W * (0.035 + 0.03 * hash(seed + k * 9.1));
+      c.fillStyle = "rgba(112,98,72,0.45)"; c.beginPath(); c.ellipse(px, py, r * 1.3, r, 0, 0, TAU); c.fill();
+      c.fillStyle = "rgba(240,230,200,0.25)"; c.beginPath(); c.ellipse(px - r * 0.3, py - r * 0.35, r * 0.5, r * 0.3, 0, 0, TAU); c.fill();
+    }
+    c.globalAlpha = ga;
+  }
   // ripples: wavy lines in rows across the whole pool, broken where the water is still.
   // Three layers: the shade under each crest, the crest, and a fainter set between the rows.
   const rowH = T / 3, step = T / 16;
@@ -763,7 +782,7 @@ function maw(c: C, x: number, y: number, T: number, L: Look, seed: number) {
 }
 /** A hex of water as it is just now: the pool, its banks (Look.shore), and the crocodile in it when it DEVOURS. */
 export function water(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  drawWater(c, x, y, T, L.t, e.id); if (has(e, Q.DEVOURS)) maw(c, x, y, T, L, e.id); if (L.shore) shore(c, x, y, T, L);
+  drawWater(c, x, y, T, L.t, e.id, has(e, Q.DEVOURS) ? 0 : 1); if (has(e, Q.DEVOURS)) maw(c, x, y, T, L, e.id); if (L.shore) shore(c, x, y, T, L);
 }
 
 // -------------------------------------------------------------------------------------- crystal

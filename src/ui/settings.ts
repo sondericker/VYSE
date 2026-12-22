@@ -25,7 +25,8 @@ export const paceMs = () => [150, 105, 72][save.pace] ?? 105;
 // i18n: Settings, Picture: the colour-blind aid: off, symbols on every coloured light, or symbols and a colour-blind-safe palette
 const AID = [tk("Off"), tk("Symbols"), tk("Symbols and safe colours")];
 
-export function settingsMenu(back: () => void): Menu {
+/** `exits`: ways out of the game shown at the foot of the top page (from a chamber: to the map, to the main menu). */
+export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
   const menu = new Menu([], tk("Settings"));
   const show = (title: string, items: MenuItem[], index = 0) => { menu.title = title; menu.items = items; menu.index = index; };
 
@@ -52,6 +53,7 @@ export function settingsMenu(back: () => void): Menu {
     { label: tk("Controls"), select: controls },
     language,
     { label: tk("Erase progress"), select: erase },
+    ...exits,
     { label: tk("Back"), select: back },
   ], index);
   // the language, each named in itself; "Automatic" follows the browser. The menu reads its words afresh every frame,
