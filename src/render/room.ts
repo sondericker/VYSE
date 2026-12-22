@@ -173,6 +173,8 @@ export function paintedInlay(q: Clause, T: number, blank: boolean): HTMLCanvasEl
   return cv;
 }
 
+const STRIP_PAL = palette(0);
+
 export class RoomView {
   T = 64; ox = 0; oy = 0;
   /** The view has moved in: only part of the room shows. */
@@ -257,7 +259,9 @@ export class RoomView {
   /** Rows of stones the readable carvings fill now. */
   private liveRows() { return Math.ceil(this.carvings.filter((k) => !this.buriedStone(k)).length / this.stripPer); }
   private drawStrip(c: C) {
-    const { s, T } = this, pal = this.pal;
+    // the row of carved stones is the same old sandstone in every room, however strange the floor above has grown,
+    // so the rules always stand on stones and never float on a dark floor
+    const { s, T } = this, pal = STRIP_PAL;
     c.save();
     for (let y = this.strip; y < this.strip + Math.ceil(this.stripEase - 0.01); y++) for (let x = 0; x < s.w; x++) {
       const cy = this.cy(y);

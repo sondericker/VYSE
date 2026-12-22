@@ -9,22 +9,25 @@ code{font:.9em Consolas,monospace;background:#eadfc8;padding:0 .25em;border-radi
 input{margin-right:.35rem;vertical-align:-1px}
 </style></head><body>
 <h1>VYSE: to-do list</h1>
-<p>Updated 2026-12-22. Kept up to date as work lands.</p>
+<p>Updated 2026-12-22 (afternoon). Kept up to date as work lands.</p>
 <h2>Being worked on now (no agents running; every floor is built)</h2>
 <ul>
-<li><input type="checkbox" disabled> <b>Floor 5, The Crystal Sanctum:</b> done and in the game: 6 rooms (The Choir, The Watchman, The Far Shore, The Winter Ford, The Scriptorium, and the exam The Crystal Heart). Designer and reviewer have finished. Ideas tried and not built: the relay, and a crystal that argues with itself (notes in scratch/agents/f5 and r5).
+<li><input type="checkbox" disabled> <b>Floor 5, The Crystal Sanctum:</b> done and in the game: 7 rooms (The Choir, The Watchman, The Far Shore, The Winter Ford, The Scriptorium, The Loom, and the exam The Crystal Heart). Designer and reviewer have finished. Ideas tried and not built: the relay, and a crystal that argues with itself (notes in scratch/agents/f5 and r5). Not built from the design: the Rosetta tablet.
 </li>
 <li><input type="checkbox" disabled> <b>Floor 6, Hall of the Sleepers:</b> done and in the game: 6 rooms (The Night Watch, The Long Gallery, The Guest, Night Crossing, The Far Bank, and the exam The Long Night). Designer and reviewer have finished. 6-1 was renamed from Procession so it doesn't clash with floor 8's The Procession. Open, not blocking: the floor is one or two rooms short of the 7–8 aim; The Guest's yellow crystal is decorative; The Long Night ends with 14 presses of E.</li>
 <li><input type="checkbox" disabled> <b>The Apex:</b> done and in the game as floor 9 (one room, 19×13). Solving it plays the launch scene.</li>
 <li><input type="checkbox" disabled> <b>Floor 7, The Shadow Engine:</b> done and in the game: 7 rooms (Silhouette, The Lent Name, The Escapement, Lantern Court, The Ferry Hour, The Sluice, and the exam The Engine Breathes). Designer and reviewer have finished. Owner to judge in play: The Ferry Hour is borderline (you never change a sentence yourself), and Silhouette's last 3 moves are a corridor added for length. The Sluice (37 moves, harder than the exam): the owner is collecting other players' feedback before deciding whether to ease it; one option is to let you push ROCK in yourself instead of having the automaton shove it.</li>
-<li><input type="checkbox" disabled> <b>Floor 8, The Benben Stair:</b> done and in the game: 5 rooms (The Chart Room, The Reed Bank, The Silt Gallery, The Procession, and the exam The Low Water Rite). Designer and reviewer have finished.</li>
+<li><input type="checkbox" disabled> <b>Floor 8, The Benben Stair:</b> done and in the game: 5 rooms (The Chart Room, The Reed Bank, The Silt Gallery, The Procession, and the exam The Low Water Rite). Designer and reviewer have finished. The Chart Room now has a sand sealed in a pocket of its top row that paces while SAND MUST WALK holds and never touches the puzzle (in the working tree, not yet committed; still 31 moves).</li>
 <li><input type="checkbox" disabled> <b>Artist, second pass:</b> the first pass is done (alien looks for floors 5–8 and the Apex, map halls, and the full launch scene). Now fixing the weak spots and checking the real rooms as they land.
 </li></ul>
 <h2>Next</h2>
 <ul>
-<li><input type="checkbox" disabled> <b>Before release:</b> remove the temporary PLAY INTRO / PLAY ENDING buttons at the top of the title screen (src/ui/title.ts, marked TEMPORARY).</li>
-<li><input type="checkbox" disabled> Solving the Apex now plays the launch scene and returns to the map (done in code; the Apex room now exists, so it needs a play test).
+<li><input type="checkbox" disabled> <b>Before release:</b> remove the temporary PLAY INTRO / PLAY ENDING buttons at the top of the title screen (src/ui/title.ts, marked TEMPORARY). Still there.</li>
+<li><input type="checkbox" disabled> Solving the Apex now plays the launch scene and returns to the map (done in code; needs a play test).
 </li>
+<li><input type="checkbox" disabled> The notebook's glyph page has room for 16 glyphs: once all 17 are seen, the 17th sits on a fifth row that runs into the list of colours and verbs at the foot of the page (src/ui/notebook.ts, drawGlyphs). Still true in the code.</li>
+<li><input type="checkbox" disabled> Japanese, Korean and Chinese: no serif face ships with the game, so on a system without one (Noto Serif, Yu Mincho, Batang, SimSun and the like) the text falls back to a sans face.</li>
+<li><input type="checkbox" disabled> Murals: six rooms on floors 0–3 have one; floors 4 and up have none, so the later signs are not "seen before they are used" as the design asks.</li>
 <li><input type="checkbox" checked disabled> Done: add each finished floor to the game: <code>src/levels/floorN.ts</code>, registration in <code>TIERS</code>, and move counts in <code>tests/shortest.ts</code>.
 </li></ul>
 <h2>Floors 0–4</h2>
@@ -57,32 +60,36 @@ input{margin-right:.35rem;vertical-align:-1px}
 <li>The Jackal's Hour (4-9)
 </li></ul>
 </li>
-<li><input type="checkbox" disabled> The Assessors (2-6) has a lot of walking. Trim it if possible.
+<li><input type="checkbox" disabled> The Assessors (2-6) has a lot of walking (45 moves). Trim it if possible.
 </li></ul>
 <h2>Builds and release</h2>
 <ul>
-<li><input type="checkbox" checked disabled> Done: test builds on the web (2026-12-22 09:25) and the desktop dev copy (2026-12-22 10:26).
+<li><input type="checkbox" disabled> Switch the "Every floor open" setting back off by default before any public release (it is still on in <code>src/save.ts</code>).
 </li>
-<li><input type="checkbox" disabled> Switch the "Every floor open" setting back off by default before any public release.
+<li><input type="checkbox" disabled> Not yet committed: the 8-1 sand (<code>src/levels/floor8.ts</code>), the row of carved stones now the same sandstone in every room (<code>src/render/room.ts</code>), and these documents.
 </li>
-<li><input type="checkbox" disabled> Committed and pushed as aa84e8e on light-grammar (2026-12-22).
+<li><input type="checkbox" disabled> No Mac build has been made yet (the build script for it exists).
 </li>
-<li><input type="checkbox" disabled> Web version: redeployed by hand to gh-pages with each test build (last 2026-12-22 09:25).
+<li><input type="checkbox" checked disabled> Done: committed and pushed as c8dd2ad on light-grammar (2026-12-22 13:20).
+</li>
+<li><input type="checkbox" checked disabled> Done: test build published on GitHub as the pre-release <code>test-2026-12-22</code> (2026-12-22 afternoon): Windows installer, and Linux .deb packages for PCs (x64) and the Raspberry Pi (arm64). Version 0.1.0 stays the latest public release.
+</li>
+<li><input type="checkbox" checked disabled> Done: web version redeployed to gh-pages, at the root and under <code>/test</code> (last 2026-12-22 13:21), https://sondericker.github.io/VYSE/.
 </li></ul>
 <h2>Docs</h2>
 <ul>
-<li><input type="checkbox" disabled> Design doc entries for every rebuilt room: done 2026-12-21 for the 13 rebuilt rooms on floors 0–3 and full sections for floors 4, 5, 7, 8 and the Apex (pictures are game screenshots). Floor 6 added too.</li>
-<li><input type="checkbox" disabled> The Bolted Hall's (1-7) map picture in the design doc still shows the old layout.
+<li><input type="checkbox" checked disabled> Done 2026-12-22: design doc brought up to date with the code: a new outline of every room near the front (elements and abilities, first appearances marked); all 70 room pictures and the Apex picture retaken from the game; Examine, the notebook as built, controls, save slots, languages, the colour-blind aid, critters, carvings on stones and inlays, releases; the Apex's last step corrected; PDF reprinted.</li>
+<li><input type="checkbox" checked disabled> Done: The Bolted Hall's (1-7) picture in the design doc shows the room as built.
 </li></ul>
 <h2>Open questions for the owner</h2>
 <ul>
-<li><input type="checkbox" disabled> Should the floating sentence labels above crystals go too, the way the bottom-bar light symbols did?
+<li><input type="checkbox" disabled> Should the floating sentence labels above crystals go too, the way the bottom-bar light symbols did? (They show for about two seconds when a sentence forms; a crystal in the Examine viewer shows what it is saying.)
 </li></ul>
 <h2>Housekeeping</h2>
 <ul>
-<li><input type="checkbox" disabled> Leftovers to clean up: the old PDF on the Desktop and the <code>release-b/</code> folder. Look through both and ask before deleting.
+<li><input type="checkbox" disabled> Leftovers to clean up: the old PDF on the Desktop (<code>Vyse Design Document.pdf</code>) and the <code>release-b/</code> folder. Look through both and ask before deleting.
 </li>
-<li><input type="checkbox" checked disabled> Done: dev server on port 5199 stopped.
+<li><input type="checkbox" disabled> <code>Turned</code> in <code>src/ui/notebook.ts</code>, the old tablet-turning overlay, is no longer used by anything since Examine replaced it.
 </li></ul>
 <h2>SimCaste (separate project)</h2>
 <ul>
@@ -90,6 +97,16 @@ input{margin-right:.35rem;vertical-align:-1px}
 </li></ul>
 <h2>Done today (for reference)</h2>
 <ul>
+<li class="done"><input type="checkbox" disabled checked> Examine: RB or Tab brings what VYSE faces close in a 3D viewer in the game's own style (anything, walls and floors too); turn it with the stick, arrow keys or a drag; wheel zooms; right-click or long-press examines any hex; a crystal shows what it is saying. It replaced Read the light and turning a tablet over.
+</li>
+<li class="done"><input type="checkbox" disabled checked> Notebook: LB or N opens it; LB and RB turn pages; A opens the chosen glyph or item in the viewer; B backs out one step. Pages: Glyphs, Items met with, and two Scrapbook spreads (pictures and cuttings of Vyse at Giza, 1837; sources in <code>docs/scrapbook-sources.md</code>, credited). A button held as the controls switch must be let go before it counts.
+</li>
+<li class="done"><input type="checkbox" disabled checked> Three save slots with rooms, floor, time played and when saved; Continue, Saves and Erase on the title; old progress moves into slot 1.
+</li>
+<li class="done"><input type="checkbox" disabled checked> Carved rules, floor laws and inlays all stand on stones in a row beneath the room, the same sandstone in every room; a buried inlay leaves the floor and the row closes up.
+</li>
+<li class="done"><input type="checkbox" disabled checked> Nine languages besides English, all complete; colour-blind aid; small creatures, earthly and alien.
+</li>
 <li class="done"><input type="checkbox" disabled checked> Engine fixes found by the reviewers:
 <ul>
 <li>socketed things, Eyes and the Apex can't walk;

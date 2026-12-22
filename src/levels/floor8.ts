@@ -11,7 +11,7 @@ export const FLOOR8: LevelDef[] = [
     carved: ["VYSE IS I", "STAIR IS UP", "STATUE IS NOT WALK"],
     map: [
       "###############",
-      "#_##########>##",
+      "#_#####D...#>##",
       "##.##.######G##",
       "##.#N.......WK#",
       "###S...########",
@@ -29,6 +29,9 @@ export const FLOOR8: LevelDef[] = [
       T: "tablet STATUE",
       K: "tablet WALK socket",
       N: "tablet SAND",
+      // sealed in the wall between the plate and the stair: it paces only while the white light names SAND, and can
+      // touch nothing (no way in, no beam crosses it), so it shows what SAND MUST WALK does without entering the puzzle
+      D: "sand E",
       _: "plate A",
       G: "gate A",
     },
