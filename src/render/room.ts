@@ -9,15 +9,20 @@ import { drawEnt, drawWater, water } from "./sprites";
 import { drawMural } from "./scenes";
 import { Stone } from "./stone";
 import { BEAM, BEAM_RGB, GOLD, Palette, hashText, palette, rgba, rng } from "./theme";
+import { aid, colorMark } from "./colorAid";
 
 type C = CanvasRenderingContext2D;
 type RGB = [number, number, number];
 const TAU = Math.PI * 2;
 const HEX_H = 2 / Math.sqrt(3);
 const LM = 14;   // light map pixels per hex
+/** The Apex breaking free, in seconds after the win: it tears loose, is gone off the top, the white peaks, then dark. */
+export const LAUNCH = { lift: 2.2, gone: 5.4, white: 5.9, end: 6.7 };
 const PAD = 0.6; // stone drawn past the room's edge, in hexes
 
-interface Vis { x: number; y: number; vx: number; vy: number; alpha: number; open: number; bump: number; bdir: number }
+interface Vis { x: number; y: number; vx: number; vy: number; alpha: number; open: number; bump: number; bdir: number; glide?: Glide }
+/** A slide over ice, drawn hex by hex: it eases off, gathers speed, and runs out at the end. */
+interface Glide { t0: number; pts: [number, number][]; dur: number }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; glow: boolean; grav?: number }
 interface Halo { x: number; y: number; fx: number; fy: number; at: number; id: number; a: number }
 interface Said { text: string; noun: string; color: Color; obj: string; src: number; x: number; y: number; born: number }
@@ -52,6 +57,7 @@ export function verbBar(c: C, x: number, y: number, w: number, h: number, color:
   else if (color === "white") { c.globalAlpha *= 0.75 + 0.25 * Math.sin(t * 9); line(); }
   else line();
   c.restore();
+  if (aid()) colorMark(c, color, x + w / 2, y, h * 0.75);
 }
 
 /** A whole clause on a dark plate, centred on (x, y). Returns its width. */
@@ -85,8 +91,8 @@ const PAINTS = new Map<string, HTMLCanvasElement>();
  * a small crystal in the verb's colour with its flat base toward the sign and its tip toward the thing, and the thing.
  * Painted once, then weathered: faded, chipped and cracked.
  */
-function paintedSentence(q: Clause, T: number, blank: boolean): HTMLCanvasElement {
-  const key = `${q.noun}|${q.color}|${q.obj}|${T}|${blank}`;
+export function paintedSentence(q: Clause, T: number, blank: boolean): HTMLCanvasElement {
+  const key = `${q.noun}|${q.color}|${q.obj}|${T}|${blank}|${aid() >= 2}`;
   let cv = PAINTS.get(key);
   if (cv) return cv;
   cv = document.createElement("canvas");
@@ -138,6 +144,34 @@ function paintedSentence(q: Clause, T: number, blank: boolean): HTMLCanvasElemen
   return cv;
 }
 
+/**
+ * The words of a floor inlay, as large as one hex allows: the sign on the left and the thing on the right, read right
+ * to left as on the wall, and under them the little crystal in its light, its tip toward the thing.
+ */
+export function paintedInlay(q: Clause, T: number, blank: boolean): HTMLCanvasElement {
+  const key = `inlay|${q.noun}|${q.color}|${q.obj}|${T}|${blank}|${aid() >= 2}`;
+  let cv = PAINTS.get(key);
+  if (cv) return cv;
+  cv = document.createElement("canvas");
+  const W = Math.ceil(T * 0.84), H = Math.ceil(T * 0.97); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d")!, S = Math.round(T * 0.36), iy = H * 0.42;
+  const put = (w: string, x: number) => g.drawImage(isSign(w)
+    ? engrave(S, S, (h) => drawSign(h, w as Sign, S / 2, S / 2, S, "#000"))
+    : relief(S, (h) => drawNoun(h, w, S / 2, S / 2, S * 1.02, 0, blank), 0.12), x - S / 2, iy - S / 2);
+  put(q.obj, W * 0.27);
+  put(q.noun, W * 0.73);
+  const VW = Math.round(T * 0.6), VH = Math.round(T * 0.2), k = 0.55;
+  g.drawImage(engrave(VW, VH, (h) => {
+    h.translate(VW / 2, VH / 2); h.scale(k, k); h.fillStyle = "#000"; h.strokeStyle = "#000";
+    h.beginPath(); h.moveTo(-T * 0.17, -T * 0.1); h.lineTo(T * 0.05, -T * 0.1); h.lineTo(T * 0.19, 0); h.lineTo(T * 0.05, T * 0.1); h.lineTo(-T * 0.17, T * 0.1); h.closePath();
+    h.globalAlpha = 0.55; h.fill(); h.globalAlpha = 1; h.lineWidth = Math.max(1.5, T * 0.04); h.stroke();
+    h.lineCap = "round"; h.lineWidth = Math.max(1, T * 0.03); h.beginPath(); h.moveTo(-T * 0.23, 0); h.lineTo(-T * 0.5, 0); h.stroke();
+    h.lineWidth = Math.max(1.5, T * 0.06); h.beginPath(); h.moveTo(T * 0.24, 0); h.lineTo(T * 0.5, 0); h.stroke();
+  }, BEAM_RGB[q.color]), W / 2 - VW / 2, H * 0.72 - VH / 2);
+  if (PAINTS.size > 120) PAINTS.clear();
+  PAINTS.set(key, cv);
+  return cv;
+}
 
 export class RoomView {
   T = 64; ox = 0; oy = 0;
@@ -176,12 +210,17 @@ export class RoomView {
   /** Signs painted on this room's far wall. */
   murals: Sign[] = [];
   /** Sentences carved in a row of old stones along the foot of the room, three stones to a sentence. */
-  carvings: { q: Clause; x: number; y: number }[] = [];
+  carvings: { q: Clause & { at?: [number, number] }; x: number; y: number; shown?: number; mx?: number; my?: number }[] = [];
+  private stripPer = 1;
   /** The first row those stones lie in, below the room's last row; 0 when there are none. */
   strip = 0;
   /** How many rows of old stones: as many as the carved sentences need. */
   stripRows = 0;
+  /** The rows the room makes room for, easing toward the rows the readable stones need: a buried inlay takes its stone away. */
+  private stripEase = -1;
   onWall = new Set<string>();
+  /** Sentences inlaid in the floor itself, where sand can bury them. */
+  inlays: { q: Clause; x: number; y: number }[] = [];
 
   constructor(private s: State, id: string, public alien: number) {
     this.pal = palette(alien);
@@ -195,12 +234,16 @@ export class RoomView {
   /** 0..1 while the pyramid settles on itself. */
   get rumble() { return this.ambient.rumble; }
 
-  /** Lay the carved sentences in the row of stones below the room; what doesn't fit stays in the bar. */
+  /** Lay the carved sentences in the row of stones below the room, and the inlays in the floor where they lie. */
   placeCarvings() {
-    const s = this.s, list = s.carved.filter((r) => !r.at && !r.law).map((r): Clause => ({ noun: r.noun, color: r.color, obj: r.obj }));
+    // every carving has its stone below the room, an inlay's too: that stone shows only while the inlay can be read
+    const s = this.s, list = s.carved.map((r): Clause & { at?: [number, number] } => ({ noun: r.noun, color: r.color, obj: r.obj, at: r.at }));
     this.carvings = []; this.onWall.clear();
+    // an inlay is cut into the floor where it lies, for sand to bury
+    this.inlays = s.carved.filter((r) => r.at).map((r) => ({ q: { noun: r.noun, color: r.color, obj: r.obj }, x: r.at![0], y: r.at![1] }));
+    for (const k of this.inlays) this.onWall.add(k.q.noun + k.q.color + k.q.obj);
     // as many to a row as fit; a sentence that doesn't fit goes to another row of stones below, never back to the bar
-    const per = Math.max(1, Math.floor((s.w + 1) / 4));
+    const per = this.stripPer = Math.max(1, Math.floor((s.w + 1) / 4));
     this.stripRows = Math.ceil(list.length / per);
     this.strip = list.length ? s.h : 0;
     for (let r = 0; r < this.stripRows; r++) {
@@ -208,10 +251,15 @@ export class RoomView {
       row.forEach((q, i) => { this.carvings.push({ q, x: start + i * 4, y: s.h + r }); this.onWall.add(q.noun + q.color + q.obj); });
     }
   }
+  private buriedStone(k: { q: { at?: [number, number] } }) {
+    return !!k.q.at && this.s.ents.some((o) => !o.dead && o.kind === "sand" && o.x === k.q.at![0] && o.y === k.q.at![1]);
+  }
+  /** Rows of stones the readable carvings fill now. */
+  private liveRows() { return Math.ceil(this.carvings.filter((k) => !this.buriedStone(k)).length / this.stripPer); }
   private drawStrip(c: C) {
     const { s, T } = this, pal = this.pal;
     c.save();
-    for (let y = this.strip; y < this.strip + this.stripRows; y++) for (let x = 0; x < s.w; x++) {
+    for (let y = this.strip; y < this.strip + Math.ceil(this.stripEase - 0.01); y++) for (let x = 0; x < s.w; x++) {
       const cy = this.cy(y);
       const cx = this.cx(x, y);
       c.beginPath(); hexPath(c, cx, cy, T * 0.97);
@@ -224,13 +272,59 @@ export class RoomView {
       c.fillStyle = sh; c.fill();
       c.strokeStyle = "rgba(20,12,6,0.32)"; c.lineWidth = Math.max(1, T * 0.014); c.stroke();
     }
+    // a buried inlay's stone is not there at all: the others close up, so no gap gives the sand away
+    const buriedAt = (k: (typeof this.carvings)[number]) => this.buriedStone(k);
+    const shown = this.carvings.filter((k) => !buriedAt(k)), per = this.stripPer, ease = Math.min(1, (this.dtLast || 0.016) * 7);
+    shown.forEach((k, i) => {
+      const r = Math.floor(i / per), inRow = Math.min(per, shown.length - r * per), start = Math.floor((s.w - (inRow * 4 - 1)) / 2);
+      k.x = start + (i % per) * 4; k.y = this.strip + r;
+    });
     for (const k of this.carvings) {
-      const im = paintedSentence(k.q, Math.round(T), this.blank), mx = this.cx(k.x + 1, k.y), cy = this.cy(k.y);
+      const gone = buriedAt(k), tx = this.cx(k.x + 1, k.y), ty = this.cy(k.y);
+      if (k.shown === undefined) { k.shown = gone ? 0 : 1; k.mx = tx; k.my = ty; }
+      k.shown += ((gone ? 0 : 1) - k.shown) * ease;
+      if (!gone) { k.mx! += (tx - k.mx!) * ease; k.my! += (ty - k.my!) * ease; }
+      if (k.shown < 0.01) { if (gone) { k.mx = tx; k.my = ty; } continue; }
+      c.globalAlpha = k.shown;
+      const im = paintedSentence(k.q, Math.round(T), this.blank), mx = k.mx!, cy = k.my!;
       // a little shadow under the slab, then the slab
       c.fillStyle = "rgba(10,6,2,0.35)"; c.beginPath(); c.roundRect(mx - im.width / 2 + T * 0.04, cy - im.height / 2 + T * 0.06, im.width, im.height, T * 0.08); c.fill();
       c.drawImage(im, mx - im.width / 2, cy - im.height / 2);
+      // the colour-blind aid: the light's mark on the thin line between the sign and the crystal
+      if (aid()) colorMark(c, k.q.color, mx - im.width / 2 + T * 1.02, cy, T * 0.12);
     }
     c.restore();
+  }
+  /** The floor inlays: a sunk hex of pale stone with the sentence cut across it. Sand drawn later covers them. */
+  private drawInlays(c: C) {
+    const T = this.T;
+    for (const k of this.inlays) {
+      const cx = this.cx(k.x, k.y), cy = this.cy(k.y), im = paintedInlay(k.q, Math.round(T), this.blank);
+      const under = this.s.ents.some((o) => !o.dead && o.kind === "sand" && o.x === k.x && o.y === k.y);
+      c.save();
+      // buried: nothing shows, so the sand looks like any other sand
+      if (under) { c.restore(); continue; }
+      // the bed cut for it, then the slab set in, lit from the top left
+      c.beginPath(); hexPath(c, cx, cy, T * 0.9); c.fillStyle = "rgba(12,8,4,0.55)"; c.fill();
+      c.beginPath(); hexPath(c, cx + T * 0.01, cy + T * 0.015, T * 0.84);
+      const g = c.createLinearGradient(cx - T * 0.4, cy - T * 0.45, cx + T * 0.4, cy + T * 0.45);
+      g.addColorStop(0, "#d6bd92"); g.addColorStop(1, "#9c8058"); c.fillStyle = g; c.fill();
+      c.strokeStyle = "rgba(255,240,205,0.45)"; c.lineWidth = Math.max(1, T * 0.02); c.stroke();
+      c.clip();
+      // the words, cut as large as the slab allows
+      c.drawImage(im, cx - im.width / 2, cy - im.height / 2);
+      if (aid()) colorMark(c, k.q.color, cx - T * 0.2, cy + T * 0.23, T * 0.07);
+      c.restore();
+    }
+  }
+  /** The carved stone under the room at a point on the canvas, if any (only those that can be read now). */
+  carvingAt(px: number, py: number): Clause | null {
+    const T = this.T;
+    for (const k of this.carvings) {
+      if (k.shown === undefined || k.shown < 0.5 || k.mx === undefined || k.my === undefined) continue;
+      if (Math.abs(px - k.mx) < T * 1.45 && Math.abs(py - k.my) < T * 0.43) return { noun: k.q.noun, color: k.q.color, obj: k.q.obj };
+    }
+    return null;
   }
   cx(x: number, y: number) { return this.ox + (hexX(x, y) + 0.5) * this.T; }
   cy(y: number) { return this.oy + (hexY(y) + HEX_H / 2) * this.T; }
@@ -243,7 +337,10 @@ export class RoomView {
 
   /** Fit the room in this box. When that would make hexes smaller than `least`, the view moves in and follows him instead. */
   layout(x: number, y: number, w: number, h: number, least = 0, dt = 0) {
-    const cols = this.s.w + 0.5, rows = (this.s.h - 1 + (this.strip ? this.stripRows : 0)) * ROW + HEX_H;
+    const need = this.liveRows();
+    this.stripEase = this.stripEase < 0 || !dt ? need : this.stripEase + (need - this.stripEase) * Math.min(1, dt * 6);
+    if (Math.abs(this.stripEase - need) < 0.002) this.stripEase = need;
+    const cols = this.s.w + 0.5, rows = (this.s.h - 1 + (this.strip ? this.stripEase : 0)) * ROW + HEX_H;
     this.T = Math.max(12, Math.floor(Math.min(w / (cols + 0.4), h / (rows + 0.4), h / 6)));
     this.ox = Math.round(x + (w - cols * this.T) / 2);
     this.oy = Math.round(y + (h - rows * this.T) / 2);
@@ -285,6 +382,16 @@ export class RoomView {
 
   onEvents(ev: Event[], now: number) {
     this.ambient.onEvents(this.s, ev, now);
+    // more than one step for the same thing in a turn is a slide (and whatever rides on it): draw it along its path
+    const steps = new Map<number, [number, number][]>();
+    for (const e of ev) if (e.t === "move" && !e.warp) {
+      let p = steps.get(e.id); if (!p) steps.set(e.id, (p = [[hexX(e.fx, e.fy), hexY(e.fy)]]));
+      p.push([hexX(e.tx, e.ty), hexY(e.ty)]);
+    }
+    for (const [id, pts] of steps) {
+      const v = this.vis.get(id); if (!v) continue;
+      if (pts.length > 2) { v.glide = { t0: now, pts, dur: 0.16 + 0.1 * (pts.length - 1) }; } else v.glide = undefined;
+    }
     for (const e of ev) {
       if (e.t === "move") {
         if (e.warp) {
@@ -321,8 +428,10 @@ export class RoomView {
 
   // ------------------------------------------------------------ frame
 
+  private dtLast = 0;
   draw(c: C, now: number, dt: number, inspect: boolean) {
-    const { s, T } = this;
+    this.dtLast = dt;
+    const { s, T } = this, marks = aid();
     if (this.born === -1) this.born = now;
     if (!this.stat || this.statT !== T) this.buildStatic();
     const alive = s.won || s.ents.some((e) => !e.dead && has(e, Q.I)) || (s.shadeQ & Q.I) !== 0;
@@ -330,6 +439,10 @@ export class RoomView {
     this.gloom += ((alive ? gut : 1) - this.gloom) * Math.min(1, dt * 3);
     this.shake = Math.max(0, this.shake - dt * 9);
     const keepX = this.ox; if (this.shake > 0) this.ox += Math.sin(now * 90) * this.shake * T * 0.02;
+    { // the whole room shudders as the Apex works loose
+      const lt = this.winAt >= 0 && art.apex.size ? now - this.winAt : -1;
+      if (lt > 0.6 && lt < LAUNCH.gone) { const q = Math.min(1, (lt - 0.6) / 1.2); this.ox += Math.sin(now * 77) * T * 0.022 * q; }
+    }
     if (save.shake && this.ambient.rumble > 0) this.ox += Math.sin(now * 61) * this.ambient.rumble * T * 0.008;
     const { ox, oy } = this, win = this.winAt >= 0 ? Math.min(1, (now - this.winAt) / 1.2) : 0;
     const geo: Geo = { T, ox, oy };
@@ -343,8 +456,17 @@ export class RoomView {
       let v = this.vis.get(e.id);
       if (!v) { v = { x: tx, y: ty, vx: 0, vy: 0, alpha: 0, open: 1, bump: 0, bdir: 0 }; this.vis.set(e.id, v); }
       const h = Math.min(dt, 0.033), damp = Math.exp(-h * 38);
-      v.vx = (v.vx + (tx - v.x) * 620 * h) * damp; v.vy = (v.vy + (ty - v.y) * 620 * h) * damp;
-      v.x += v.vx * h; v.y += v.vy * h;
+      if (v.glide) {
+        // along the slide: slow off the mark, quick across the ice, easing out where it stops
+        const g = v.glide, u = Math.min(1, (now - g.t0) / g.dur), n = g.pts.length - 1;
+        const q = u < 0.35 ? 0.35 * Math.pow(u / 0.35, 2) * 0.6 : u < 0.85 ? 0.21 + (u - 0.35) * 1.36 : 0.89 + 0.11 * (1 - Math.pow(1 - (u - 0.85) / 0.15, 2));
+        const f = Math.min(n, q * n), i = Math.min(n - 1, Math.floor(f)), r = f - i;
+        v.x = g.pts[i][0] + (g.pts[i + 1][0] - g.pts[i][0]) * r; v.y = g.pts[i][1] + (g.pts[i + 1][1] - g.pts[i][1]) * r; v.vx = v.vy = 0;
+        if (u >= 1) v.glide = undefined;
+      } else {
+        v.vx = (v.vx + (tx - v.x) * 620 * h) * damp; v.vy = (v.vy + (ty - v.y) * 620 * h) * damp;
+        v.x += v.vx * h; v.y += v.vy * h;
+      }
       if (Math.abs(tx - v.x) < 0.003 && Math.abs(v.vx) < 0.05) { v.x = tx; v.vx = 0; }
       if (Math.abs(ty - v.y) < 0.003 && Math.abs(v.vy) < 0.05) { v.y = ty; v.vy = 0; }
       v.alpha += ((e.dead ? 0 : 1) - v.alpha) * Math.min(1, dt * 9);
@@ -371,9 +493,20 @@ export class RoomView {
     b.globalCompositeOperation = "multiply"; b.imageSmoothingEnabled = true; b.drawImage(this.lm, 0, 0, st.width, st.height);
     b.globalCompositeOperation = "destination-in"; b.drawImage(st, 0, 0);
     c.drawImage(this.buf, ox - pad, oy - pad);
+    // Vyse's torch: warm light spilling over the stone round him, breathing with the flame (the light map can only
+    // take light away, so the torch adds its own)
+    for (const e of s.ents) if (!e.dead && e.kind === "vyse") {
+      const [x, y, v] = pos(e); if (v.alpha < 0.02) continue;
+      const f = 1 + 0.08 * Math.sin(now * 13 + e.id) + 0.06 * Math.sin(now * 23.7) + 0.05 * Math.sin(now * 4.1 + e.id * 2) - (this.gutter ? 0.45 + 0.2 * Math.sin(now * 17) : 0);
+      const hx = x + T * 0.14, hy = y - T * 0.2, R = T * 2.6 * f, a = 0.2 * f * v.alpha;
+      const gr = c.createRadialGradient(hx, hy, 0, hx, hy, R);
+      gr.addColorStop(0, `rgba(255,190,110,${a})`); gr.addColorStop(0.3, `rgba(255,150,70,${a * 0.5})`); gr.addColorStop(1, "rgba(255,120,50,0)");
+      c.save(); c.globalCompositeOperation = "lighter"; c.fillStyle = gr; c.fillRect(hx - R, hy - R, R * 2, R * 2); c.restore();
+    }
     if (this.stone) this.stone.life(c, ox, oy, T, now, dt, 1 - 0.45 * this.gloom);
     this.ambient.drawFloor(c, geo, now);
     if (this.strip) this.drawStrip(c);
+    if (this.inlays.length) this.drawInlays(c);
     this.murals.forEach((g, i) => drawMural(c, g, this.ox + T * (this.s.w * 0.5 + 0.25 + (i - (this.murals.length - 1) / 2) * 3), this.cy(0) - T * 0.13, T * 2.5, T * 0.88, now));
     if (s.rail.length) this.rail(c, s);
     this.shadows(c);
@@ -388,16 +521,21 @@ export class RoomView {
       return { t: now, alpha: v.alpha, lit: lit.get(e.id), blank: this.blank, open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held, broke, ...this.ambient.look(s, e, now) };
     };
     const put = (e: Ent) => { const [x, y, v] = pos(e); if (v.alpha > 0.02) { drawEnt(c, e, x, y, T, look(e, v)); } };
-    for (const e of s.ents) if (isFlat(e) && e.kind !== "water" && e.kind !== "steam") put(e);
+    // the Apex breaking free: once it rises, the flower and whoever stands on it are drawn last, lifted
+    const L = this.launch(now), rider = (e: Ent) => L.rising && (e.kind === "apex" || art.apex.has(e.x + "," + e.y));
+    for (const e of s.ents) if (isFlat(e) && e.kind !== "water" && e.kind !== "steam" && !rider(e)) put(e);
+    if (L.t >= 0) this.cracks(c, now, L);
     if (this.hover && tileAt(s, this.hover.x, this.hover.y) === FLOOR) { c.strokeStyle = "rgba(255,240,200,0.35)"; c.lineWidth = Math.max(1, T * 0.025); c.beginPath(); hexPath(c, this.cx(this.hover.x, this.hover.y), this.cy(this.hover.y), T * 0.92); c.stroke(); }
     const reach = (now - this.born) * 16 - 4;
     this.blocked(c, now, reach);
     this.beams(c, now, win, reach);
     if (this.stone) this.stone.over(c, ox, oy, T, (x, y) => tileAt(s, x, y), s.w, s.h);
     c.save(); this.spectra(c, reach); c.restore();
+    if (marks) this.beamMarks(c, reach);
     this.drawHalos(c, now, false);
     const standing = s.ents.filter((e) => !isFlat(e) || e.kind === "steam").sort((p, q) => (p.kind === "steam" ? 1 : 0) - (q.kind === "steam" ? 1 : 0) || p.y - q.y);
-    for (const e of standing) put(e);
+    for (const e of standing) if (!rider(e)) put(e);
+    if (L.rising) this.liftOff(c, now, L, s.ents.filter(rider).sort((p, q) => (isFlat(q) ? 1 : 0) - (isFlat(p) ? 1 : 0) || p.y - q.y), put);
     this.drawHalos(c, now, true);
     this.drawFlashes(c, now);
     this.ambient.drawAir(c, geo, now);
@@ -410,7 +548,72 @@ export class RoomView {
       this.rewind = Math.max(0, this.rewind - dt * 7);
     }
     if (win > 0) this.glory(c, now, win);
+    if (L.flash > 0) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = L.t < LAUNCH.white ? `rgba(255,250,235,${L.flash})` : `rgba(4,5,12,${L.flash})`; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); }
     this.ox = keepX;
+  }
+
+  // ------------------------------------------------------------ the Apex breaks free
+  /** Where the launch has got to: t seconds since the win (or -1), how far the flower has risen, the flash at the end. */
+  private launch(now: number) {
+    const t = this.winAt >= 0 && art.apex.size ? now - this.winAt : -1;
+    if (t < 0) return { t, rising: false, up: 0, k: 1, shake: 0, flash: 0, cx: 0, cy: 0 };
+    let cx = 0, cy = 0;
+    for (const a of art.apex) { const [x, y] = a.split(",").map(Number); cx += this.cx(x, y); cy += this.cy(y); }
+    cx /= art.apex.size; cy /= art.apex.size;
+    const p = Math.max(0, (t - LAUNCH.lift) / (LAUNCH.gone - LAUNCH.lift));
+    const up = Math.pow(p, 2.3), k = 1 + 0.9 * up;
+    const shake = Math.min(1, Math.max(0, (t - 0.6) / 1.2)) * (p > 0.85 ? 0.3 : 1);
+    const flash = t < LAUNCH.gone ? 0 : t < LAUNCH.white ? (t - LAUNCH.gone) / (LAUNCH.white - LAUNCH.gone) : Math.min(1, 0.6 + (t - LAUNCH.white) * 1.2);
+    return { t, rising: t >= LAUNCH.lift, up, k, shake, flash, cx, cy };
+  }
+
+  /** Teal cracks race out across the floor from the flower's rim, then a dark hole is left where it stood. */
+  private cracks(c: C, now: number, L: ReturnType<RoomView["launch"]>) {
+    const T = this.T, grow = Math.min(1, Math.max(0, (L.t - 0.7) / 1.5));
+    c.save(); c.globalCompositeOperation = "lighter"; c.lineCap = "round";
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + Math.sin(i * 7.3) * 0.2, len = T * (1.6 + 1.4 * ((Math.sin(i * 3.7) + 1) / 2)) * grow;
+      let x = L.cx + Math.cos(a) * T * 1.35, y = L.cy + Math.sin(a) * T * 1.2;
+      c.strokeStyle = `rgba(90,245,225,${0.55 * grow})`; c.lineWidth = Math.max(1, T * 0.035); c.beginPath(); c.moveTo(x, y);
+      for (let j = 1; j <= 5; j++) { const q = a + Math.sin(i * 5.1 + j * 2.3) * 0.5; x += Math.cos(q) * len / 5; y += Math.sin(q) * len / 5; c.lineTo(x, y); }
+      c.stroke();
+    }
+    if (L.rising) {
+      // the hole it leaves, and the light pouring up out of it
+      for (const a of art.apex) {
+        const [x, y] = a.split(",").map(Number), hx = this.cx(x, y), hy = this.cy(y);
+        c.globalCompositeOperation = "source-over"; c.fillStyle = "#020308"; c.beginPath(); hexPath(c, hx, hy, T * 0.98); c.fill();
+        c.globalCompositeOperation = "lighter"; c.strokeStyle = `rgba(90,245,225,${0.7 + 0.3 * Math.sin(now * 20 + x)})`; c.lineWidth = Math.max(1, T * 0.03); c.stroke();
+      }
+      const top = L.cy - L.up * T * 14, g = c.createLinearGradient(0, L.cy, 0, top);
+      g.addColorStop(0, "rgba(160,255,240,0.5)"); g.addColorStop(1, "rgba(255,250,220,0)");
+      c.fillStyle = g; c.beginPath(); c.moveTo(L.cx - T * 1.3, L.cy); c.lineTo(L.cx + T * 1.3, L.cy); c.lineTo(L.cx + T * 1.3 * L.k, top); c.lineTo(L.cx - T * 1.3 * L.k, top); c.closePath(); c.fill();
+    }
+    c.restore();
+  }
+
+  /** The flower and its rider, torn free and rising towards the viewer, shedding stone as it goes. */
+  private liftOff(c: C, now: number, L: ReturnType<RoomView["launch"]>, riders: Ent[], put: (e: Ent) => void) {
+    const T = this.T, dy = -L.up * T * 14, j = L.shake * T * 0.03;
+    // falling chips of casing
+    c.save();
+    for (let i = 0; i < 26; i++) {
+      const born = LAUNCH.lift + (i / 26) * (LAUNCH.gone - LAUNCH.lift), age = L.t - born;
+      if (age < 0 || age > 1.4) continue;
+      const a = i * 2.39996, r = T * 1.3, ux = L.cx + Math.cos(a) * r * L.k, uy = L.cy + Math.sin(a) * r * 0.9 * L.k + dy * Math.min(1, born / L.t);
+      const x = ux + Math.cos(a) * T * 0.6 * age, y = uy + T * 4.5 * age * age, s = T * (0.05 + 0.04 * ((i * 7) % 3)) * L.k;
+      c.globalAlpha = Math.max(0, 1 - age / 1.4); c.fillStyle = i % 3 ? "#d8b06a" : "#7a5426";
+      c.save(); c.translate(x, y); c.rotate(age * (3 + (i % 5))); c.fillRect(-s, -s * 0.7, s * 2, s * 1.4); c.restore();
+    }
+    c.globalAlpha = 1; c.restore();
+    c.save();
+    c.translate(L.cx + Math.sin(now * 83) * j, L.cy + dy + Math.cos(now * 71) * j); c.scale(L.k, L.k); c.translate(-L.cx, -L.cy);
+    // its own light, so it reads against the dark as it climbs
+    const g = c.createRadialGradient(L.cx, L.cy, 0, L.cx, L.cy, T * 2.6);
+    g.addColorStop(0, "rgba(255,240,190,0.55)"); g.addColorStop(1, "rgba(255,220,140,0)");
+    c.globalCompositeOperation = "lighter"; c.fillStyle = g; c.fillRect(L.cx - T * 2.6, L.cy - T * 2.6, T * 5.2, T * 5.2); c.globalCompositeOperation = "source-over";
+    for (const e of riders) put(e);
+    c.restore();
   }
 
   /** Work out what has just been said, what has just stopped being true, and whose name each beam now carries. */
@@ -553,7 +756,12 @@ export class RoomView {
       else if (has(e, Q.HOT)) glow(x, y, LM * 1.6, [255, 130, 50], 0.45);
       else if (e.kind === "stair" && has(e, Q.UP)) glow(x, y, LM * 1.7, [255, 215, 120], 0.45);
       else if (e.kind === "crystal" && !(e.asleep && !e.awake)) glow(x, y, LM * 1.4, BEAM_RGB[e.awake ?? e.color ?? "clear"], 0.3);
-      if (has(e, Q.I)) { const f = 1 + 0.05 * Math.sin(now * 13 + e.id) + 0.04 * Math.sin(now * 23.7) - (this.gutter ? 0.3 + 0.15 * Math.sin(now * 17) : 0); glow(x, y, LM * 3.3 * f, [255, 196, 120], 0.6 * f); }
+      if (has(e, Q.I)) {
+        // the torch: a wide warm pool and a hot core, both breathing with the flame
+        const f = 1 + 0.07 * Math.sin(now * 13 + e.id) + 0.05 * Math.sin(now * 23.7) + 0.04 * Math.sin(now * 4.1 + e.id * 2) - (this.gutter ? 0.3 + 0.15 * Math.sin(now * 17) : 0);
+        glow(x, y, LM * 4.4 * f, [255, 176, 96], 0.72 * f);
+        glow(x, y, LM * 2.2 * f, [255, 214, 150], 0.4 * f);
+      }
     }
   }
 
@@ -648,6 +856,21 @@ export class RoomView {
       }
     }
     c.restore();
+  }
+
+  /** The colour-blind aid: every third hex of a beam carries its colour's mark, where nothing stands on it. */
+  private beamMarks(c: C, reach: number) {
+    const { s, T } = this, done = new Set<number>();
+    for (const q of s.segs) {
+      if (q.n % 3 !== 2 || q.din < 0 || q.dout < 0) continue;
+      if (q.half === "plain" && q.color === "white") continue;   // plain white light is the uncoloured light
+      const kindle = Math.max(0, Math.min(1, reach - q.n)); if (kindle <= 0) continue;
+      const i = q.y * s.w + q.x; if (done.has(i)) continue;
+      if (s.ents.some((e) => !e.dead && e.x === q.x && e.y === q.y && e.kind !== "water" && e.kind !== "floe" && e.kind !== "plate")) continue;
+      done.add(i);
+      const col = q.half === "night" ? "night" : q.half === "fire" ? "fire" : q.color;
+      colorMark(c, col, this.cx(q.x, q.y), this.cy(q.y), T * 0.13, kindle * (q.formed || q.half !== "tip" && q.half !== "base" ? 1 : 0.85));
+    }
   }
 
   /** Where a splitting prism parts white light, the colours fan out of the glass as one soft spread, red through green

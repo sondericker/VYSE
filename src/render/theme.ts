@@ -1,8 +1,14 @@
 // Colors and fonts. The pyramid drifts from sandstone to starship hull as you climb: `alien` 0..1.
 
-export const FONT_DISPLAY = '"Cinzel", "Trajan Pro", serif';
-export const FONT_TEXT = '"Cormorant Garamond", "Georgia", serif';
-export const FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
+export let FONT_DISPLAY = '"Cinzel", "Trajan Pro", serif';
+export let FONT_TEXT = '"Cormorant Garamond", "Georgia", serif';
+export let FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
+/** Faces for the letters these lack (Cyrillic, Chinese, Japanese, Korean), set by the language in use (src/i18n). */
+export function setFontFallback(fb: string) {
+  FONT_DISPLAY = `"Cinzel", "Trajan Pro", ${fb}serif`;
+  FONT_TEXT = `"Cormorant Garamond", "Georgia", ${fb}serif`;
+  FONT_MONO = `"JetBrains Mono", "Consolas", ${fb}monospace`;
+}
 
 export const FONT_HIERO = '"Hiero", "Noto Sans Egyptian Hieroglyphs", "Segoe UI Historic"';
 
@@ -15,11 +21,11 @@ export const INK = "#2a1d10";
 
 /** Every verb is a colour of light (design document, section 6). */
 export const BEAM: Record<string, string> = {
-  red: "#ff4a3d", green: "#3ddc74", blue: "#3f86ff", magenta: "#ff4fd8", yellow: "#ffd23f", cyan: "#3fe0f0", white: "#fff6e0",
+  red: "#ff4a3d", green: "#4ee03e", blue: "#3f86ff", magenta: "#ff4fd8", yellow: "#ffd23f", cyan: "#3fe0f0", white: "#fff6e0",
   night: "#e0bb62", clear: "#cfe8ee", fire: "#ff8a1e",
 };
 export const BEAM_RGB: Record<string, [number, number, number]> = {
-  red: [255, 74, 61], green: [61, 220, 116], blue: [63, 134, 255], magenta: [255, 79, 216], yellow: [255, 210, 63], cyan: [63, 224, 240],
+  red: [255, 74, 61], green: [78, 224, 62], blue: [63, 134, 255], magenta: [255, 79, 216], yellow: [255, 210, 63], cyan: [63, 224, 240],
   white: [255, 246, 224], night: [40, 26, 66], clear: [207, 232, 238], fire: [255, 138, 30],
 };
 

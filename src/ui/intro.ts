@@ -6,10 +6,12 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { TIERS } from "../levels";
 import { BEAM, FONT_DISPLAY, FONT_TEXT, rgba, rng } from "../render/theme";
-import { C, Scene, clamp01, ease, easeOut, goldFill, makeCanvas, spaced, vignette } from "./common";
+import { C, Scene, clamp01, ease, easeOut, fillFit, fit, goldFill, makeCanvas, spaced, vignette } from "./common";
+import { t as tl, upper } from "../i18n";
 import { PlayScene } from "./play";
 import { crystal, face, spark } from "../render/pieces";
 import { drawMouse } from "../render/creatures";
+import { actor } from "../render/critters/scenes";
 import { glow, type Look } from "../render/sprites";
 import type { Ent } from "../core/sim";
 import {
@@ -437,7 +439,8 @@ export class IntroScene implements Scene {
     if (ha > 0) {
       c.font = `italic 500 ${u * 17}px ${FONT_TEXT}`; c.textAlign = "right"; c.textBaseline = "middle";
       c.fillStyle = `rgba(240,225,200,${ha})`;
-      c.fillText("any key to skip", w - u * 36, h - bar / 2);
+      // i18n: a faint hint in the corner of the opening film
+      c.fillText(tl("any key to skip"), w - u * 36, h - bar / 2);
     }
   }
 
@@ -484,6 +487,9 @@ export class IntroScene implements Scene {
     const rim: Rim = { dx: 0, dy: -1.3, color: "rgba(255,200,150,0.85)" };
     // the camel he passes lifts its head to watch him go
     camel(c, 1010, crest(1010) + 2, 1.25, -1, now, ease(seg(t, 2.6, 4.2)), rim);
+    // a dung beetle on the crest, rolling its ball the way he rolls his keg; a sidewinder crossing the near sand
+    { const bx = 640 + t * 9; actor(c, "i1scarab", "scarab", bx, crest(bx) + 1.5, 125, 0.55, now, { ink: INK, rim }); }
+    { const sx = 1330 - t * 24; actor(c, "i1viper", "viper", sx, crest(sx) + 3, 110, 0.4, now, { ink: INK, rim }); }
     const kegR = 12 * K * 1.2, kegX = x + (11 + 13) * K;
     const pl = drawVyse(c, x, crest(x), K, {
       facing: 1, walk: x / strideRate(10, K), stride: 10, lift: 5, lean: 0.38, crouch: 0.12, head: -0.3, vx: 80,
@@ -504,10 +510,14 @@ export class IntroScene implements Scene {
       c.font = `600 36px ${FONT_DISPLAY}`;
       c.shadowColor = "rgba(10,6,30,0.8)"; c.shadowBlur = 18;
       c.fillStyle = goldFill(c, 200, 36);
-      spaced(c, "GIZA", 330, 200, 18);
+      // i18n: the place, shown large over the opening shot of the desert
+      const place = upper(tl("Giza"));
+      spaced(c, place, 330, 200, 18 * fit(c, place, 560, 18));
       c.font = `italic 500 24px ${FONT_TEXT}`;
       c.fillStyle = "rgba(246,222,180,0.9)";
-      spaced(c, "eighteen thirty-seven", 330, 244, 3);
+      // i18n: the year 1837, written out in words under the place name, as a caption
+      const year = tl("eighteen thirty-seven");
+      spaced(c, year, 330, 244, 3 * fit(c, year, 560, 3));
       c.shadowBlur = 0;
       c.globalAlpha = 1;
     }

@@ -6,6 +6,7 @@ import { bar, Menu, MenuItem } from "./common";
 import { gates } from "../levels";
 import { PADDLES, first, paddle, restoreDefaults } from "../input";
 import { BindPage } from "./controls";
+import { LANGS, lang, t, tk } from "../i18n";
 
 /** Hands the saved choices to the sound engine. */
 export function applyAudio() {
@@ -16,12 +17,16 @@ export function applyAudio() {
 
 type Vol = "master" | "sfx" | "music" | "ambience";
 type Flag = "bgMute" | "shake" | "motes" | "hints" | "prompts" | "scribe" | "openAll";
-const PACE = ["Unhurried", "Steady", "Swift"];
+// i18n: Settings, Play: how fast VYSE walks while a key is held
+const PACE = [tk("Unhurried"), tk("Steady"), tk("Swift")];
 /** Milliseconds between steps while a key is held. */
 export const paceMs = () => [150, 105, 72][save.pace] ?? 105;
 
+// i18n: Settings, Picture: the colour-blind aid: off, symbols on every coloured light, or symbols and a colour-blind-safe palette
+const AID = [tk("Off"), tk("Symbols"), tk("Symbols and safe colours")];
+
 export function settingsMenu(back: () => void): Menu {
-  const menu = new Menu([], "Settings");
+  const menu = new Menu([], tk("Settings"));
   const show = (title: string, items: MenuItem[], index = 0) => { menu.title = title; menu.items = items; menu.index = index; };
 
   const volume = (label: string, k: Vol): MenuItem => ({
@@ -36,67 +41,98 @@ export function settingsMenu(back: () => void): Menu {
   });
   const flag = (label: string, k: Flag, then?: () => void): MenuItem => ({
     label,
-    value: () => (save[k] ? "On" : "Off"),
+    value: () => (save[k] ? t("On") : t("Off")),  // i18n: the value of a setting that is switched on or off, shown in capitals
     adjust: () => { (save as SaveData)[k] = !save[k]; storeSave(); then?.(); audio.sfx(save[k] ? "on" : "off"); },
   });
 
-  const top = (index = 0) => show("Settings", [
-    { label: "Sound", select: sound },
-    { label: "Picture", select: picture },
-    { label: "Play", select: play },
-    { label: "Controls", select: controls },
-    { label: "Erase progress", select: erase },
-    { label: "Back", select: back },
+  const top = (index = 0) => show(tk("Settings"), [
+    { label: tk("Sound"), select: sound },
+    { label: tk("Picture"), select: picture },
+    { label: tk("Play"), select: play },
+    { label: tk("Controls"), select: controls },
+    language,
+    { label: tk("Erase progress"), select: erase },
+    { label: tk("Back"), select: back },
   ], index);
-  const sound = () => show("Sound", [
-    volume("Everything", "master"),
-    volume("Music", "music"),
-    volume("Effects", "sfx"),
-    volume("Ambience", "ambience"),
-    flag("Quiet when hidden", "bgMute", applyAudio),
-    { label: "Back", select: () => top(0) },
+  // the language, each named in itself; "Automatic" follows the browser. The menu reads its words afresh every frame,
+  // so the whole page changes language at once
+  const language: MenuItem = {
+    // i18n: Settings: the language of the game; the value beside it is each language's own name
+    label: tk("Language"),
+    value: () => {
+      const named = (code: string) => LANGS.find((l) => l.code === code)?.name ?? code;
+      // i18n: Settings, Language: follow the browser's language; {language} is that language's own name
+      return save.lang ? named(save.lang) : t("Automatic ({language})", { language: named(lang()) });
+    },
+    adjust: (d) => {
+      const codes = [undefined, ...LANGS.map((l) => l.code)];
+      const i = Math.max(0, codes.indexOf(save.lang));
+      save.lang = codes[(i + d + codes.length) % codes.length];
+      storeSave();
+    },
+  };
+  const sound = () => show(tk("Sound"), [
+    // i18n: Settings, Sound: the master volume
+    volume(tk("Everything"), "master"),
+    volume(tk("Music"), "music"),
+    volume(tk("Effects"), "sfx"),
+    volume(tk("Ambience"), "ambience"),
+    // i18n: Settings, Sound: silent while the game's window is not in front
+    flag(tk("Quiet when hidden"), "bgMute", applyAudio),
+    { label: tk("Back"), select: () => top(0) },
   ]);
-  const picture = () => show("Picture", [
-    { label: "Full screen", value: () => first(app.input === "pad" ? "pad" : "keys", "full"), select: () => app.fullscreen() },
-    flag("Shudder on impact", "shake"),
-    flag("Dust and embers", "motes"),
-    { label: "Back", select: () => top(1) },
-  ]);
-  const play = () => show("Play", [
+  const picture = () => show(tk("Picture"), [
+    { label: tk("Full screen"), value: () => first(app.input === "pad" ? "pad" : "keys", "full"), select: () => app.fullscreen() },
+    // i18n: Settings, Picture: the screen shakes when you walk into something
+    flag(tk("Shudder on impact"), "shake"),
+    // i18n: Settings, Picture: drifting dust and sparks in the air
+    flag(tk("Dust and embers"), "motes"),
     {
-      label: "Walking pace", value: () => PACE[save.pace] ?? PACE[1],
+      label: tk("Colour-blind aid"), value: () => t(AID[save.colorAid ?? 0]),
+      adjust: (d) => { save.colorAid = ((save.colorAid ?? 0) + d + AID.length) % AID.length; storeSave(); audio.sfx("move"); },
+    },
+    { label: tk("Back"), select: () => top(1) },
+  ]);
+  const play = () => show(tk("Play"), [
+    {
+      label: tk("Walking pace"), value: () => t(PACE[save.pace] ?? PACE[1]),
       adjust: (d) => { save.pace = Math.max(0, Math.min(2, save.pace + d)); storeSave(); audio.tick(save.pace / 2); },
     },
-    flag("Words of advice", "hints"),
-    flag("Key prompts", "prompts"),
-    flag("The scribe's nudges", "scribe"),
-    flag("Every floor open", "openAll", () => { gates.open = !!save.openAll; }),
-    { label: "Back", select: () => top(2) },
+    // i18n: Settings, Play: the line of advice under a room's name
+    flag(tk("Words of advice"), "hints"),
+    // i18n: Settings, Play: the keys shown along the bottom of a room
+    flag(tk("Key prompts"), "prompts"),
+    // i18n: Settings, Play: after ten minutes in a room, a wordless mark shows a good next step
+    flag(tk("The scribe's nudges"), "scribe"),
+    // i18n: Settings, Play: every floor and room can be entered (for testing)
+    flag(tk("Every floor open"), "openAll", () => { gates.open = !!save.openAll; }),
+    { label: tk("Back"), select: () => top(2) },
   ]);
   // every action can be rebound, on the keyboard and on a controller, on pages of their own (see controls.ts)
   const bindings = (dev: "keys" | "pad", at: number, paddles = false) => { menu.page = new BindPage(dev, () => { menu.page = null; controls(at); }, paddles); };
-  const controls = (index = 0) => show("Controls", [
-    { label: "Keyboard", select: () => bindings("keys", 0) },
-    { label: "Controller", select: () => bindings("pad", 1) },
+  const controls = (index = 0) => show(tk("Controls"), [
+    { label: tk("Keyboard"), select: () => bindings("keys", 0) },
+    { label: tk("Controller"), select: () => bindings("pad", 1) },
     {
       // the back buttons (a Steam Deck's L4 R4 L5 R5, an Elite pad's paddles) walking the four slants
-      label: "Back buttons", value: () => (save.backDiag ? "Diagonal" : "Off"),
+      // i18n: Settings, Controls: the controller's back buttons (grip paddles); the value is "Diagonal" when they walk the four diagonals
+      label: tk("Back buttons"), value: () => (save.backDiag ? t("Diagonal") : t("Off")),
       adjust: () => {
         save.backDiag = !save.backDiag; storeSave(); audio.sfx(save.backDiag ? "on" : "off");
         // the first time, ask for each back button in turn
         if (save.backDiag && !PADDLES.some((p) => paddle(p.id))) bindings("pad", 2, true);
       },
     },
-    { label: "Restore defaults", select: () => show("Restore the default controls?", [
-      { label: "Keep mine", select: () => controls(3) },
-      { label: "Restore", select: () => { restoreDefaults(); audio.sfx("erase"); controls(3); } },
+    { label: tk("Restore defaults"), select: () => show(tk("Restore the default controls?"), [
+      { label: tk("Keep mine"), select: () => controls(3) },
+      { label: tk("Restore"), select: () => { restoreDefaults(); audio.sfx("erase"); controls(3); } },
     ]) },
-    { label: "Back", select: () => top(3) },
+    { label: tk("Back"), select: () => top(3) },
   ], index);
-  const erase = () => show("Erase all progress?", [
-    { label: "Keep it", select: () => top(4) },
+  const erase = () => show(tk("Erase all progress?"), [
+    { label: tk("Keep it"), select: () => top(5) },
     {
-      label: "Erase", select: () => {
+      label: tk("Erase"), select: () => {
         resetSave(); audio.sfx("erase");
         import("./title").then((m) => app.go(new m.TitleScene()));
       },

@@ -5,6 +5,7 @@ import { Ent, has } from "../core/sim";
 import { VX, VY, stepX, stepY } from "../core/hex";
 import { Color, GLYPH, Kind, NOUN_KIND, Q, SIGNS, Sign, isSign } from "../core/words";
 import { BEAM, BEAM_RGB, FONT_HIERO, rgba } from "./theme";
+import { aid, colorMark } from "./colorAid";
 import { C, Look, OUT, RGB, TAU, drawFlame, glint, glow, hash, outline, rr, shadow } from "./sprites";
 
 /**
@@ -79,27 +80,40 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   }
   if ((L.glare ?? 0) > 0.05 && !push && !back) { act = Act.Glare; k = ease(0, 1, L.glare!); }
   const A = (a: Act) => (act === a ? k : 0);
-  const hop = Math.sin(m * Math.PI) * 0.055, stride = Math.sin(m * TAU), br = Math.sin(t * (w > 0.5 ? 2.1 : 0.9)) * 0.007, sink = (1 - w) * 0.05 + push * 0.03 + land * 0.05;
-  const lean = push * 0.2 + m * (1 - m) * 0.3 - bump * 0.24 - A(Act.Glare) * 0.08 + (1 - w) * 0.05;
+  // his gait: every step is his own. The hex he steps onto picks it, so a step looks the same each time it is
+  // replayed: mostly a jaunty strut, now and then a high prance, and once in a while a ministerial high kick
+  const roll = (() => { const v = Math.sin((e.x * 73.1 + e.y * 151.7 + e.id * 17.3) * 12.9898) * 43758.5453; return v - Math.floor(v); })();
+  const walking = m > 0 && !push ? 1 : 0, silly = walking && roll < 0.14 ? 1 : 0, prance = walking && !silly ? (roll > 0.72 ? 1.6 : 1) : 0;
+  const kick = silly * Math.pow(Math.max(0, Math.sin(m * TAU)), 0.7);
+  const hop = Math.sin(m * Math.PI) * 0.055 + walking * Math.abs(Math.sin(m * TAU)) * 0.018 * prance + kick * 0.03, stride = Math.sin(m * TAU), br = Math.sin(t * (w > 0.5 ? 2.1 : 0.9)) * 0.007, sink = (1 - w) * 0.05 + push * 0.03 + land * 0.05;
+  const sway = walking * (stride * 0.045 * prance - kick * 0.18);
+  const lean = push * 0.2 + m * (1 - m) * 0.3 * (1 - silly) - bump * 0.24 - A(Act.Glare) * 0.08 + (1 - w) * 0.05 + sway;
   const glance = act === Act.Look ? k * (u < 1.5 ? -1 : 0.6) : act === Act.Glare ? -0.4 * k : 0;
   shadow(c, x, y + T * 0.015, T, 0.27 - hop * 0.8, 0.36);
   if (w > 0.5) glow(c, x + s * T * 0.27, y - T * 0.2, T * 0.75, [255, 176, 82], 0.3 + 0.04 * Math.sin(t * 13) + 0.03 * Math.sin(t * 7.3));
   unit(c, x, y - hop * T, T, s, () => {
     const lag = -Math.sin(m * Math.PI) * 0.085 + bump * 0.06, fl = Math.sin(t * 2.7) * 0.008 * w + (m ? Math.sin(t * 24) * 0.014 : 0);
     // legs and boots stay where they are planted; the rest leans over them
-    const fA = -0.062 + stride * 0.075 - push * 0.13, fB = 0.062 - stride * 0.075 + push * 0.03, hip = 0.17 + sink;
-    for (const [hx, fx, lift] of [[-0.05, fA, Math.max(0, stride)], [0.05, fB, Math.max(0, -stride)]]) {
-      const fy = 0.335 - lift * 0.03, kx = (hx + fx) / 2 + 0.018 + sink * 0.4;
-      const leg = (wd: number, f: string) => { c.strokeStyle = f; c.lineWidth = wd; c.beginPath(); c.moveTo(hx, hip); c.quadraticCurveTo(kx, (hip + fy) / 2, fx, fy); c.stroke(); };
+    const reach = 1 + walking * 0.4 * prance;
+    const fA = -0.062 + stride * 0.075 * reach - push * 0.13 + kick * 0.32, fB = 0.062 - stride * 0.075 * reach + push * 0.03, hip = 0.17 + sink;
+    for (const [hx, fx, lift, high] of [[-0.05, fA, Math.max(0, stride), kick], [0.05, fB, Math.max(0, -stride), 0]]) {
+      // a strutting knee comes up and forward; the high kick goes up straight-legged, toe to the ceiling
+      const knee = lift * walking * (1 - silly) * 0.06 * prance;
+      const fy = 0.335 - lift * (0.03 + walking * 0.06 * prance) * (1 - high) - high * 0.34, kx = (hx + fx) / 2 + 0.018 + sink * 0.4 + knee * 1.6 - high * 0.01;
+      const ky = (hip + fy) / 2 - knee * 0.6;
+      const leg = (wd: number, f: string) => { c.strokeStyle = f; c.lineWidth = wd; c.beginPath(); c.moveTo(hx, hip); c.quadraticCurveTo(kx, ky, fx, fy); c.stroke(); };
       leg(0.078 + lw * 2, OUT); leg(0.078, col("trou"));
-      c.save(); c.translate(fx, fy); shape(c, "M-.04 -.05L.034 -.05L.036 -.012Q.085 -.008 .088 .03H-.042Z", col("boot"), lw * 0.9);
+      // the boot points its toe as it swings, and points it at the sky in a high kick
+      const toe = walking ? -lift * 0.35 * (1 - silly) - high * 1.1 : 0;
+      c.save(); c.translate(fx, fy); if (toe) c.rotate(toe); shape(c, "M-.04 -.05L.034 -.05L.036 -.012Q.085 -.008 .088 .03H-.042Z", col("boot"), lw * 0.9);
       c.fillStyle = col("hairL", 0.35); c.fillRect(-0.026, -0.044, 0.014, 0.05); c.restore();
     }
     c.translate(0, 0.33); c.rotate(lean); c.translate(0, -0.33 + sink);
-    const H = { x: 0.012 + (prof ? 0.012 : 0) + A(Act.Watch) * 0.012 + (1 - w) * 0.02, y: -0.2 - br * 1.4 + A(Act.Watch) * 0.014 + (1 - w) * 0.035 + land * 0.02, r: A(Act.Watch) * 0.16 + (1 - w) * 0.3 + glance * -0.05 - bump * 0.12 - A(Act.Whisker) * 0.08 };
+    const H = { x: 0.012 + (prof ? 0.012 : 0) + A(Act.Watch) * 0.012 + (1 - w) * 0.02, y: -0.2 - br * 1.4 + A(Act.Watch) * 0.014 + (1 - w) * 0.035 + land * 0.02, r: A(Act.Watch) * 0.16 + (1 - w) * 0.3 + glance * -0.05 - bump * 0.12 - A(Act.Whisker) * 0.08 - walking * 0.06 - kick * 0.1 };
     // where the hands are: the torch hand in front, the free hand wherever it is wanted
     const th = { x: lerp(0.262, 0.275, push) + bump * 0.05, y: lerp(0.045, -0.1, push) + br - bump * 0.08 + (1 - w) * 0.13 + Math.abs(stride) * -0.012 };
-    let fh = { x: -0.19 - stride * 0.05 + lag * 0.3 + (1 - w) * 0.03, y: 0.135 + br - Math.abs(stride) * 0.02 + (1 - w) * 0.05 };
+    // the free arm swings with the strut and flicks its wrist at the top of the swing; a high kick flings it up and back
+    let fh = { x: -0.19 - stride * 0.05 * (1 + walking * 0.8 * prance) + lag * 0.3 + (1 - w) * 0.03 - kick * 0.06, y: 0.135 + br - Math.abs(stride) * 0.02 + (1 - w) * 0.05 - walking * Math.max(0, -stride) * 0.06 * prance - kick * 0.13 };
     const go = (gx: number, gy: number, g: number) => { fh = { x: lerp(fh.x, gx, g), y: lerp(fh.y, gy, g) }; };
     go(0.345, 0.0, push); go(-0.27, -0.12, bump);
     go(0.045, 0.045, A(Act.Watch)); go(H.x - 0.14, H.y - 0.09 - 0.02 * Math.sin(clamp((u - 0.5) / 1.6) * TAU), A(Act.Hat));
@@ -381,6 +395,8 @@ if (!dead && !night) glow(c, -0.42, 0, 0.2, mix(rgb, WHITE, 0.4), 0.5 + 0.4 * fl
     // a sentence has formed: a ring runs out of it
     const o = 1 - flare; c.save(); c.globalCompositeOperation = "lighter"; c.strokeStyle = rgba(mix(rgb, WHITE, 0.4), flare * 0.9); c.lineWidth = T * 0.06 * flare; c.beginPath(); hexPath(c, x, y, T * (0.7 + o * 0.9)); c.stroke(); c.restore();
   }
+  // the colour-blind aid: its colour's mark set in the body (a sleeping crystal shows its own, dimmed)
+  if (aid()) colorMark(c, asleep ? own : col, x - ca * T * 0.04 + hx, y - sa * T * 0.04, T * 0.12, asleep ? 0.55 : 1);
 }
 
 // --------------------------------------------------------------------------- signs and cartouches
@@ -657,19 +673,22 @@ export function glassware(c: C, e: Ent, x: number, y: number, T: number, L: Look
       c.strokeStyle = "rgba(255,255,255,0.45)"; c.lineWidth = lw * 0.4; c.beginPath(); for (let k = 0; k < 6; k++) { const q = ang(k) + Math.PI / 6; c.moveTo(Math.cos(q) * 0.3, Math.sin(q) * 0.3); c.lineTo(Math.cos(q) * 0.13, Math.sin(q) * 0.13); } hexPath(c, 0, 0, 0.225); c.stroke();
       c.fillStyle = "rgba(255,255,255,0.7)"; c.fill(D("M-.2 -.1L-.03 -.21L.03 -.18L-.17 -.05Z"));
     });
-    glint(c, x - T * 0.14, y - T * 0.16, T * 0.08, 0.3 + 0.6 * Math.max(0, Math.sin(t + e.id)) ** 6); return;
+    glint(c, x - T * 0.14, y - T * 0.16, T * 0.08, 0.3 + 0.6 * Math.max(0, Math.sin(t + e.id)) ** 6);
+    if (aid() && e.color && e.color !== "white") colorMark(c, e.color, x, y + T * 0.02, T * 0.12);
+    return;
   }
   const d = e.kind === "combiner" ? "M-.36 -.33L.4 0L-.36 .33L-.17 0Z" : e.kind === "splitter" ? "M.36 -.33L-.4 0L.36 .33L.17 0Z" : "M-.27 -.36L.4 0L-.27 .36Z", a = ang(e.dir + (L.spin ?? 0)), ca = Math.cos(a), sa = Math.sin(a), lx = -0.55 * ca - 0.83 * sa, ly = 0.55 * sa - 0.83 * ca;
   c.save(); c.translate(x + T * 0.03, y + T * 0.075); c.rotate(a); c.scale(T, T); c.fillStyle = "rgba(24,12,0,0.26)"; c.fill(D(d)); c.restore();
   c.save(); c.translate(x, y); c.rotate(a); c.scale(T, T); c.lineJoin = c.lineCap = "round";
   // the glass throws a little spectrum on the floor beyond it
-  c.globalCompositeOperation = "lighter"; ["#ff4a3d", "#ffd23f", "#3ddc74", "#3f86ff"].forEach((h, i) => { c.strokeStyle = rgba(parse(h), 0.3); c.lineWidth = 0.05; const q = (i - 1.5) * 0.055; c.beginPath(); c.moveTo(0.36, q); c.lineTo(0.5, q * 1.7); c.stroke(); }); c.globalCompositeOperation = "source-over";
+  c.globalCompositeOperation = "lighter"; ["#ff4a3d", "#ffd23f", "#4ee03e", "#3f86ff"].forEach((h, i) => { c.strokeStyle = rgba(parse(h), 0.3); c.lineWidth = 0.05; const q = (i - 1.5) * 0.055; c.beginPath(); c.moveTo(0.36, q); c.lineTo(0.5, q * 1.7); c.stroke(); }); c.globalCompositeOperation = "source-over";
   shape(c, d, grad(c, lx * 0.35, ly * 0.35, -lx * 0.35, -ly * 0.35, "#f4ffff", "#a7dbe6", "#4f8fae"), lw);
   c.save(); c.clip(D(d)); c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 0.075; c.translate(-lx * 0.02, -ly * 0.02); c.stroke(D(d)); c.translate(lx * 0.04, ly * 0.04); c.strokeStyle = "rgba(24,70,104,0.35)"; c.stroke(D(d)); c.restore();
-  // drawn in the glass: what goes in and what comes out
+  // drawn in the glass: what goes in and what comes out (in the safe palette when the colour-blind aid asks for it)
+  const sc = (h: string, k: Color) => (aid() >= 2 ? BEAM[k] : h);
   const flow = (pts: Pt[], col: string, o: number) => { c.strokeStyle = col; c.lineWidth = lw * 1.05; c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); const f = (t * 0.5 + o) % 1; dot(c, lerp(pts[0][0], pts[1][0], f), lerp(pts[0][1], pts[1][1], f), lw * 1.1, "#fff"); };
-  if (e.kind === "combiner") { flow([[-0.22, -0.2], [0.02, 0]], "#ff4a3d", 0); flow([[-0.22, 0.2], [0.02, 0]], "#3f86ff", 0); flow([[0.02, 0], [0.24, 0]], "#d13fc0", 0.5); }
-  else if (e.kind === "splitter") { flow([[-0.24, 0], [-0.04, 0]], "#ffffff", 0); flow([[-0.02, -0.02], [0.24, -0.19]], "#ff4a3d", 0.5); flow([[-0.02, 0], [0.12, 0]], "#1fae58", 0.5); flow([[-0.02, 0.02], [0.24, 0.19]], "#3f86ff", 0.5); }
+  if (e.kind === "combiner") { flow([[-0.22, -0.2], [0.02, 0]], sc("#ff4a3d", "red"), 0); flow([[-0.22, 0.2], [0.02, 0]], sc("#3f86ff", "blue"), 0); flow([[0.02, 0], [0.24, 0]], sc("#d13fc0", "magenta"), 0.5); }
+  else if (e.kind === "splitter") { flow([[-0.24, 0], [-0.04, 0]], "#ffffff", 0); flow([[-0.02, -0.02], [0.24, -0.19]], sc("#ff4a3d", "red"), 0.5); flow([[-0.02, 0], [0.12, 0]], sc("#1fae58", "green"), 0.5); flow([[-0.02, 0.02], [0.24, 0.19]], sc("#3f86ff", "blue"), 0.5); }
   else { flow([[-0.2, 0], [-0.02, 0]], "#23586f", 0); flow([[-0.02, 0], [0.08, -0.12]], "#23586f", 0.5); flow([[-0.02, 0], [0.08, 0.12]], "#23586f", 0.5); }
   if (made() > 0.5) {
     // held in the builders' clamps, which glow where the glass touches them
@@ -693,6 +712,8 @@ export function torch(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     glow(c, ux * 0.18, uy * 0.18, 0.46 * fl, rgb, 0.75); dot(c, ux * 0.19, uy * 0.19, 0.075, rgba(mix(rgb, WHITE, 0.75), 1)); if (!away) drawFlame(c, ux * 0.14, uy * 0.14 + 0.03, 0.085, L.t, e.id);
   });
   glint(c, x + ux * T * 0.2, y - T * 0.12 + uy * T * 0.2, T * 0.14 * fl, 0.75, rgb.join(","));
+  // the colour-blind aid: a coloured lamp's mark on the foot of its stand (plain white light needs none)
+  if (aid() && e.color && e.color !== "white") colorMark(c, e.color, x, y + T * 0.22, T * 0.11);
 }
 
 /** The sun's boat, on its rail: papyrus prow and stern, and the sun itself amidships. */

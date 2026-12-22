@@ -4,6 +4,7 @@ import { Ent, Event, FLOOR, State, WALL, has, tileAt } from "../core/sim";
 import { Q } from "../core/words";
 import { save } from "../save";
 import { drawCat, drawDragonfly, drawFish, drawLizard, drawMoth, drawMouse } from "./creatures";
+import { RoomLife } from "./critters/roomlife";
 import type { Look } from "./sprites";
 import { sign } from "./stone";
 import { rng } from "./theme";
@@ -43,6 +44,8 @@ export class Ambient {
   private cat: { x: number; y: number; s: number } | null = null;
   private fly: { p: P; to: P; wait: number; a: number } | null = null;
   private moths: Moth[] = [];
+  /** Everything else that crawls: snakes, beetles, ants, scorpions, and higher up the ship's own small life. */
+  private life: RoomLife;
   private fish: Fish[] = [];
   // dust, marks and rings
   private grains: Grain[] = [];
@@ -61,7 +64,7 @@ export class Ambient {
   private quake = 40;
   private drip = 3;
 
-  constructor(s: State, readonly seed: number, readonly alien: number) { this.moodsOf(s, -100, 1); this.settle(s); }
+  constructor(s: State, readonly seed: number, readonly alien: number) { this.moodsOf(s, -100, 1); this.settle(s); this.life = new RoomLife(s, seed, alien, save.motes); }
 
   // ------------------------------------------------------------ the poses of the pieces
 
@@ -161,7 +164,7 @@ export class Ambient {
     this.idle = this.him ? this.idle + dt : 0;
     // now and then the whole weight above shifts a little
     this.quake -= dt;
-    if (this.quake < 0) { this.quake = 55 + Math.random() * 60; this.rumble = 1; this.scare = now; }
+    if (this.quake < 0) { this.quake = 55 + Math.random() * 60; this.rumble = 1; this.scare = now; this.life.quake = now; }
     if (this.rumble > 0) {
       if (Math.random() < dt * 14 && this.walls.length) { const [x, y] = any(this.walls), m = mid(x, y); this.trickle(m[0] + (Math.random() - 0.5) * 0.7, m[1] + 0.8, 5, 0.42); }
       this.rumble = Math.max(0, this.rumble - dt / 2.2);
@@ -171,6 +174,7 @@ export class Ambient {
     if (this.prints.length && now - this.prints[0].at > PRINT_LIFE) this.prints.shift();
     const alarm = now - this.scare < 0.5;
     this.runLizard(s, dt, alarm); this.runMouse(s, dt, alarm); this.runMoths(now, dt, alarm); this.runWater(s, now, dt);
+    this.life.update(s, now, dt);
     // higher up, words lift off the walls
     if (this.alien > 0.3 && save.motes && this.walls.length && this.glyphs.length < 3 + this.alien * 5 && Math.random() < dt * (0.2 + this.alien * 0.8)) { const [x, y] = any(this.walls), m = mid(x, y); this.glyphs.push({ x: m[0] + Math.random() * 0.5 - 0.25, y: m[1], at: now, k: Math.floor(Math.random() * 10) }); }
     if (this.glyphs.length && now - this.glyphs[0].at > 5) this.glyphs.shift();
@@ -242,6 +246,7 @@ export class Ambient {
   }
 
   onEvents(s: State, ev: Event[], now: number): void {
+    this.life.onEvents(s, ev, now);
     const pushed = ev.some((e) => e.t === "move" && e.pushed);
     for (const e of ev) {
       if (e.t !== "move" && e.t !== "bump") continue;
@@ -275,6 +280,7 @@ export class Ambient {
       if (p.drag) { c.strokeStyle = `rgba(74,46,14,${0.15 * f})`; c.lineWidth = T * 0.03; c.beginPath(); for (const o of [-0.2, 0.2]) { c.moveTo(X(p.x - cy * o - cx * 0.45), Y(p.y + cx * o * 0.6 - cy * 0.45)); c.lineTo(X(p.x - cy * o + cx * 0.45), Y(p.y + cx * o * 0.6 + cy * 0.45)); } c.stroke(); }
       else { c.fillStyle = `rgba(74,46,14,${0.26 * f})`; c.beginPath(); c.ellipse(X(p.x - cy * 0.05 * p.side), Y(p.y + cx * 0.05 * p.side), T * 0.05, T * 0.024, p.a, 0, TAU); c.fill(); }
     }
+    this.life.drawFloor(c, T, ox, oy, now);
     if (!this.eats && this.pool.length) for (const f of this.fish) drawFish(c, X(f.p[0]), Y(f.p[1]), T * f.size, f.a, now + f.ph, tech);
     for (const r of this.rings) { const u = (now - r.at) / 2; if (u < 0 || u > 1) continue; c.strokeStyle = `rgba(225,246,250,${0.45 * (1 - u)})`; c.lineWidth = Math.max(0.8, T * 0.012); for (const d of [0, 0.3]) if (u > d) { const q = (u - d) * 0.3 * T; c.beginPath(); c.ellipse(X(r.x), Y(r.y), q, q * 0.62, 0, 0, TAU); c.stroke(); } }
     const L = this.lizard; if (L) drawLizard(c, X(L.at[0]), Y(L.at[1]), T, L.a, now, L.run, tech);
@@ -301,6 +307,7 @@ export class Ambient {
     c.save(); c.lineCap = "round";
     for (const p of this.grains) { if (p.life < 0) continue; c.globalAlpha = 1 - Math.pow(p.life / p.max, 4); c.fillStyle = p.col; c.beginPath(); c.arc(X(p.x), Y(p.y), Math.max(0.7, p.r * T), 0, TAU); c.fill(); }
     c.globalAlpha = 1;
+    if (save.motes) this.life.drawAir(c, T, ox, oy, now);
     if (this.fly && !this.eats && this.pool.length) drawDragonfly(c, X(this.fly.p[0]), Y(this.fly.p[1]), T, this.fly.a, now, gap(this.fly.p, this.fly.to) > 0.1);
     if (save.motes && this.lights.length) this.moths.forEach((m, i) => { if (i <= this.lights.length) drawMoth(c, X(m.x), Y(m.y), T, now + m.ph, Math.atan2(m.vy, m.vx), m.sit, tech); });
     if (save.motes && this.glyphs.length) {

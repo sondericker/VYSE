@@ -8,9 +8,11 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { INK, bird, camel, drawVyse, jackal, layer, stars, type Rim } from "../render/introArt";
 import { glow } from "../render/sprites";
+import { actor } from "../render/critters/scenes";
 import { BEAM, FONT_DISPLAY, FONT_TEXT, GOLD, TEAL, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
 import { C, Scene, clamp01, ease, easeOut, goldFill, ornament, spaced, vignette } from "./common";
+import { t as tl, upper } from "../i18n";
 import { paintDuskSky, paintPyramid } from "./intro";
 import { MapScene } from "./map";
 
@@ -208,6 +210,11 @@ export class EndScene implements Scene {
     const rim: Rim = { dx: 1.6, dy: -1.2, color: "rgba(255,190,140,0.55)" };
     camel(c, 210, 722, 2.5, 1, now, ease((t - AT.crack) / 1.6), rim);
     jackal(c, 1085, 722, 2.7, -1, now, burst > 3 ? -0.45 * ease((burst - 3) / 1) : 0, burst > 0 && burst < 3 ? 1 : 0, rim);
+    // a scarab rolls its ball into the sunrise, as Khepri rolls the sun; at the bang it climbs up on top to look
+    {
+      const halt = burst > 0 && burst < 3.2, bx = 470 + Math.min(t, AT.burst) * 7 + Math.max(0, burst - 3.2) * 7;
+      actor(c, "e1scarab", "scarab", bx, 712 + 14 * Math.sin(bx / 150) + 8 * Math.sin(bx / 53 + 1) - 3, 230, 0.5, now, { ink: INK, rim, dance: halt && burst > 0.4 ? 1 : 0 });
+    }
   }
 
   // ------------------------------------------------------------ shots two and three: aboard; the window, then the hosts
@@ -247,6 +254,12 @@ export class EndScene implements Scene {
     // the floor
     c.fillStyle = INK; c.fillRect(-60, 722, 1460, 200);
     c.strokeStyle = rgba(TEAL, 0.3); c.lineWidth = 1.2; c.beginPath(); c.moveTo(-60, 722); c.lineTo(1400, 722); c.stroke();
+    // one of the ship's small creatures has come to the window with him, its eyes up at the glass; when he
+    // understands, they all pull in at once
+    {
+      const sh = t - (AT.window + 3.4), hop = clamp01((t - AT.window - 0.5) / 2.2);
+      actor(c, "e2blinker", "blinker", 1000 - hop * 120, 724, 420, 1, now, { ink: INK, rim: { dx: 2, dy: -1.6, color: "rgba(140,200,255,0.85)" }, face: Math.PI, look: -1.4, fear: sh > 0 && sh < 2.4 ? 1 : 0 });
+    }
 
     // VYSE: the Colonel in his tall hat, one gloved hand flat on the glass, the other on his heart. His monocle is in
     // his eye; when he understands, it drops out and swings on its cord, and his hat gives a little jump.
@@ -297,6 +310,8 @@ export class EndScene implements Scene {
       c.fillStyle = INK; c.beginPath(); c.moveTo(sx, 640); c.quadraticCurveTo(sx - 6, 700, sx + 12, 742); c.lineTo(sx + 26, 738); c.quadraticCurveTo(sx + 10, 700, sx + 18, 640); c.closePath(); c.fill();
       c.strokeStyle = "rgba(230,255,245,0.7)"; c.lineWidth = 1.6; c.strokeRect(sx + 9, 720, 12, 9);
     }
+    // something of theirs, five-legged, picking its way along the table
+    { const k = Math.max(0, t - AT.pan - 1.5), sx = 930 - k * 26 + Math.sin(k * 0.9) * 6; actor(c, "e3skitter", "skitter", sx, 627 + Math.sin(k * 0.5) * 2, 330, 0.45, now, { ink: INK, rim }); }
     // a tray of the rest of the kit, glinting
     c.fillStyle = INK; c.fillRect(1060, 600, 190, 14); c.fillRect(1146, 610, 14, 200);
     c.strokeStyle = "rgba(230,255,245,0.75)"; c.lineWidth = 1.4;
@@ -353,10 +368,10 @@ export class EndScene implements Scene {
     spaced(c, "VYSE", cx, h * 0.45, u * (24 + (1 - easeOut((t - AT.title) / 3)) * 14)); c.shadowBlur = 0;
     ornament(c, cx, h * 0.52, u * 220 * easeOut((t - AT.title - 1) / 1.6), u, ease((t - AT.title - 1) / 1));
     c.globalAlpha = ease((t - AT.title - 2.2) / 1.5); c.font = `italic 500 ${u * 28}px ${FONT_TEXT}`; c.fillStyle = "#e6d8bc";
-    c.fillText("The End", cx, h * 0.585);
+    c.fillText(tl("The End"), cx, h * 0.585);  // i18n: the last words of the ending film, under the title
     c.globalAlpha = ease((t - AT.end) / 1) * (0.45 + 0.3 * Math.sin(now * 2.4));
     c.font = `500 ${u * 11}px ${FONT_DISPLAY}`; c.fillStyle = "#c8bca0";
-    spaced(c, "PRESS ANY KEY", cx, h * 0.87, u * 4.5);
+    spaced(c, upper(tl("Press any key")), cx, h * 0.87, u * 4.5);  // i18n: blinking at the foot of the screen; set in capitals
     c.globalAlpha = 1;
   }
 }

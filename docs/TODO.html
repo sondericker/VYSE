@@ -9,14 +9,14 @@ code{font:.9em Consolas,monospace;background:#eadfc8;padding:0 .25em;border-radi
 input{margin-right:.35rem;vertical-align:-1px}
 </style></head><body>
 <h1>VYSE: to-do list</h1>
-<p>Updated 2026-12-21. Kept up to date as work lands.</p>
+<p>Updated 2026-12-22. Kept up to date as work lands.</p>
 <h2>Being worked on now (no agents running; every floor is built)</h2>
 <ul>
 <li><input type="checkbox" disabled> <b>Floor 5, The Crystal Sanctum:</b> done and in the game: 6 rooms (The Choir, The Watchman, The Far Shore, The Winter Ford, The Scriptorium, and the exam The Crystal Heart). Designer and reviewer have finished. Ideas tried and not built: the relay, and a crystal that argues with itself (notes in scratch/agents/f5 and r5).
 </li>
 <li><input type="checkbox" disabled> <b>Floor 6, Hall of the Sleepers:</b> done and in the game: 6 rooms (The Night Watch, The Long Gallery, The Guest, Night Crossing, The Far Bank, and the exam The Long Night). Designer and reviewer have finished. 6-1 was renamed from Procession so it doesn't clash with floor 8's The Procession. Open, not blocking: the floor is one or two rooms short of the 7–8 aim; The Guest's yellow crystal is decorative; The Long Night ends with 14 presses of E.</li>
 <li><input type="checkbox" disabled> <b>The Apex:</b> done and in the game as floor 9 (one room, 19×13). Solving it plays the launch scene.</li>
-<li><input type="checkbox" disabled> <b>Floor 7, The Shadow Engine:</b> done and in the game: 7 rooms (Silhouette, The Lent Name, The Escapement, Lantern Court, The Ferry Hour, The Sluice, and the exam The Engine Breathes). Designer and reviewer have finished. Owner to judge in play: The Ferry Hour is borderline (you never change a sentence yourself), and Silhouette's last 3 moves are a corridor added for length.</li>
+<li><input type="checkbox" disabled> <b>Floor 7, The Shadow Engine:</b> done and in the game: 7 rooms (Silhouette, The Lent Name, The Escapement, Lantern Court, The Ferry Hour, The Sluice, and the exam The Engine Breathes). Designer and reviewer have finished. Owner to judge in play: The Ferry Hour is borderline (you never change a sentence yourself), and Silhouette's last 3 moves are a corridor added for length. The Sluice (37 moves, harder than the exam): the owner is collecting other players' feedback before deciding whether to ease it; one option is to let you push ROCK in yourself instead of having the automaton shove it.</li>
 <li><input type="checkbox" disabled> <b>Floor 8, The Benben Stair:</b> done and in the game: 5 rooms (The Chart Room, The Reed Bank, The Silt Gallery, The Procession, and the exam The Low Water Rite). Designer and reviewer have finished.</li>
 <li><input type="checkbox" disabled> <b>Artist, second pass:</b> the first pass is done (alien looks for floors 5–8 and the Apex, map halls, and the full launch scene). Now fixing the weak spots and checking the real rooms as they land.
 </li></ul>
@@ -25,13 +25,13 @@ input{margin-right:.35rem;vertical-align:-1px}
 <li><input type="checkbox" disabled> <b>Before release:</b> remove the temporary PLAY INTRO / PLAY ENDING buttons at the top of the title screen (src/ui/title.ts, marked TEMPORARY).</li>
 <li><input type="checkbox" disabled> Solving the Apex now plays the launch scene and returns to the map (done in code; the Apex room now exists, so it needs a play test).
 </li>
-<li><input type="checkbox" disabled> Add each finished floor to the game: <code>src/levels/floorN.ts</code>, registration in <code>TIERS</code>, and move counts in <code>tests/shortest.ts</code>.
+<li><input type="checkbox" checked disabled> Done: add each finished floor to the game: <code>src/levels/floorN.ts</code>, registration in <code>TIERS</code>, and move counts in <code>tests/shortest.ts</code>.
 </li></ul>
 <h2>Floors 0–4</h2>
 <ul>
 <li><input type="checkbox" disabled> Rooms the owner complained about that still have no good replacement:
 <ul>
-<li>The Bronze Gallery (2-2), was The Fork
+<li>The Bronze Gallery (2-2), was The Fork: rebuilt and on the web since 2026-12-22 00:05, waiting for the owner's verdict
 </li>
 <li>The Kiln (3-8)
 </li></ul>
@@ -61,13 +61,13 @@ input{margin-right:.35rem;vertical-align:-1px}
 </li></ul>
 <h2>Builds and release</h2>
 <ul>
-<li><input type="checkbox" disabled> New test build. 17 rooms have changed since the last one.
+<li><input type="checkbox" checked disabled> Done: test builds on the web (2026-12-22 09:25) and the desktop dev copy (2026-12-22 10:26).
 </li>
 <li><input type="checkbox" disabled> Switch the "Every floor open" setting back off by default before any public release.
 </li>
-<li><input type="checkbox" disabled> Commit this work to git when the owner says so. Nothing has been committed since 30fcca1.
+<li><input type="checkbox" disabled> Committed and pushed as aa84e8e on light-grammar (2026-12-22).
 </li>
-<li><input type="checkbox" disabled> Redeploy the web version, which still runs the old square-grid game, when the owner is ready.
+<li><input type="checkbox" disabled> Web version: redeployed by hand to gh-pages with each test build (last 2026-12-22 09:25).
 </li></ul>
 <h2>Docs</h2>
 <ul>
@@ -82,7 +82,7 @@ input{margin-right:.35rem;vertical-align:-1px}
 <ul>
 <li><input type="checkbox" disabled> Leftovers to clean up: the old PDF on the Desktop and the <code>release-b/</code> folder. Look through both and ask before deleting.
 </li>
-<li><input type="checkbox" disabled> Stop the dev server on port 5199 when finished.
+<li><input type="checkbox" checked disabled> Done: dev server on port 5199 stopped.
 </li></ul>
 <h2>SimCaste (separate project)</h2>
 <ul>

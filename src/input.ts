@@ -2,6 +2,7 @@
 // Scenes never see the keys themselves. Each action speaks with one fixed code ("KeyD" walks right, "Enter" chooses),
 // and the bindings say which keys and buttons send it, so a scene keeps working whatever the player has rebound.
 import { save, storeSave } from "./save";
+import { t, tk } from "./i18n";
 
 export type Device = "keys" | "pad";
 /** Walking happens on the hexes of a chamber; menus are everything else. "both" holds everywhere. */
@@ -22,47 +23,56 @@ export interface Action {
   once?: boolean;
 }
 
+// i18n-all: a control in the Controls list (what the key does), and the heading of its group (Walking, In a chamber, Menus). Up-left etc. are the six hex directions; "Straight up" zigzags up a column
 export const ACTIONS: Action[] = [
-  { id: "nw", label: "Up-left", ctx: "walk", code: "KeyQ", keys: ["KeyQ", "Numpad7"], pad: ["b12+b14"], group: "Walking", way: true },
-  { id: "ne", label: "Up-right", ctx: "walk", code: "KeyE", keys: ["KeyE", "Numpad9"], pad: ["b12+b15"], group: "Walking", way: true },
-  { id: "w", label: "Left", ctx: "walk", code: "KeyA", keys: ["KeyA", "ArrowLeft", "Numpad4"], pad: ["b14"], group: "Walking", way: true },
-  { id: "e", label: "Right", ctx: "walk", code: "KeyD", keys: ["KeyD", "ArrowRight", "Numpad6"], pad: ["b15"], group: "Walking", way: true },
-  { id: "sw", label: "Down-left", ctx: "walk", code: "KeyZ", keys: ["KeyZ", "Numpad1"], pad: ["b13+b14"], group: "Walking", way: true },
-  { id: "se", label: "Down-right", ctx: "walk", code: "KeyX", keys: ["KeyX", "Numpad3"], pad: ["b13+b15"], group: "Walking", way: true },
-  { id: "up", label: "Straight up", ctx: "walk", code: "ArrowUp", keys: ["KeyW", "ArrowUp", "Numpad8"], pad: [], group: "Walking", way: true },
-  { id: "down", label: "Straight down", ctx: "walk", code: "ArrowDown", keys: ["KeyS", "ArrowDown", "Numpad2"], pad: [], group: "Walking", way: true },
+  { id: "nw", label: tk("Up-left"), ctx: "walk", code: "KeyQ", keys: ["KeyQ", "Numpad7"], pad: ["b12+b14"], group: tk("Walking"), way: true },
+  { id: "ne", label: tk("Up-right"), ctx: "walk", code: "KeyE", keys: ["KeyE", "Numpad9"], pad: ["b12+b15"], group: tk("Walking"), way: true },
+  { id: "w", label: tk("Left"), ctx: "walk", code: "KeyA", keys: ["KeyA", "ArrowLeft", "Numpad4"], pad: ["b14"], group: tk("Walking"), way: true },
+  { id: "e", label: tk("Right"), ctx: "walk", code: "KeyD", keys: ["KeyD", "ArrowRight", "Numpad6"], pad: ["b15"], group: tk("Walking"), way: true },
+  { id: "sw", label: tk("Down-left"), ctx: "walk", code: "KeyZ", keys: ["KeyZ", "Numpad1"], pad: ["b13+b14"], group: tk("Walking"), way: true },
+  { id: "se", label: tk("Down-right"), ctx: "walk", code: "KeyX", keys: ["KeyX", "Numpad3"], pad: ["b13+b15"], group: tk("Walking"), way: true },
+  { id: "up", label: tk("Straight up"), ctx: "walk", code: "ArrowUp", keys: ["KeyW", "ArrowUp", "Numpad8"], pad: [], group: tk("Walking"), way: true },
+  { id: "down", label: tk("Straight down"), ctx: "walk", code: "ArrowDown", keys: ["KeyS", "ArrowDown", "Numpad2"], pad: [], group: tk("Walking"), way: true },
 
-  { id: "wait", label: "Wait a turn", ctx: "walk", code: "Space", keys: ["Space", "Numpad5"], pad: ["b2"], group: "In a chamber" },
-  { id: "undo", label: "Undo", ctx: "walk", code: "KeyU", keys: ["KeyU", "Backspace"], pad: ["b1"], group: "In a chamber" },
-  { id: "redo", label: "Redo", ctx: "walk", code: "KeyY", keys: ["KeyY"], pad: ["b0"], group: "In a chamber" },
-  { id: "restart", label: "Restart", ctx: "walk", code: "KeyR", keys: ["KeyR"], pad: ["b3"], group: "In a chamber", once: true },
-  { id: "read", label: "Read the light (hold)", ctx: "walk", code: "Tab", keys: ["Tab"], pad: ["b4"], group: "In a chamber" },
-  { id: "turn", label: "Turn a tablet", ctx: "walk", code: "TurnTablet", keys: [], pad: ["b5"], group: "In a chamber", once: true },
-  { id: "notebook", label: "Notebook (also on the map)", ctx: "both", code: "KeyN", keys: ["KeyN"], pad: ["b7", "b8"], group: "In a chamber", once: true },
-  { id: "pause", label: "Menu", ctx: "walk", code: "Escape", keys: ["Escape"], pad: ["b9"], group: "In a chamber", once: true },
+  { id: "wait", label: tk("Wait a turn"), ctx: "walk", code: "Space", keys: ["Space", "Numpad5"], pad: ["b2"], group: tk("In a chamber") },
+  { id: "undo", label: tk("Undo"), ctx: "walk", code: "KeyU", keys: ["KeyU", "Backspace"], pad: ["b1"], group: tk("In a chamber") },
+  { id: "redo", label: tk("Redo"), ctx: "walk", code: "KeyY", keys: ["KeyY"], pad: ["b0"], group: tk("In a chamber") },
+  { id: "restart", label: tk("Restart"), ctx: "walk", code: "KeyR", keys: ["KeyR"], pad: ["b3"], group: tk("In a chamber"), once: true },
+  { id: "examine", label: tk("Examine what he faces"), ctx: "walk", code: "Examine", keys: ["Tab"], pad: ["b5"], group: tk("In a chamber"), once: true },
+  { id: "notebook", label: tk("Notebook (also on the map)"), ctx: "both", code: "KeyN", keys: ["KeyN"], pad: ["b4", "b8"], group: tk("In a chamber"), once: true },
+  { id: "pause", label: tk("Menu"), ctx: "walk", code: "Escape", keys: ["Escape"], pad: ["b9"], group: tk("In a chamber"), once: true },
 
-  { id: "mup", label: "Up", ctx: "menu", code: "ArrowUp", keys: ["ArrowUp", "KeyW", "Numpad8"], pad: ["b12"], group: "Menus" },
-  { id: "mdown", label: "Down", ctx: "menu", code: "ArrowDown", keys: ["ArrowDown", "KeyS", "Numpad2"], pad: ["b13"], group: "Menus" },
-  { id: "mleft", label: "Left", ctx: "menu", code: "ArrowLeft", keys: ["ArrowLeft", "KeyA", "Numpad4"], pad: ["b14"], group: "Menus" },
-  { id: "mright", label: "Right", ctx: "menu", code: "ArrowRight", keys: ["ArrowRight", "KeyD", "Numpad6"], pad: ["b15"], group: "Menus" },
-  { id: "confirm", label: "Choose", ctx: "menu", code: "Enter", keys: ["Enter", "Space", "NumpadEnter", "Numpad5"], pad: ["b0", "b2"], group: "Menus", once: true },
-  { id: "back", label: "Back", ctx: "menu", code: "Escape", keys: ["Escape"], pad: ["b1", "b9"], group: "Menus", once: true },
-  { id: "page", label: "Turn the notebook page (on the map)", ctx: "menu", code: "Tab", keys: ["Tab", "PageDown", "PageUp"], pad: ["b4", "b5"], group: "Menus", once: true },
-  { id: "clear", label: "Clear a binding", ctx: "menu", code: "Clear", keys: ["Delete", "Backspace"], pad: ["b3"], group: "Menus", once: true },
-  { id: "full", label: "Full screen", ctx: "both", code: "Fullscreen", keys: ["KeyF"], pad: [], group: "Menus", once: true },
+  { id: "mup", label: tk("Up"), ctx: "menu", code: "ArrowUp", keys: ["ArrowUp", "KeyW", "Numpad8"], pad: ["b12"], group: tk("Menus") },
+  { id: "mdown", label: tk("Down"), ctx: "menu", code: "ArrowDown", keys: ["ArrowDown", "KeyS", "Numpad2"], pad: ["b13"], group: tk("Menus") },
+  { id: "mleft", label: tk("Left"), ctx: "menu", code: "ArrowLeft", keys: ["ArrowLeft", "KeyA", "Numpad4"], pad: ["b14"], group: tk("Menus") },
+  { id: "mright", label: tk("Right"), ctx: "menu", code: "ArrowRight", keys: ["ArrowRight", "KeyD", "Numpad6"], pad: ["b15"], group: tk("Menus") },
+  { id: "confirm", label: tk("Choose"), ctx: "menu", code: "Enter", keys: ["Enter", "Space", "NumpadEnter", "Numpad5"], pad: ["b0", "b2"], group: tk("Menus"), once: true },
+  { id: "back", label: tk("Back"), ctx: "menu", code: "Escape", keys: ["Escape"], pad: ["b1", "b9"], group: tk("Menus"), once: true },
+  { id: "page", label: tk("Next notebook page"), ctx: "menu", code: "PageDown", keys: ["Tab", "PageDown"], pad: ["b5"], group: tk("Menus"), once: true },
+  { id: "pageback", label: tk("Previous notebook page"), ctx: "menu", code: "PageUp", keys: ["PageUp"], pad: ["b4"], group: tk("Menus"), once: true },
+  { id: "clear", label: tk("Clear a binding"), ctx: "menu", code: "Clear", keys: ["Delete", "Backspace"], pad: ["b3"], group: tk("Menus"), once: true },
+  { id: "full", label: tk("Full screen"), ctx: "both", code: "Fullscreen", keys: ["KeyF"], pad: [], group: tk("Menus"), once: true },
 ];
 export const ACTION: Record<string, Action> = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 /** The most bindings one action can hold. */
 export const MAX = 4;
 /** Without these a controller could not get around the menus, or out of a chamber. */
 const ESSENTIAL = ["confirm", "back", "pause"];
+/** What is said when a key is about to be taken from one of them: whole lines, as each language words them its own way. */
+// i18n-all: refusal in the Controls list: {key} (a key or button name) is the last key left for "choose", "back" or "menu"
+const ONLY_WAY: Record<string, string> = {
+  confirm: tk("{key} is the only way to choose: give it another first"),
+  back: tk("{key} is the only way to back: give it another first"),
+  pause: tk("{key} is the only way to menu: give it another first"),
+};
 
 /** The back buttons, as the four slants they walk when that is turned on. */
+// i18n-all: a controller's back buttons (grip paddles; a Steam Deck's L4 R4 L5 R5), each as: its full name; its short name in the list (a direction); its name inside a sentence, in lower case
 export const PADDLES = [
-  { id: "nw", label: "Back button up-left", way: "nw", deck: "L4" },
-  { id: "ne", label: "Back button up-right", way: "ne", deck: "R4" },
-  { id: "sw", label: "Back button down-left", way: "sw", deck: "L5" },
-  { id: "se", label: "Back button down-right", way: "se", deck: "R5" },
+  { id: "nw", label: tk("Back button up-left"), side: tk("Up-left"), low: tk("back button up-left"), way: "nw", deck: "L4" },
+  { id: "ne", label: tk("Back button up-right"), side: tk("Up-right"), low: tk("back button up-right"), way: "ne", deck: "R4" },
+  { id: "sw", label: tk("Back button down-left"), side: tk("Down-left"), low: tk("back button down-left"), way: "sw", deck: "L5" },
+  { id: "se", label: tk("Back button down-right"), side: tk("Down-right"), low: tk("back button down-right"), way: "se", deck: "R5" },
 ] as const;
 export type PaddleId = (typeof PADDLES)[number]["id"];
 
@@ -134,13 +144,14 @@ export function readPad(on: (i: number) => boolean, walk: boolean): PadRead {
 
 // ---------------------------------------------------------------- names
 
+// i18n-all: the name printed on a keyboard key, in capitals and short (key caps are small): use the usual abbreviation in your language, or keep the English one
 const KEY_NAMES: Record<string, string> = {
-  ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Space: "SPACE", Escape: "ESC", Enter: "ENTER", Tab: "TAB",
-  Backspace: "BKSP", Delete: "DEL", Insert: "INS", Home: "HOME", End: "END", PageUp: "PG UP", PageDown: "PG DN",
+  ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Space: tk("SPACE"), Escape: "ESC", Enter: tk("ENTER"), Tab: "TAB",
+  Backspace: tk("BKSP"), Delete: tk("DEL"), Insert: tk("INS"), Home: tk("HOME"), End: tk("END"), PageUp: tk("PG UP"), PageDown: tk("PG DN"),
   ShiftLeft: "L SHIFT", ShiftRight: "R SHIFT", ControlLeft: "L CTRL", ControlRight: "R CTRL", AltLeft: "L ALT", AltRight: "R ALT",
-  MetaLeft: "L META", MetaRight: "R META", CapsLock: "CAPS", NumpadEnter: "NUM ENTER", NumpadAdd: "NUM +", NumpadSubtract: "NUM -",
+  MetaLeft: "L META", MetaRight: "R META", CapsLock: tk("CAPS"), NumpadEnter: "NUM ENTER", NumpadAdd: "NUM +", NumpadSubtract: "NUM -",
   NumpadMultiply: "NUM *", NumpadDivide: "NUM /", NumpadDecimal: "NUM .", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]",
-  Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backquote: "`", ContextMenu: "MENU", IntlBackslash: "\\",
+  Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backquote: "`", ContextMenu: tk("MENU"), IntlBackslash: "\\",
 };
 const PAD_NAMES = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "VIEW", "MENU", "LS", "RS", "D-PAD ↑", "D-PAD ↓", "D-PAD ←", "D-PAD →", "HOME"];
 const PAD_DIAG: Record<string, string> = { "12+14": "D-PAD ↖", "12+15": "D-PAD ↗", "13+14": "D-PAD ↙", "13+15": "D-PAD ↘" };
@@ -152,11 +163,12 @@ export function label(b: string): string {
   if (!b) return "";
   if (isPad(b)) {
     const n = b.split("+").map((s) => +s.slice(1)).sort((x, y) => x - y);
-    const name = (i: number) => (padInfo.standard && PAD_NAMES[i]) || `BUTTON ${i}`;
+    // i18n: a controller button known only by its number, on a small key cap
+    const name = (i: number) => (padInfo.standard && PAD_NAMES[i]) || t("BUTTON {n}", { n: i });
     if (n.length === 2 && padInfo.standard && PAD_DIAG[n.join("+")]) return PAD_DIAG[n.join("+")];
     return n.map(name).join(" + ");
   }
-  if (KEY_NAMES[b]) return KEY_NAMES[b];
+  if (KEY_NAMES[b]) return t(KEY_NAMES[b]);
   let m = /^Key([A-Z])$/.exec(b); if (m) return m[1];
   m = /^Digit(\d)$/.exec(b); if (m) return m[1];
   m = /^Numpad(\d)$/.exec(b); if (m) return "NUM " + m[1];
@@ -169,7 +181,8 @@ export function short(dev: Device, id: string): string { return first(dev, id).r
 /** The four ways a menu moves, as one prompt: the arrows, or the four keys the player chose. */
 export function arrows(): string {
   const k = ["mup", "mdown", "mleft", "mright"].map((id) => first("keys", id));
-  return k.join("") === "↑↓←→" ? "ARROWS" : k.filter(Boolean).join(" ");
+  // i18n: key cap: the four arrow keys together
+  return k.join("") === "↑↓←→" ? t("ARROWS") : k.filter(Boolean).join(" ");
 }
 
 // ---------------------------------------------------------------- changing a binding
@@ -185,7 +198,7 @@ export function assign(dev: Device, target: { id: string } | { paddle: PaddleId 
   const old = own[slot] ?? "";
   if (old === b) return { ok: true, note: "" };
   const bdev: Device = isPad(b) ? "pad" : "keys";
-  const name = isPaddle ? PADDLES.find((p) => p.id === target.paddle)!.label : ACTION[target.id].label;
+  const name = t(isPaddle ? PADDLES.find((p) => p.id === target.paddle)!.label : ACTION[target.id].label);
   const plans: (() => void)[] = [];
   let note = "", swapped = false;
   // who else has it, where it would clash
@@ -200,9 +213,10 @@ export function assign(dev: Device, target: { id: string } | { paddle: PaddleId 
     const next = list.slice();
     const swap = !swapped && !!old && bdev === (isPad(old) ? "pad" : "keys") && !next.includes(old);
     if (swap) { next[i] = old; swapped = true; } else next.splice(i, 1);
-    if (!next.length && ESSENTIAL.includes(a.id)) return { ok: false, note: `${label(b)} is the only way to ${a.label.toLowerCase()}: give it another first` };
+    if (!next.length && ESSENTIAL.includes(a.id)) return { ok: false, note: t(ONLY_WAY[a.id], { key: label(b) }) };
     plans.push(() => setBinds(bdev, a.id, next));
-    note = swap ? `${label(b)} swapped with ${a.label}` : `${label(b)} taken from ${a.label}`;
+    // i18n: note at the foot of the Controls list after rebinding: {key} is a key or button name, {action} a control's name as in the list
+    note = swap ? t("{key} swapped with {action}", { key: label(b), action: t(a.label) }) : t("{key} taken from {action}", { key: label(b), action: t(a.label) });
   }
   for (const p of PADDLES) {
     if (isPaddle && p.id === target.paddle) continue;
@@ -210,7 +224,8 @@ export function assign(dev: Device, target: { id: string } | { paddle: PaddleId 
     const swap = !swapped && !!old;
     if (swap) swapped = true;
     plans.push(() => setPaddle(p.id, swap ? old : ""));
-    note = `${label(b)} ${swap ? "swapped with" : "taken from"} ${p.label.toLowerCase()}`;
+    // i18n: note after rebinding: {key} is a key or button name, {button} a back button's name inside a sentence
+    note = swap ? t("{key} swapped with {button}", { key: label(b), button: t(p.low) }) : t("{key} taken from {button}", { key: label(b), button: t(p.low) });
   }
   plans.forEach((f) => f());
   if (isPaddle) setPaddle(target.paddle, b);
@@ -225,7 +240,8 @@ export function assign(dev: Device, target: { id: string } | { paddle: PaddleId 
     setBinds(dev, target.id, own);
   }
   storeSave();
-  return { ok: true, note: note || `${name}: ${label(b)}` };
+  // i18n: note after rebinding: the control's name, then its new key
+  return { ok: true, note: note || t("{action}: {key}", { action: name, key: label(b) }) };
 }
 
 /** Takes a binding off; refused when it is the last way to do something the menus need. */
@@ -233,8 +249,10 @@ export function unbind(dev: Device, target: { id: string } | { paddle: PaddleId 
   if ("paddle" in target) { setPaddle(target.paddle, ""); storeSave(); return { ok: true, note: "" }; }
   const list = binds(dev, target.id).slice();
   if (slot >= list.length) return { ok: true, note: "" };
-  if (list.length === 1 && ESSENTIAL.includes(target.id)) return { ok: false, note: `${ACTION[target.id].label} needs at least one` };
+  // i18n: refusal: a control must keep at least one key
+  if (list.length === 1 && ESSENTIAL.includes(target.id)) return { ok: false, note: t("{action} needs at least one", { action: t(ACTION[target.id].label) }) };
   const [gone] = list.splice(slot, 1);
   setBinds(dev, target.id, list); storeSave();
-  return { ok: true, note: `${label(gone)} cleared` };
+  // i18n: note: a key was taken off a control
+  return { ok: true, note: t("{key} cleared", { key: label(gone) }) };
 }

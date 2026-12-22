@@ -5,7 +5,8 @@ import { audio } from "../audio/audio";
 import { ACTION, ACTIONS, Device, MAX, PADDLES, PaddleId, assign, binds, first, label, paddle, unbind } from "../input";
 import { FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, TEAL, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
-import { C, MenuPage, diamond, goldFill, ornament, panel, spaced, spacedLeft } from "./common";
+import { C, MenuPage, diamond, fillFit, fit, goldFill, ornament, panel, spaced, spacedLeft, spacedWidth, wrapLines } from "./common";
+import { t, tk, upper } from "../i18n";
 
 type Row =
   | { kind: "head"; text: string }
@@ -20,8 +21,8 @@ const STEP = 38, HEAD = 46;
 const WAIT = { keys: 7000, pad: 8000, paddle: 12000 };
 
 /** The one line about back buttons that a player on a Steam Deck needs. */
-export const PADDLE_NOTE = "A Steam Deck's L4 R4 L5 R5, or an Elite pad's paddles, reach a browser only when Steam (or the pad's own app) maps them. "
-  + "In Steam's controller settings give each a key (Q E Z X already walk the slants) or a spare button, then press it here.";
+// i18n: a note under "Back buttons" in the controller list. Steam, Steam Deck, Elite and L4 R4 L5 R5 are names; "slants" are the four diagonal directions
+export const PADDLE_NOTE = tk("A Steam Deck's L4 R4 L5 R5, or an Elite pad's paddles, reach a browser only when Steam (or the pad's own app) maps them. In Steam's controller settings give each a key (Q E Z X already walk the slants) or a spare button, then press it here.");
 
 export class BindPage implements MenuPage {
   private rows: Row[] = [];
@@ -47,7 +48,7 @@ export class BindPage implements MenuPage {
       for (const a of ACTIONS) if (a.group === g) this.rows.push({ kind: "act", id: a.id });
     }
     if (dev === "pad") {
-      this.rows.push({ kind: "head", text: "Back buttons" }, { kind: "note", text: PADDLE_NOTE }, { kind: "toggle" });
+      this.rows.push({ kind: "head", text: tk("Back buttons") }, { kind: "note", text: PADDLE_NOTE }, { kind: "toggle" });
       for (const p of PADDLES) this.rows.push({ kind: "paddle", id: p.id });
     }
     this.rows.push({ kind: "back" });
@@ -69,16 +70,18 @@ export class BindPage implements MenuPage {
     return Math.min(MAX, this.list(r).length + 1);
   }
   private name(r: Row) {
-    if (r.kind === "act") return ACTION[r.id].label;
-    if (r.kind === "paddle") return PADDLES.find((p) => p.id === r.id)!.label.replace("Back button ", "");
-    if (r.kind === "toggle") return "Walk the slants";
-    return "Back";
+    if (r.kind === "act") return t(ACTION[r.id].label);
+    if (r.kind === "paddle") return t(PADDLES.find((p) => p.id === r.id)!.side);
+    // i18n: a switch in the controller list: the back buttons walk the four diagonal directions
+    if (r.kind === "toggle") return t("Walk the slants");
+    return t("Back");
   }
   private say(text: string, bad = false) { this.note = { text, at: this.clock, bad }; }
 
   private nextPaddle() {
     const i = this.rows.findIndex((r) => r.kind === "paddle" && !paddle(r.id));
-    if (i < 0) { this.seq = false; this.say("The back buttons walk the four slants"); return; }
+    // i18n: a short note at the foot of the Controls list
+    if (i < 0) { this.seq = false; this.say(t("The back buttons walk the four slants")); return; }
     this.sel = i; this.slot = 0; this.follow = true;
     this.listen();
   }
@@ -96,8 +99,10 @@ export class BindPage implements MenuPage {
         this.listening = null;
         if (!b) {
           audio.sfx("back");
-          this.say(why === "time" ? "Nothing was pressed: left as it was" : "Left as it was");
-          if (paddleRow && this.seq) { this.seq = false; if (!PADDLES.some((p) => paddle(p.id))) this.say("No back buttons heard: map them in Steam, then try again", true); }
+          // i18n: a short note at the foot of the Controls list: no key was pressed in time, or the wait was cancelled
+          this.say(why === "time" ? t("Nothing was pressed: left as it was") : t("Left as it was"));
+          // i18n: a short note at the foot of the Controls list
+          if (paddleRow && this.seq) { this.seq = false; if (!PADDLES.some((p) => paddle(p.id))) this.say(t("No back buttons heard: map them in Steam, then try again"), true); }
           return;
         }
         const target = r.kind === "paddle" ? { paddle: r.id } : { id: (r as { id: string }).id };
@@ -115,7 +120,8 @@ export class BindPage implements MenuPage {
     if (this.slot >= this.list(r).length) return;
     const res = unbind(this.dev, r.kind === "paddle" ? { paddle: r.id } : { id: r.id }, this.slot);
     audio.sfx(res.ok ? "off" : "locked");
-    this.say(res.note || "Cleared", !res.ok);
+    // i18n: a short note: the key was taken off
+    this.say(res.note || t("Cleared"), !res.ok);
     this.slot = Math.min(this.slot, Math.max(0, this.slots(r) - 1));
   }
 
@@ -209,13 +215,16 @@ export class BindPage implements MenuPage {
     c.font = `600 ${u * 28}px ${FONT_DISPLAY}`;
     c.fillStyle = goldFill(c, ty, u * 28);
     c.shadowColor = rgba(GOLD, 0.45); c.shadowBlur = u * 18;
-    spaced(c, this.dev === "keys" ? "KEYBOARD" : "CONTROLLER", cx, ty, u * 9);
+    // i18n: the heading of the Controls list, in capitals
+    const head = upper(this.dev === "keys" ? t("Keyboard") : t("Controller"));
+    spaced(c, head, cx, ty, u * 9 * fit(c, head, pw - u * 40, u * 9));
     c.shadowBlur = 0;
     ornament(c, cx, ty + u * 32, u * 170, u, 1);
     c.font = `italic 500 ${u * 16}px ${FONT_TEXT}`;
     c.fillStyle = "rgba(226,212,184,0.72)";
-    const sub = this.dev === "keys" ? "Choose a line and a slot, then press the key you want. Up to four keys for each."
-      : "Choose a line and a slot, then press the button. Hold two together for a pair. Either stick always walks.";
+    // i18n: under the heading of the Controls list: how to rebind (a line is a control, its slots hold its keys)
+    const sub = this.dev === "keys" ? t("Choose a line and a slot, then press the key you want. Up to four keys for each.")
+      : t("Choose a line and a slot, then press the button. Hold two together for a pair. Either stick always walks.");  // i18n: under the heading of the controller list: how to rebind; a pair is two buttons held together
     const subLines = wrap(c, sub, pw - u * 60);
     subLines.forEach((l, i) => c.fillText(l, cx, ty + u * (60 + i * 19)));
 
@@ -229,7 +238,7 @@ export class BindPage implements MenuPage {
     const noteLines = new Map<number, string[]>();
     let y = 0;
     this.rows.forEach((r, i) => {
-      const hgt = r.kind === "head" ? HEAD * u : r.kind === "note" ? (() => { const ls = wrap(c, r.text, rx - lx); noteLines.set(i, ls); return (ls.length * 17 + 8) * u; })() : r.kind === "back" ? STEP * u * 1.5 : STEP * u;
+      const hgt = r.kind === "head" ? HEAD * u : r.kind === "note" ? (() => { const ls = wrap(c, t(r.text), rx - lx); noteLines.set(i, ls); return (ls.length * 17 + 8) * u; })() : r.kind === "back" ? STEP * u * 1.5 : STEP * u;
       ys.push(y + hgt / 2); hs.push(hgt); y += hgt;
     });
     const total = y, view = bottom - top;
@@ -273,7 +282,7 @@ export class BindPage implements MenuPage {
       if (r.kind === "head") {
         c.font = `600 ${u * 12}px ${FONT_DISPLAY}`;
         c.fillStyle = rgba("#7fd9cc", 0.9);
-        const tw = spacedLeft(c, r.text.toUpperCase(), lx, yy + u * 8, u * 3.5);
+        const tw = spacedLeft(c, upper(t(r.text)), lx, yy + u * 8, u * 3.5);
         const g = c.createLinearGradient(lx + tw + u * 14, 0, rx, 0);
         g.addColorStop(0, rgba(TEAL, 0.4)); g.addColorStop(1, rgba(TEAL, 0));
         c.fillStyle = g; c.fillRect(lx + tw + u * 14, yy + u * 8 - Math.max(1, u) / 2, rx - lx - tw - u * 14, Math.max(1, u * 0.9));
@@ -293,21 +302,22 @@ export class BindPage implements MenuPage {
       c.shadowColor = rgba(GOLD, 0.7 * gl); c.shadowBlur = u * 14 * gl;
       if (r.kind === "back") {
         c.textAlign = "center";
-        const tw = spaced(c, "BACK", cx, yy, u * 5);
+        const tw = spaced(c, upper(t("Back")), cx, yy, u * 5);
         c.shadowBlur = 0;
         if (gl > 0.05) for (const s of [-1, 1]) { c.fillStyle = rgba(GOLD, gl); diamond(c, cx + s * (tw / 2 + u * 26 + Math.sin(now * 2.6) * u * 2.5), yy, u * 4.6); c.fill(); }
         this.boxes.push({ row: i, slot: -1, x: px, y: yy - hh / 2, w: pw, h: hh });
         return;
       }
       c.textAlign = "left";
-      spacedLeft(c, this.name(r).toUpperCase(), lx, yy, sp);
+      const name = upper(this.name(r));
+      spacedLeft(c, name, lx, yy, sp * fit(c, name, sx - lx - u * 12, sp));
       c.shadowBlur = 0;
       if (gl > 0.05) { c.fillStyle = rgba(GOLD, gl); diamond(c, lx - u * 14 - Math.sin(now * 2.6) * u * 2, yy, u * 4); c.fill(); }
       this.boxes.push({ row: i, slot: -1, x: px, y: yy - hh / 2, w: pw, h: hh });
       if (r.kind === "toggle") {
         c.font = `500 ${size * 0.82}px ${FONT_DISPLAY}`;
         c.fillStyle = rgba(on ? TEAL : "#6fb9ae", 0.62 + 0.38 * gl);
-        spacedLeft(c, save.backDiag ? "ON" : "OFF", sx, yy + u * 0.5, u * 2.5);
+        spacedLeft(c, upper(save.backDiag ? t("On") : t("Off")), sx, yy + u * 0.5, u * 2.5);
         return;
       }
       // the slots
@@ -317,10 +327,12 @@ export class BindPage implements MenuPage {
       for (let k = 0; k < n; k++) {
         const b = list[k] ?? "", waiting = !!this.listening && this.listening.row === i && this.listening.slot === k;
         const chosen = on && this.slot === k;
-        const text = waiting ? "PRESS" + ".".repeat(1 + (Math.floor(now * 3) % 3)) : b ? label(b) : "+";
+        // i18n: in a key slot while it waits for a key, followed by dots; keep very short
+        const press = upper(t("Press"));
+        const text = waiting ? press + ".".repeat(1 + (Math.floor(now * 3) % 3)) : b ? label(b) : "+";
         let fs = u * 11;
         c.font = `700 ${fs}px ${FONT_MONO}`;
-        let tw = c.measureText(waiting ? "PRESS..." : text).width;
+        let tw = c.measureText(waiting ? press + "..." : text).width;
         const room = lim - x - (n - k - 1) * u * 62;
         if (tw + u * 22 > room && room > u * 40) { fs *= (room - u * 22) / tw; c.font = `700 ${fs}px ${FONT_MONO}`; tw = c.measureText(text).width; }
         const bw = Math.max(u * 58, tw + u * 22), bh = u * 26, by = yy - bh / 2;
@@ -366,11 +378,12 @@ export class BindPage implements MenuPage {
       c.globalAlpha = Math.min(1, (4 - (now - this.note.at)) / 0.6);
       c.font = `italic 500 ${u * 16}px ${FONT_TEXT}`; c.textAlign = "center";
       c.fillStyle = this.note.bad ? "#ff9a7a" : "#9fe8dc";
-      c.fillText(this.note.text, cx, bottom + u * (narrow ? 22 : 20), pw - u * 40);
+      fillFit(c, this.note.text, cx, bottom + u * (narrow ? 22 : 20), pw - u * 40);
       c.globalAlpha = 1;
     }
-    const hints: [string, string][] = app.input === "touch" ? [["TAP", "CHANGE"]]
-      : [[first(app.input === "pad" ? "pad" : "keys", "confirm"), "CHANGE"], [first(app.input === "pad" ? "pad" : "keys", "clear"), "CLEAR"], [first(app.input === "pad" ? "pad" : "keys", "back"), "BACK"]];
+    // i18n: key hints at the foot of the Controls list: a key cap, then what it does; "TAP" is written on a key cap on touch screens
+    const hints: [string, string][] = app.input === "touch" ? [[t("TAP"), t("Change")]]
+      : [[first(app.input === "pad" ? "pad" : "keys", "confirm"), t("Change")], [first(app.input === "pad" ? "pad" : "keys", "clear"), t("Clear")], [first(app.input === "pad" ? "pad" : "keys", "back"), t("Back")]];
     footHints(c, u, cx, narrow ? fy + u * 6 : fy, hints.filter(([k]) => k));
 
     if (this.listening) this.drawListen(c, W, H, u, now, px, pw);
@@ -382,21 +395,26 @@ export class BindPage implements MenuPage {
     const left = Math.max(0, (L.until - performance.now()) / 1000), whole = (L.until - L.start) / 1000;
     const bw = Math.min(pw - u * 40, u * 560), x0 = W / 2 - bw / 2;
     c.font = `italic 500 ${u * 15}px ${FONT_TEXT}`;
-    const extra = paddleRow ? wrap(c, "Nothing happens? The browser cannot see that button yet: map it in Steam first, to a key or a spare button.", bw - u * 60) : [];
+    // i18n: help while waiting for a back button: Steam is a name
+    const extra = paddleRow ? wrap(c, t("Nothing happens? The browser cannot see that button yet: map it in Steam first, to a key or a spare button."), bw - u * 60) : [];
     const bh = u * (176 + (extra.length ? 24 + extra.length * 19 : 0)), y0 = H / 2 - bh / 2;
     c.fillStyle = "rgba(2,3,8,0.5)"; c.fillRect(px, 0, pw, H);
     panel(c, x0, y0, bw, bh, u, 1);
     c.textAlign = "center"; c.textBaseline = "middle";
     c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.9);
-    spaced(c, paddleRow ? "PRESS THE BACK BUTTON FOR" : this.dev === "keys" ? "PRESS A KEY FOR" : "PRESS A BUTTON FOR", W / 2, y0 + u * 34, u * 3.5);
+    // i18n: heading of the box that waits for a key; the control's name follows on the next line, large
+    const ask = upper(paddleRow ? t("Press the back button for") : this.dev === "keys" ? t("Press a key for") : t("Press a button for"));
+    spaced(c, ask, W / 2, y0 + u * 34, u * 3.5 * fit(c, ask, bw - u * 40, u * 3.5));
     c.font = `600 ${u * 26}px ${FONT_DISPLAY}`;
     c.fillStyle = goldFill(c, y0 + u * 68, u * 26, 1); c.shadowColor = rgba(GOLD, 0.6); c.shadowBlur = u * 16;
-    spaced(c, this.name(r).toUpperCase(), W / 2, y0 + u * 68, u * 5);
+    const name = upper(this.name(r));
+    spaced(c, name, W / 2, y0 + u * 68, u * 5 * fit(c, name, bw - u * 40, u * 5));
     c.shadowBlur = 0;
     if (paddleRow) {
       // which grip button that is on a Steam Deck, as most players with back buttons will be holding one
       c.font = `600 ${u * 10}px ${FONT_DISPLAY}`; c.fillStyle = rgba(GOLD, 0.6);
-      spaced(c, `ON A STEAM DECK, ${PADDLES.find((p) => p.id === r.id)!.deck}`, W / 2, y0 + u * 90, u * 2.5);
+      // i18n: in the waiting box: which grip button that is on a Steam Deck; {button} is L4, R4, L5 or R5
+      spaced(c, upper(t("On a Steam Deck, {button}", { button: PADDLES.find((p) => p.id === r.id)!.deck })), W / 2, y0 + u * 90, u * 2.5);
     }
     // the time left, as a ring running down
     const ry = y0 + u * (paddleRow ? 118 : 108);
@@ -409,10 +427,11 @@ export class BindPage implements MenuPage {
     // buttons for the pointer, and the keys that do the same
     const by = y0 + bh - u * 34, kb = u * 120, kh = u * 28;
     this.buttons = [];
-    const items: ["clear" | "cancel", string][] = [["clear", "CLEAR"], ["cancel", app.input === "keys" ? "CANCEL  ·  ESC" : "CANCEL"]];
+    // i18n: the two buttons of the waiting box: take the key off, or stop waiting
+    const items: ["clear" | "cancel", string][] = [["clear", upper(t("Clear"))], ["cancel", upper(t("Cancel")) + (app.input === "keys" ? "  ·  ESC" : "")]];
     items.forEach(([what, text], i) => {
       c.font = `600 ${u * 11}px ${FONT_DISPLAY}`;
-      const w = Math.max(kb, c.measureText(text).width + u * 40), x = W / 2 + (i === 0 ? -w - u * 8 : u * 8);
+      const w = Math.max(kb, spacedWidth(c, text, u * 2) + u * 14), x = W / 2 + (i === 0 ? -w - u * 8 : u * 8);
       c.beginPath(); c.roundRect(x, by - kh / 2, w, kh, u * 4);
       c.fillStyle = rgba(GOLD, 0.07); c.fill(); c.strokeStyle = rgba(GOLD, 0.42); c.lineWidth = Math.max(1, u); c.stroke();
       c.fillStyle = rgba(GOLD, 0.9); spaced(c, text, x + w / 2, by + u * 0.5, u * 2);
@@ -436,23 +455,15 @@ export function capText(c: C, text: string, x: number, y: number, fs: number) {
 }
 
 /** Words broken into lines no wider than `max`, with the canvas's current font. */
-function wrap(c: C, text: string, max: number): string[] {
-  const out: string[] = [];
-  let line = "";
-  for (const w of text.split(" ")) {
-    const t = line ? line + " " + w : w;
-    if (c.measureText(t).width > max && line) { out.push(line); line = w; } else line = t;
-  }
-  if (line) out.push(line);
-  return out;
-}
+const wrap = wrapLines;
 
-/** Key caps with their meaning, centred on cx. */
+/** Key caps with their meaning (set here in capitals), centred on cx. */
 function footHints(c: C, u: number, cx: number, y: number, items: [string, string][]) {
   c.textBaseline = "middle"; c.textAlign = "left";
-  const parts = items.map(([k, what]) => {
+  const parts = items.map(([k, said]) => {
+    const what = upper(said);
     c.font = `700 ${u * 10}px ${FONT_MONO}`; const kw = Math.max(u * 22, c.measureText(k).width + u * 14);
-    c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`; const ww = c.measureText(what).width + what.length * u * 1.4;
+    c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`; const ww = spacedWidth(c, what, u * 1.4) + u * 1.4;
     return { k, what, kw, ww };
   });
   const total = parts.reduce((s, p) => s + p.kw + u * 8 + p.ww, 0) + (parts.length - 1) * u * 24;

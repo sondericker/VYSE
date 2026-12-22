@@ -26,8 +26,21 @@ export interface SaveData {
   keys?: Record<string, string[]>; // action id -> keyboard codes, where the player has changed them (see src/input.ts)
   pad?: Record<string, string[]>;  // action id -> controller buttons, as "b0" or "b12+b14"
   backDiag?: boolean;              // the back buttons walk the four slants
+  colorAid?: number;               // 0 off, 1 symbols on every coloured light, 2 symbols and a colour-blind-safe palette
+  lang?: string;                   // language code ("en", "es" ...); missing = follow the browser
   paddles?: Record<string, string>; // nw ne sw se -> the button ("b17") or key ("KeyQ") each back button sends
+  slot?: number;                   // the save slot in use, 0..SLOTS-1
+  time?: number;                   // seconds played in this slot
+  savedAt?: number;                // when this slot's progress last changed (ms since 1970)
 }
+
+/** How many save slots there are. */
+export const SLOTS = 3;
+/** The parts of a save that belong to one slot; everything else (sound, controls, language ...) is shared. */
+const PROGRESS = ["solved", "last", "stairs", "ended", "seen", "used", "names", "law", "marks", "time", "savedAt"] as const;
+/** What says the slot has moved on: not the clock, nor the room marks a new build of the game rewrites. */
+const MOVED = PROGRESS.filter((k) => k !== "time" && k !== "savedAt" && k !== "marks");
+const slotKey = (i: number) => `vyse.slot.${i}`;
 
 const KEY = "vyse.save.v2"; // the square-floor game kept its progress under another name
 const fresh = (): SaveData => ({
@@ -38,13 +51,50 @@ const fresh = (): SaveData => ({
 
 export let save: SaveData = fresh();
 
+const pick = (o: any, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+const freshProgress = () => ({ ...pick(fresh(), PROGRESS), time: 0, savedAt: undefined, marks: undefined });
+
 export function loadSave() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) save = { ...fresh(), ...JSON.parse(raw) };
+    const i = save.slot = Math.max(0, Math.min(SLOTS - 1, save.slot ?? 0));
+    const slot = localStorage.getItem(slotKey(i));
+    // a save from before there were slots keeps its progress in the main record: it becomes the first slot
+    if (slot) Object.assign(save, freshProgress(), JSON.parse(slot));
+    else if (raw && started(save)) save.savedAt ??= Date.now();
   } catch { /* private mode: play without saving */ }
   gates.open = !!save.openAll;
   forgetRebuilt();
+}
+
+/** Has this progress gone anywhere yet? */
+const started = (p: Partial<SaveData>) => Object.keys(p.solved ?? {}).length > 0 || !!p.last || !!p.ended;
+
+export interface SlotInfo { slot: number; started: boolean; rooms: number; floor: number; ended: boolean; time: number; savedAt: number }
+/** What each slot holds, for the list of saves. */
+export function slots(): SlotInfo[] {
+  return Array.from({ length: SLOTS }, (_, i) => {
+    let p: Partial<SaveData> = {};
+    if (i === save.slot) p = save;
+    else try { p = JSON.parse(localStorage.getItem(slotKey(i)) ?? "{}"); } catch { /* unreadable: empty */ }
+    const ids = Object.keys(p.solved ?? {}), floors = [...ids, p.last ?? ""].map((id) => parseInt(id)).filter((n) => !Number.isNaN(n));
+    return { slot: i, started: started(p), rooms: ids.length, floor: floors.length ? Math.max(...floors) : 0, ended: !!p.ended, time: p.time ?? 0, savedAt: p.savedAt ?? 0 };
+  });
+}
+/** Play in slot i from now on. */
+export function useSlot(i: number) {
+  storeSave();
+  save.slot = i;
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem(slotKey(i)) ?? "{}"); } catch { /* empty */ }
+  Object.assign(save, freshProgress(), p);
+  forgetRebuilt();
+}
+/** Empty slot i. */
+export function eraseSlot(i: number) {
+  if (i === save.slot) { resetSave(); return; }
+  try { localStorage.removeItem(slotKey(i)); } catch { /* ignore */ }
 }
 
 /** The parts of a room that make the puzzle: a new name or hint changes nothing, a new map or legend does. */
@@ -69,10 +119,18 @@ function forgetRebuilt() {
   storeSave();
 }
 export function storeSave() {
-  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* ignore */ }
+  try {
+    const i = save.slot ?? 0, key = slotKey(i), prev = localStorage.getItem(key);
+    const moved = JSON.stringify(pick(save, MOVED));
+    if (started(save) && (!prev || JSON.stringify(pick(JSON.parse(prev), MOVED)) !== moved)) save.savedAt = Date.now();
+    const settings: any = { ...save };
+    for (const k of PROGRESS) delete settings[k];
+    localStorage.setItem(KEY, JSON.stringify(settings));
+    localStorage.setItem(key, JSON.stringify(pick(save, PROGRESS)));
+  } catch { /* ignore */ }
 }
+/** Start this slot over; the settings stay. */
 export function resetSave() {
-  const { solved: _s, last: _l, stairs: _t, ended: _e, seen: _a, used: _u, names: _n, law: _w, ...settings } = save;
-  save = { ...fresh(), ...settings };
-  storeSave();
+  Object.assign(save, freshProgress());
+  forgetRebuilt();
 }

@@ -5,10 +5,12 @@ import { Ent } from "../core/sim";
 import { Q } from "../core/words";
 import { TIERS, Tier, roomOpen, tierOpen } from "../levels";
 import { drawEnt } from "../render/sprites";
+import { hallLife } from "../render/critters/scenes";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
 import { arrows, first } from "../input";
-import { C, Scene, body, clamp01, diamond, drawSky, ease, easeOut, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
+import { C, Scene, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
+import { andList, t, upper } from "../i18n";
 import { Notebook } from "./notebook";
 import { PlayScene } from "./play";
 import { TitleScene } from "./title";
@@ -89,6 +91,7 @@ function buildStone(u: number) {
 }
 
 export class MapScene implements Scene {
+  readonly counts = true;
   private t = 0;
   private r = 0;
   private camY = 0;
@@ -143,7 +146,8 @@ export class MapScene implements Scene {
       if (tier.n > 0 && tierOpen(tier.n, save.solved) && !save.stairs.includes(tier.n)) {
         save.stairs.push(tier.n); storeSave();
         if (save.openAll) continue;
-        this.banner = `The stair to ${tier.name} is open`;
+        // i18n: a banner across the map when a floor opens; {floor} is the floor's name
+        this.banner = t("The stair to {floor} is open", { floor: t(tier.name) });
         this.bannerAt = app.now + 0.5;
         audio.sfx("stair");
       }
@@ -339,14 +343,16 @@ export class MapScene implements Scene {
       const sx = X(this.seek.x), sy = Y(this.seek.y);
       const T = u * 54;
       c.save(); c.globalCompositeOperation = "lighter";
-      const lg = c.createRadialGradient(sx, sy - T * 0.45, 0, sx, sy - T * 0.45, T * 1.7);
-      lg.addColorStop(0, "rgba(255,206,130,0.2)"); lg.addColorStop(1, "rgba(255,206,130,0)");
-      c.fillStyle = lg; c.fillRect(sx - T * 2, sy - T * 2.4, T * 4, T * 4);
+      // his torch: a warm pool that breathes with the flame
+      const fl = 1 + 0.08 * Math.sin(now * 13) + 0.05 * Math.sin(now * 23.7) + 0.04 * Math.sin(now * 4.1), R = T * 2.5 * fl;
+      const lg = c.createRadialGradient(sx, sy - T * 0.45, 0, sx, sy - T * 0.45, R);
+      lg.addColorStop(0, `rgba(255,200,120,${0.34 * fl})`); lg.addColorStop(0.35, `rgba(255,170,90,${0.14 * fl})`); lg.addColorStop(1, "rgba(255,160,80,0)");
+      c.fillStyle = lg; c.fillRect(sx - R, sy - T * 0.45 - R, R * 2, R * 2);
       c.restore();
       // a shadow underfoot
       c.fillStyle = "rgba(0,0,0,0.4)";
       c.beginPath(); c.ellipse(sx, sy + u * 1.5, T * 0.26, T * 0.055, 0, 0, 6.283); c.fill();
-      const me = { id: 1, kind: "vyse", x: 0, y: 0, dir: this.seekDir, props: Q.I, given: 0, neg: 0 } as Ent;
+      const me = { id: 1, kind: "vyse", x: Math.floor(this.stride), y: 0, dir: this.seekDir, props: Q.I, given: 0, neg: 0 } as Ent;
       const idle = Math.sin(now * 1.8) * u * 0.8 * (1 - this.walking);
       drawEnt(c, me, sx, sy - T * 0.38 + idle, T, { t: now, alpha: 1, moving: this.walking > 0.3 ? this.stride % 1 : 0 });
       c.globalAlpha = 1;
@@ -416,10 +422,12 @@ export class MapScene implements Scene {
     c.setLineDash([]);
     c.textBaseline = "middle"; c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(214,200,172,0.26)";
-    spacedLeft(c, `FLOOR ${tier.n}`, x0 + u * 16, y0 + u * 17, u * 2.2);
+    // i18n: a floor's number, cut over its hall on the map (set in capitals)
+    spacedLeft(c, upper(t("Floor {n}", { n: tier.n })), x0 + u * 16, y0 + u * 17, u * 2.2);
     c.textAlign = "center"; body(c, u, 17, true);
     c.fillStyle = "rgba(214,200,172,0.3)";
-    c.fillText("still buried", (x0 + x1) / 2, (y0 + yF) / 2 + u * 4);
+    // i18n: a hall of the pyramid not yet dug out
+    fillFit(c, t("still buried"), (x0 + x1) / 2, (y0 + yF) / 2 + u * 4, x1 - x0 - u * 30);
   }
 
   // ------------------------------------------------------------ a hall behind a stair that has not opened
@@ -482,7 +490,8 @@ export class MapScene implements Scene {
     c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 9, u * 4); c.stroke();
     c.textBaseline = "middle"; c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(214,200,172,0.36)";
-    spacedLeft(c, `FLOOR ${tier.n}  ·  SEALED`, x0 + u * 16, y0 + u * 17, u * 2.2);
+    // i18n: over a hall whose stair has not opened yet
+    spacedLeft(c, upper(t("Floor {n}", { n: tier.n })) + "  ·  " + upper(t("Sealed")), x0 + u * 16, y0 + u * 17, u * 2.2);
     const below = TIERS[tier.n - 1];
     const need = Math.min(below.need, below.rooms.length);
     const lit = below.rooms.filter((q) => q.id in save.solved).length;
@@ -490,9 +499,13 @@ export class MapScene implements Scene {
     c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = u * 8;
     c.fillStyle = "rgba(226,212,184,0.62)";
     // a chamber the stair insists on is named, so "6 of 6" never sits under a sealed stair unexplained
-    const must = below.rooms.filter((q) => q.required && !(q.id in save.solved)).map((q) => q.name);
-    const text = lit >= need && must.length ? `The stair waits for ${must.join(" and ")}` : `Light ${need} chambers of ${below.name} to open the stair  ·  ${Math.min(lit, need)} of ${need}${must.length ? `, and ${must.join(" and ")}` : ""}`;
-    c.fillText(text, (x0 + x1) / 2, y0 + u * 34);
+    const must = andList(below.rooms.filter((q) => q.required && !(q.id in save.solved)).map((q) => t(q.name)));
+    const v = { need, floor: t(below.name), lit: Math.min(lit, need), rooms: must };
+    // i18n: under a sealed hall: {rooms} is a room name (or several joined by "{a} and {b}"), {floor} a floor name, {need} the rooms needed (2 or more), {lit} how many are lit so far
+    const text = lit >= need && must ? t("The stair waits for {rooms}", v)
+      : must ? t("Light {need} chambers of {floor} to open the stair  ·  {lit} of {need}, and {rooms}", v)  // i18n: under a sealed hall: {need} rooms of the floor below ({floor}) must be lit (solved) to open its stair, {lit} are; {rooms} also must be (a room name, or several joined by "{a} and {b}")
+      : t("Light {need} chambers of {floor} to open the stair  ·  {lit} of {need}", v);  // i18n: under a sealed hall: {need} rooms (2 or more) of the floor below, {floor}, must be lit (solved) to open its stair; {lit} are so far
+    fillFit(c, text, (x0 + x1) / 2, y0 + u * 34, x1 - x0 - u * 30);
     c.shadowBlur = 0;
   }
 
@@ -778,6 +791,7 @@ export class MapScene implements Scene {
       c.fillRect(mx, my, lw(1.2), lw(1.2));
     }
     c.globalCompositeOperation = "source-over";
+    hallLife(c, tier.n, A, x0, x1, y0, frieze, yF, u, now, dxs, here ? X(this.seek.x) : NaN);
     if (!here) { c.fillStyle = "rgba(6,5,10,0.34)"; c.fillRect(x0, y0, x1 - x0, yF - y0 + u * 10); }
     c.restore();
 
@@ -789,11 +803,12 @@ export class MapScene implements Scene {
     c.textBaseline = "middle"; c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`;
     c.fillStyle = rgba(TEAL, here ? 0.9 : 0.4);
-    const tw = spacedLeft(c, `FLOOR ${tier.n}`, x0 + u * 16, y0 + u * 14.5, u * 2.2);
+    const tw = spacedLeft(c, upper(t("Floor {n}", { n: tier.n })), x0 + u * 16, y0 + u * 14.5, u * 2.2);
     c.fillStyle = rgba(GOLD, here ? 0.6 : 0.3);
     diamond(c, x0 + u * 16 + tw + u * 11, y0 + u * 14, u * 2.4); c.fill();
     c.fillStyle = rgba(GOLD, here ? 0.95 : 0.45);
-    spacedLeft(c, tier.name.toUpperCase(), x0 + u * 16 + tw + u * 22, y0 + u * 14.5, u * 2.2);
+    const hall = upper(t(tier.name));
+    spacedLeft(c, hall, x0 + u * 16 + tw + u * 22, y0 + u * 14.5, u * 2.2 * fit(c, hall, x1 - x0 - tw - u * 60, u * 2.2));
 
     // numerals under the doors
     c.textAlign = "center"; c.font = `600 ${u * 8.5}px ${FONT_DISPLAY}`;
@@ -920,15 +935,20 @@ export class MapScene implements Scene {
     const k = ease((now - this.selAt) / 0.28);
     c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.92);
-    spacedLeft(c, `FLOOR ${tier.n}  ·  ${tier.name.toUpperCase()}  ·  CHAMBER ${ROMAN[this.r] ?? this.r + 1}`, tx, sy + u * 26, u * 2.2);
+    // i18n: over the chosen room's name: {n} is a Roman numeral
+    const where = upper(t("Floor {n}", { n: tier.n })) + "  ·  " + upper(t(tier.name)) + "  ·  " + upper(t("Chamber {n}", { n: ROMAN[this.r] ?? this.r + 1 }));
+    spacedLeft(c, where, tx, sy + u * 26, u * 2.2 * fit(c, where, (narrow ? w - u * 30 : w - u * 230) - tx, u * 2.2));
     c.globalAlpha = k;
     const slide = (1 - k) * u * 8;
     c.font = `600 ${u * 27}px ${FONT_DISPLAY}`;
     c.fillStyle = goldFill(c, sy + u * 56, u * 27);
-    const nw = spacedLeft(c, def.name.toUpperCase(), tx + slide, sy + u * 56, u * 2.5);
+    const title = upper(t(def.name)), tk2 = fit(c, title, (narrow ? w - u * 60 : w * 0.55) - tx, u * 2.5);
+    const nw = spacedLeft(c, title, tx + slide, sy + u * 56, u * 2.5 * tk2);
     const best = save.solved[def.id];
     body(c, u, 19, true); c.fillStyle = "rgba(232,218,190,0.8)";
-    c.fillText(best !== undefined ? `lit in ${best} moves` : !roomOpen(def.id, save.solved) ? "barred, for now" : def.exam ? "the trial of this floor, unlit" : "unlit", tx + slide + nw + u * 20, sy + u * 58);
+    // i18n: after the chosen room's name on the map: solved in {n} moves, still locked, the floor's final test, or not yet solved (to light a room is to solve it)
+    const state = best !== undefined ? t("lit in {n} moves", { n: best }) : !roomOpen(def.id, save.solved) ? t("barred, for now") : def.exam ? t("the trial of this floor, unlit") : t("unlit");
+    fillFit(c, state, tx + slide + nw + u * 20, sy + u * 58, Math.max(u * 80, (narrow ? w - u * 30 : w - u * 230) - (tx + slide + nw + u * 20)));
     c.globalAlpha = 1;
     // one lozenge for each chamber of the floor
     const y2 = sy + u * 88;
@@ -946,12 +966,16 @@ export class MapScene implements Scene {
     c.font = `500 ${u * 10}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(206,194,166,0.7)";
     const stairOpen = tier.n < TIERS.length - 1 && this.open(tier.n + 1);
     const must = lit >= need ? tier.rooms.find((q) => q.required && !(q.id in save.solved))?.name : undefined;
-    const note = `${lit} OF ${tier.rooms.length} LIT   ·   ` + (stairOpen ? "THE STAIR IS OPEN" : must ? `${must.toUpperCase()} OPENS THE STAIR` : lit >= need ? "THE STAIR GOES ON INTO SAND" : `${need - lit} MORE OPEN THE STAIR`);
-    spacedLeft(c, note, tx + tier.rooms.length * u * 15 + u * 14, y2 + u * 0.5, u * 1.6);
+    // i18n: the floor's progress at the foot of the map, set in capitals: rooms lit (solved), then the state of the stair up; {room} is a room name, {n} how many more rooms are needed
+    const note = upper(t("{lit} of {total} lit", { lit, total: tier.rooms.length }) + "   ·   " + (stairOpen ? t("The stair is open") : must ? t("{room} opens the stair", { room: t(must) }) : lit >= need ? t("The stair goes on into sand") : t("{n} more open the stair", { n: need - lit })));
+    const nx = tx + tier.rooms.length * u * 15 + u * 14;
+    // the keys sit on the same band on the right: each keeps to its own side
+    spacedLeft(c, note, nx, y2 + u * 0.5, u * 1.6 * fit(c, note, (narrow ? w - u * 30 : w * 0.46 - u * 10) - nx, u * 1.6));
 
     if (narrow) {
       body(c, u, 19, true); c.fillStyle = "rgba(232,218,190,0.6)"; c.textAlign = "right";
-      c.fillText(app.input === "touch" ? "tap the door again to go in" : "", w - u * 30, sy + u * 26);
+      // i18n: on touch screens: a door is chosen by the first tap
+      c.fillText(app.input === "touch" ? t("tap the door again to go in") : "", w - u * 30, sy + u * 26);
       this.herald(c, w, h, u, now);
       return;
     }
@@ -994,13 +1018,16 @@ export class MapScene implements Scene {
       }
       c.textAlign = "center";
       c.font = `600 ${u * 9}px ${FONT_DISPLAY}`; c.fillStyle = rgba(GOLD, 0.8);
-      spaced(c, `FLOOR ${tier.n} OF ${TIERS.length - 1}`, pcx, sy + u * 98, u * 1.8);
+      // i18n: under the small pyramid on the map
+      const of = upper(t("Floor {n} of {total}", { n: tier.n, total: TIERS.length - 1 }));
+      spaced(c, of, pcx, sy + u * 98, u * 1.8 * fit(c, of, u * 180, u * 1.8));
     }
     // what this floor is, and the keys
     const rx = w - u * 196;
     c.textAlign = "right"; body(c, u, 18, true); c.fillStyle = "rgba(226,212,184,0.6)";
-    c.fillText(tier.blurb, rx, sy + u * 34);
-    keyHints(c, u, rx, sy + u * 80, (app.input === "pad" ? [["STICK", "CHOOSE"], [first("pad", "confirm"), "GO IN"], [first("pad", "notebook"), "NOTEBOOK"], [first("pad", "back"), "TITLE"]] : app.input === "touch" ? [["TAP A DOOR", "GO IN"]] : [[arrows(), "CHOOSE"], [first("keys", "confirm"), "GO IN"], [first("keys", "notebook"), "NOTEBOOK"], [first("keys", "back"), "TITLE"]]).filter(([k]) => k) as [string, string][]);
+    fillFit(c, t(tier.blurb), rx, sy + u * 34, Math.max(u * 200, rx - w * 0.45));
+    // i18n: key hints on the map: a key cap, then what it does. STICK and TAP A DOOR are written on key caps (a controller stick; a touch screen); "Title" is the title screen
+    keyHints(c, u, rx, sy + u * 80, (app.input === "pad" ? [[t("STICK"), t("Choose")], [first("pad", "confirm"), t("Go in")], [first("pad", "notebook"), t("Notebook")], [first("pad", "back"), t("Title")]] : app.input === "touch" ? [[t("TAP A DOOR"), t("Go in")]] : [[arrows(), t("Choose")], [first("keys", "confirm"), t("Go in")], [first("keys", "notebook"), t("Notebook")], [first("keys", "back"), t("Title")]]).filter(([k]) => k) as [string, string][], 1, rx - w * 0.47);
     this.herald(c, w, h, u, now);
     this.book?.draw(c, w, h, now);
   }
@@ -1036,7 +1063,8 @@ export class MapScene implements Scene {
         c.textAlign = "center";
         c.font = `600 ${Math.min(u * 22, w / 30)}px ${FONT_DISPLAY}`;
         c.fillStyle = goldFill(c, by, u * 22, 1); c.shadowColor = GOLD; c.shadowBlur = u * 20;
-        spaced(c, this.banner.toUpperCase(), w / 2, by + u, u * (4 + (1 - open) * 4));
+        const said = upper(this.banner), bsp = u * (4 + (1 - open) * 4);
+        spaced(c, said, w / 2, by + u, bsp * fit(c, said, w - u * 60, bsp));
         c.shadowBlur = 0; c.globalAlpha = 1;
       }
     }

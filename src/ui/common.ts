@@ -1,10 +1,15 @@
 // Shared drawing helpers and the menu used by the title, pause and settings screens.
 import { audio } from "../audio/audio";
 import { FONT_DISPLAY, FONT_TEXT, GOLD, TEAL, rgba, rng } from "../render/theme";
+import { CJK, t, upper } from "../i18n";
 
 export type C = CanvasRenderingContext2D;
 
 export interface Scene {
+  /** A right click or a long press on (x, y): look closely at what is there. */
+  examineClick?(x: number, y: number): void;
+  /** Time on this screen counts toward the slot's time played. */
+  counts?: boolean;
   update?(dt: number): void;
   draw(c: C, w: number, h: number, now: number, dt: number): void;
   key?(code: string, repeat: boolean): void;
@@ -41,8 +46,12 @@ export function makeCanvas(w: number, h: number): [HTMLCanvasElement, C] {
   return [cv, cv.getContext("2d")!];
 }
 
+/** Chinese, Japanese and Korean look wrong spread out: their letters keep only a hair of the spacing. */
+const gap = (text: string, spacing: number) => (CJK.test(text) ? spacing * 0.12 : spacing);
+
 /** Text with wide letter spacing, centred on x. */
 export function spaced(c: C, text: string, x: number, y: number, spacing: number) {
+  spacing = gap(text, spacing);
   const chars = [...text];
   const widths = chars.map((ch) => c.measureText(ch).width);
   const total = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
@@ -56,6 +65,7 @@ export function spaced(c: C, text: string, x: number, y: number, spacing: number
 
 /** Spaced text that starts at x (left aligned). Returns its width. */
 export function spacedLeft(c: C, text: string, x: number, y: number, spacing: number) {
+  spacing = gap(text, spacing);
   const chars = [...text];
   const align = c.textAlign;
   c.textAlign = "left";
@@ -115,13 +125,22 @@ export function panel(c: C, x: number, y: number, w: number, h: number, u: numbe
   for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { diamond(c, px, py, u * 3, 1); c.fill(); }
 }
 
-/** Key caps with their meaning, laid out leftwards from xRight. */
-export function keyHints(c: C, u: number, xRight: number, y: number, items: [string, string][], alpha = 1) {
+/** Key caps with their meaning (already in the player's language; set here in capitals), laid out leftwards from xRight.
+ *  Given `maxW`, a row that would be wider is set smaller. */
+export function keyHints(c: C, u: number, xRight: number, y: number, items: [string, string][], alpha = 1, maxW = 0) {
   const align = c.textAlign, base = c.textBaseline;
   c.textBaseline = "middle"; c.textAlign = "left";
+  if (maxW > 0) {
+    let total = -u * 22;
+    for (const [key, said] of items) {
+      c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`; total += spacedWidth(c, upper(said), u * 1.6);
+      c.font = `600 ${u * 10}px ${FONT_DISPLAY}`; total += spacedWidth(c, key, u * 1.2) + u * 14 + u * 8 + u * 22;
+    }
+    if (total > maxW) u *= maxW / total;
+  }
   let x = xRight;
   for (let i = items.length - 1; i >= 0; i--) {
-    const [key, what] = items[i];
+    const [key, said] = items[i], what = upper(said);
     c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`;
     const ww = spacedWidth(c, what, u * 1.6);
     x -= ww;
@@ -139,10 +158,62 @@ export function keyHints(c: C, u: number, xRight: number, y: number, items: [str
   }
   c.textAlign = align; c.textBaseline = base;
 }
-function spacedWidth(c: C, text: string, spacing: number) {
+export function spacedWidth(c: C, text: string, spacing: number) {
+  spacing = gap(text, spacing);
   let t = 0; const chars = [...text];
   for (const ch of chars) t += c.measureText(ch).width;
   return t + spacing * (chars.length - 1);
+}
+
+/**
+ * Shrinks the canvas's current font until `text` (with `spacing` between letters) fits in `max`, so a long
+ * translation stays on its panel instead of being squashed or running off. Returns the scale (1 when it already
+ * fits): multiply the spacing by it when drawing.
+ */
+export function fit(c: C, text: string, max: number, spacing = 0): number {
+  const w = spacing ? spacedWidth(c, text, spacing) : c.measureText(text).width;
+  if (w <= max || w <= 0 || max <= 0) return 1;
+  const k = max / w;
+  c.font = c.font.replace(/(\d+(?:\.\d+)?)px/, (_, px) => `${parseFloat(px) * k}px`);
+  return k;
+}
+
+/** fillText that shrinks the font to fit `max` rather than squashing the letters. */
+export function fillFit(c: C, text: string, x: number, y: number, max: number) {
+  const f = c.font;
+  fit(c, text, max);
+  c.fillText(text, x, y);
+  c.font = f;
+}
+
+/** Closing marks that must not start a line in Chinese or Japanese. */
+const NO_START = /^[、。，．！？：；）」』】〉》”’・ー…]/;
+/**
+ * A line of text broken into lines no wider than `max`, with the canvas's current font. Words break at spaces;
+ * Chinese and Japanese, which have none, may break between any two characters.
+ */
+export function wrapLines(c: C, text: string, max: number): string[] {
+  // pieces, each with whether a space came before it
+  const parts: { s: string; sp: boolean }[] = [];
+  for (const m of text.matchAll(/([^\S\u00a0\u202f]*)((?:[^\s]|[\u00a0\u202f])+)/g)) {
+    const sp = m[1].length > 0 && parts.length > 0;
+    const word = m[2];
+    if (!/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(word)) { parts.push({ s: word, sp }); continue; }
+    // Chinese and Japanese: a piece per character, closing marks kept with the one before
+    const chars = [...word];
+    chars.forEach((ch, i) => {
+      if (i > 0 && NO_START.test(ch)) parts[parts.length - 1].s += ch;
+      else parts.push({ s: ch, sp: i === 0 && sp });
+    });
+  }
+  const out: string[] = [];
+  let line = "";
+  for (const p of parts) {
+    const next = line ? line + (p.sp ? " " : "") + p.s : p.s;
+    if (line && c.measureText(next).width > max) { out.push(line); line = p.s; } else line = next;
+  }
+  if (line) out.push(line);
+  return out;
 }
 
 // ---------------------------------------------------------------- the sky
@@ -390,7 +461,9 @@ export class Menu {
       c.font = `600 ${u * 30}px ${FONT_DISPLAY}`;
       c.fillStyle = goldFill(c, y, u * 30);
       c.shadowColor = rgba(GOLD, 0.45); c.shadowBlur = u * 18;
-      spaced(c, this.title.toUpperCase(), cx, y, u * 9);
+      const title = upper(t(this.title));
+      const k = fit(c, title, c.canvas.width - u * 60, u * 9);
+      spaced(c, title, cx, y, u * 9 * k);
       c.shadowBlur = 0;
       y += u * 36;
       ornament(c, cx, y, u * 170, u, 1);
@@ -423,17 +496,24 @@ export class Menu {
       const gl = this.glow[i];
       const punch = i === this.pressed ? Math.max(0, 1 - (now - this.pressAt) / 0.28) : 0;
       const size = u * (21 + gl * 2.5 - punch * 1.2);
-      const sp = u * (4 + gl * 1.5);
-      const label = it.label.toUpperCase();
-      const value = it.value ? it.value() : "";
+      let sp = u * (4 + gl * 1.5);
+      const label = upper(t(it.label));
+      const value = it.value ? upper(it.value()) : "";
       const pips = /^[■□]+$/.test(value);
-      const font = `${on ? 600 : 500} ${size}px ${FONT_DISPLAY}`;
-      const vfont = `500 ${size * 0.8}px ${FONT_DISPLAY}`;
+      // a long translation is set smaller rather than run off the screen: each column gets at most its half
+      const room = value ? c.canvas.width / 2 - u * 70 : c.canvas.width - u * 140;
+      c.font = `${on ? 600 : 500} ${size}px ${FONT_DISPLAY}`;
+      const lk = fit(c, label, room, sp);
+      sp *= lk;
+      const font = c.font;
+      c.font = `500 ${size * 0.8}px ${FONT_DISPLAY}`;
+      const vk = pips || !value ? 1 : fit(c, value, room, sp * 0.6);
+      const vfont = c.font;
       c.font = font;
       const lw = spacedWidth(c, label, sp);
       const pipStep = u * 15;
       c.font = vfont;
-      const vw = !value ? 0 : pips ? pipStep * value.length - u * 4 : spacedWidth(c, value.toUpperCase(), sp * 0.6);
+      const vw = !value ? 0 : pips ? pipStep * value.length - u * 4 : spacedWidth(c, value, sp * 0.6 * vk);
       // a line with a value is set in two columns that meet in the middle
       const mid = u * 15;
       const half = value ? Math.max(lw, vw) + mid : lw / 2;
@@ -460,7 +540,7 @@ export class Menu {
         } else {
           c.font = vfont;
           c.fillStyle = rgba(on ? TEAL : "#6fb9ae", 0.62 + 0.38 * gl);
-          spacedLeft(c, value.toUpperCase(), vx, iy + u * 0.5, sp * 0.6);
+          spacedLeft(c, value, vx, iy + u * 0.5, sp * 0.6 * vk);
         }
       }
       this.extent = Math.max(this.extent, half + u * 48);

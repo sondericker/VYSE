@@ -2,6 +2,7 @@
 import { audio } from "./audio/audio";
 import { keyCode, padInfo, readPad } from "./input";
 import { C, Scene } from "./ui/common";
+import { save, storeSave } from "./save";
 
 /** Keys for the six ways, clockwise from east. */
 const SIX = ["KeyD", "KeyX", "KeyZ", "KeyA", "KeyQ", "KeyE"];
@@ -95,7 +96,7 @@ class App {
         return;
       }
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "Backspace"].includes(e.code)) e.preventDefault();
-      this.input = "keys";
+      this.input = "keys"; this.stirred = this.now;
       if (this.scene?.typing?.(e)) { e.preventDefault(); return; }
       const code = keyCode(e.code, !!this.scene?.hex);
       // a key the player bound to something should not also do the browser's thing (but leave Ctrl and the like alone)
@@ -109,18 +110,23 @@ class App {
       this.sentAs.delete(e.code);
       this.scene?.keyUp?.(code);
     });
+    // keep the time played when the window closes
+    window.addEventListener("pagehide", () => storeSave());
     window.addEventListener("wheel", (e) => this.scene?.wheel?.(e.deltaY), { passive: true });
+    // a right click examines the hex under it
+    canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); this.scene?.examineClick?.(e.clientX * this.dpr, e.clientY * this.dpr); });
     canvas.addEventListener("pointermove", (e) => this.scene?.hover?.(e.clientX * this.dpr, e.clientY * this.dpr));
     canvas.addEventListener("pointerdown", (e) => {
-      audio.init();
+      audio.init(); this.stirred = this.now;
       if (e.pointerType === "touch") {
         this.input = "touch";
         if (this.scene?.press?.(e.clientX * this.dpr, e.clientY * this.dpr, e.pointerId)) { this.taken.add(e.pointerId); return; }
         const t = (this.touch = { x: e.clientX, y: e.clientY, t: performance.now(), n: (this.touch?.n ?? 0) + 1 });
-        // a long press on the empty floor reads the light for as long as it lasts
-        setTimeout(() => { if (this.touch === t && this.scene?.floorAt?.(t.x * this.dpr, t.y * this.dpr)) { this.reading = true; this.scene.key?.("Tab", false); } }, 450);
+        // a long press on a hex examines it
+        setTimeout(() => { if (this.touch === t && this.scene?.examineClick) { this.reading = true; this.scene.examineClick(t.x * this.dpr, t.y * this.dpr); } }, 450);
         return;
       }
+      if (e.button === 2) return;   // the right button examines (contextmenu)
       this.scene?.click?.(e.clientX * this.dpr, e.clientY * this.dpr);
     });
     canvas.addEventListener("pointerup", (e) => {
@@ -131,7 +137,7 @@ class App {
       const two = this.touch.n >= 2, held = performance.now() - this.touch.t > 450;
       const px = e.clientX * this.dpr, py = e.clientY * this.dpr;
       this.touch = null;
-      if (this.reading) { this.reading = false; this.scene?.keyUp?.("Tab"); return; }
+      if (this.reading) { this.reading = false; return; }
       if (two) { this.scene?.key?.("KeyU", false); return; }
       if (Math.hypot(dx, dy) < 24) { this.scene?.tap ? this.scene.tap(px, py, held) : this.scene?.click?.(px, py); return; }
       this.scene?.key?.(this.scene.hex ? eighth(dx, dy) : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "ArrowRight" : "ArrowLeft") : dy > 0 ? "ArrowDown" : "ArrowUp", false);
@@ -168,7 +174,7 @@ class App {
   }
   /** Starts listening for a binding. */
   listen(cap: Capture) {
-    const gp = navigator.getGamepads?.().find((g) => g);
+    const gp = [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.index === this.padIndex) ?? navigator.getGamepads?.().find((g) => g);
     // whatever is held right now (the button that chose the line) must be let go before anything counts
     this.grab = { armed: !gp || !gp.buttons.some((b) => b.pressed), peak: [] };
     this.capture = cap;
@@ -194,8 +200,15 @@ class App {
     else if (readPad((i) => got.split("+").includes("b" + i), false).held.has("Escape")) this.endCapture(null, "cancel");
   }
 
+  /** The controller last touched. Steam (and some drivers) show one pad twice, the real one and a mapped copy that
+   *  alone carries the back buttons, so follow whichever one the player is using rather than the first. */
+  private padIndex = -1;
+  private padWalk = false;
   private gamepad() {
-    const gp = navigator.getGamepads?.().find((g) => g) ?? undefined;
+    const pads = [...(navigator.getGamepads?.() ?? [])].filter((g): g is Gamepad => !!g);
+    const used = pads.find((p) => p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.5));
+    if (used) this.padIndex = used.index;
+    const gp = pads.find((p) => p.index === this.padIndex) ?? pads[0];
     if (gp) padInfo.standard = gp.mapping === "standard";
     if (this.capture) { this.captureFrom(gp); return; }
     if (!gp) return;
@@ -222,16 +235,29 @@ class App {
       if (sx > 0.55) map.ArrowRight = true;
     }
     const t = performance.now();
+    // when the controls change under a held button (LB opens the notebook, where LB turns back a page), that press is
+    // spent: it must be let go before it means anything in the new place
+    if (walk !== this.padWalk) { this.padWalk = walk; for (const code of Object.keys(map)) if (!this.pad[code]) { this.pad[code] = true; this.padAt[code] = Infinity; } }
     for (const code of new Set([...Object.keys(map), ...Object.keys(this.pad)])) {
       const down = !!map[code];
       if (down && !this.pad[code]) {
-        audio.init(); this.input = "pad"; this.padAt[code] = t + 260;
+        audio.init(); this.input = "pad"; this.padAt[code] = t + 260; this.stirred = this.now;
         if (code === "Fullscreen") this.fullscreen(); else this.scene?.key?.(code, false);
       }
-      else if (down && t > this.padAt[code] && !["Escape", "Enter", "KeyN", "TurnTablet", "KeyR", "Clear", "Fullscreen"].includes(code)) { this.scene?.key?.(code, true); this.padAt[code] = t + 110; }
+      else if (down && t > this.padAt[code] && !["Escape", "Enter", "KeyN", "Examine", "KeyR", "Clear", "Fullscreen"].includes(code)) { this.scene?.key?.(code, true); this.padAt[code] = t + 110; }
       else if (!down && this.pad[code]) this.scene?.keyUp?.(code);
       this.pad[code] = down;
     }
+  }
+
+  /** When the player last touched a key, the pointer or the controller. */
+  private stirred = 0;
+  private unstored = 0;
+  /** Time played: in a room or on the map, with the window in front, and not left alone for two minutes. */
+  private played(dt: number) {
+    if (!this.scene?.counts || this.now - this.stirred > 120 || !document.hasFocus()) return;
+    save.time = (save.time ?? 0) + dt;
+    if ((this.unstored += dt) > 15) { this.unstored = 0; storeSave(); }
   }
 
   private frame(t: number) {
@@ -244,6 +270,7 @@ class App {
     const c = this.c;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+    this.played(dt);
     this.scene?.update?.(dt);
     this.scene?.draw(c, this.w, this.h, this.now, dt);
     this.fade = Math.max(0, Math.min(1, this.fade + this.fadeDir * dt * 3.2));

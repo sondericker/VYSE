@@ -3,14 +3,17 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { TIERS } from "../levels";
 import { FONT_DISPLAY, FONT_TEXT, GOLD, TEAL, rgba, rng } from "../render/theme";
-import { resetSave, save } from "../save";
+import { SlotInfo, eraseSlot, save, slots, useSlot } from "../save";
+import { SlotsPage } from "./slots";
 import { first } from "../input";
-import { C, Menu, Scene, body, clamp01, drawSky, ease, easeOut, goldFill, keyHints, makeCanvas, ornament, panel, spaced, vignette } from "./common";
+import { C, Menu, Scene, body, clamp01, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, vignette } from "./common";
+import { t as tl, tk, upper } from "../i18n";
 import { EndScene } from "./end";
 import { IntroScene } from "./intro";
 import { MapScene } from "./map";
 import { PlayScene, settingsMenu } from "./play";
 import { crystal, face } from "../render/pieces";
+import { desertLife } from "../render/critters/scenes";
 import type { Look } from "../render/sprites";
 import type { Ent } from "../core/sim";
 
@@ -244,24 +247,44 @@ export class TitleScene implements Scene {
   }
 
   private build() {
-    const started = Object.keys(save.solved).length > 0 || save.last;
+    const started = Object.keys(save.solved).length > 0 || !!save.last;
+    const any = slots().some((x) => x.started);
     const items = [];
-    if (started) items.push({ label: "Continue", select: () => app.go(new MapScene()) });
-    items.push({
-      label: started ? "New game" : "Begin",
-      select: () => {
-        if (started) {
-          this.menu = new Menu([
-            { label: "Keep my progress", select: () => (this.menu = this.main) },
-            { label: "Start over", select: () => { resetSave(); app.go(new IntroScene()); } },
-          ], "Start over?");
-        } else app.go(new IntroScene());
-      },
-    });
-    items.push({ label: "Settings", select: () => (this.menu = settingsMenu(() => (this.menu = this.main))) });
-    items.push({ label: "Credits", select: () => { this.credits = true; this.creditsAt = app.now; } });
-    if ((window as any).vyse?.quit) items.push({ label: "Quit", select: () => (window as any).vyse.quit() });
+    if (started) items.push({ label: tk("Continue"), select: () => app.go(new MapScene()) });
+    // with nothing saved anywhere, Begin starts in the first slot; otherwise the saves are chosen from their list
+    if (any) items.push({ label: tk("Saves"), select: () => this.openSlots(save.slot ?? 0) });
+    // i18n: title menu: start a new game (when there is no progress yet)
+    else items.push({ label: tk("Begin"), select: () => { useSlot(0); app.go(new IntroScene()); } });
+    items.push({ label: tk("Settings"), select: () => (this.menu = settingsMenu(() => (this.menu = this.main))) });
+    items.push({ label: tk("Credits"), select: () => { this.credits = true; this.creditsAt = app.now; } });
+    if ((window as any).vyse?.quit) items.push({ label: tk("Quit"), select: () => (window as any).vyse.quit() });
     this.main = this.menu = new Menu(items);
+  }
+
+  /** The list of saves, with the card for slot `at` chosen. */
+  private openSlots(at: number) {
+    const holder = new Menu([]);
+    holder.page = new SlotsPage((i, s) => this.slotMenu(i, s), () => { this.build(); }, at);
+    this.menu = holder;
+  }
+  /** What to do with one save: an empty one begins at once. */
+  private slotMenu(i: number, s: SlotInfo) {
+    if (!s.started) { useSlot(i); app.go(new IntroScene()); return; }
+    // i18n: the heading of the menu for one save slot: Save 1, Save 2 ...
+    const title = tl("Save {n}", { n: i + 1 });
+    this.menu = new Menu([
+      { label: tk("Continue"), select: () => { useSlot(i); app.go(new MapScene()); } },
+      {
+        label: tk("Erase"), select: () => {
+          this.menu = new Menu([
+            { label: tk("Keep it"), select: () => this.openSlots(i) },
+            { label: tk("Erase"), select: () => { eraseSlot(i); audio.sfx("erase"); this.openSlots(i); } },
+          // i18n: asked before a save slot is emptied
+          ], tk("Erase this save?"));
+        },
+      },
+      { label: tk("Back"), select: () => this.openSlots(i) },
+    ], title);
   }
 
   enter() { this.born = app.now; }
@@ -430,6 +453,9 @@ export class TitleScene implements Scene {
       crystal(c, e, px, py, T, { t: now, alpha: 1, open: 0, speaks: t > 1.1, formed: t > 2.6 ? clamp01(1 - (t - 2.6) / 0.9) : 0 } as Look);
     }
 
+    // ---- small life on the near sand
+    desertLife(c, 0, h * 0.735, w, h * 0.1, u, now);
+
     // ---- a shade under the menu so the words stay clear, then the edges of the frame
     {
       const g = c.createLinearGradient(0, h * 0.7, 0, h);
@@ -507,7 +533,7 @@ export class TitleScene implements Scene {
       c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(206,194,166,0.5)";
       c.textAlign = "left"; c.textBaseline = "middle";
       if (w > u * 900) c.fillText("S O N D E R   T E C H N O L O G I E S", u * 28 + app.safe.l, h - u * 24);
-      if (app.input === "keys" && first("keys", "full") && !this.menu.page) keyHints(c, u, w - u * 28, h - u * 24, [[first("keys", "full"), "FULL SCREEN"]], a3);
+      if (app.input === "keys" && first("keys", "full") && !this.menu.page) keyHints(c, u, w - u * 28, h - u * 24, [[first("keys", "full"), tl("Full screen")]], a3);
       c.globalAlpha = 1;
     }
 
@@ -533,7 +559,7 @@ export class TitleScene implements Scene {
     const k = easeOut((now - this.creditsAt) / 0.45);
     const cx = w / 2, cy = h / 2;
     c.fillStyle = `rgba(4,5,11,${0.9 * k})`; c.fillRect(0, 0, w, h);
-    const pw = u * 660, ph = u * 560;
+    const pw = u * 660, ph = u * 620;
     const x = cx - pw / 2, y = cy - ph / 2 + (1 - k) * u * 14;
     c.globalAlpha = k;
     panel(c, x, y, pw, ph, u, 1);
@@ -553,28 +579,35 @@ export class TitleScene implements Scene {
     spaced(c, "VYSE", cx, y + u * 118, u * 16);
     ornament(c, cx, y + u * 154, u * 190, u, 1);
     const lines: [string, string][] = [
-      ["A game by", "Sonder Technologies"],
-      ["Design", "John Sondericker III"],
-      ["Code, art, sound", "Built with Claude"],
-      ["Type", "Cinzel · Cormorant Garamond · JetBrains Mono"],
+      [tl("A game by"), "Sonder Technologies"],  // i18n: credits: a heading over a name (the studio)
+      [tl("Design"), "John Sondericker III"],  // i18n: credits: a heading over a name (the designer)
+      // i18n: credits: Claude is a name
+      [tl("Code, art, sound"), tl("Built with Claude")],
+      // i18n: in the credits: the typefaces used
+      [tl("Type"), "Cinzel · Cormorant Garamond · JetBrains Mono"],
+      // i18n: in the credits: whose old pictures are pasted into the notebook's scrapbook
+      [tl("Scrapbook pictures"), "Vyse & Perring · Roberts & Haghe · Lepsius · Fairland · Perrot & Chipiez · public domain"],
     ];
     lines.forEach(([key, v], i) => {
       const a = ease((now - this.creditsAt - 0.12 - i * 0.07) / 0.4);
       const ly = y + u * 196 + i * u * 66 + (1 - a) * u * 6;
       c.globalAlpha = k * a;
       c.font = `500 ${u * 11.5}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.9);
-      spaced(c, key.toUpperCase(), cx, ly, u * 3.4);
-      body(c, u, 25); c.fillStyle = "#efe2c6";
-      c.fillText(v, cx, ly + u * 27);
+      const head = upper(key);
+      spaced(c, head, cx, ly, u * 3.4 * fit(c, head, pw - u * 60, u * 3.4));
+      // the picture credits are a long list of names: set smaller
+      body(c, u, i === 4 ? 17 : 25); c.fillStyle = "#efe2c6";
+      fillFit(c, v, cx, ly + u * 27, pw - u * 60);
     });
     c.globalAlpha = k * ease((now - this.creditsAt - 0.5) / 0.5);
     c.strokeStyle = rgba(GOLD, 0.18); c.lineWidth = Math.max(1, u);
     c.beginPath(); c.moveTo(cx - u * 240, y + ph - u * 98); c.lineTo(cx + u * 240, y + ph - u * 98); c.stroke();
     body(c, u, 19, true); c.fillStyle = "rgba(232,218,190,0.78)";
-    c.fillText("“The first lesson is the last move: step out of the light.”", cx, y + ph - u * 66);
+    // i18n: a line from the game's first room, in quotes, at the foot of the credits
+    fillFit(c, tl("“The first lesson is the last move: step out of the light.”"), cx, y + ph - u * 66, pw - u * 50);
     c.globalAlpha = k * (0.45 + 0.25 * Math.sin(now * 2.4));
     c.font = `500 ${u * 10}px ${FONT_DISPLAY}`; c.fillStyle = "#c8bca0";
-    spaced(c, "PRESS ANY KEY", cx, y + ph - u * 28, u * 4);
+    spaced(c, upper(tl("Press any key")), cx, y + ph - u * 28, u * 4);
     c.globalAlpha = 1;
   }
 }
