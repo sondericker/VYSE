@@ -59,6 +59,8 @@ export class AudioEngine {
   private neyLeft = 0;
   private foot = 0;
   private hidden = false;
+  /** The music and the air held back, for the company's splash before the title. */
+  private hushed = false;
   mood: Mood = "menu";
   masterVol = 0.8;
   sfxVol = 0.8;
@@ -141,7 +143,7 @@ export class AudioEngine {
     this.makeAir();
     this.makeDrones();
     this.master.gain.value = this.masterVol * 2.1;
-    this.sfxBus.gain.value = this.sfxVol; this.musicBus.gain.value = this.musicVol; this.ambBus.gain.value = this.ambVol;
+    this.sfxBus.gain.value = this.sfxVol; this.musicBus.gain.value = this.hushed ? 0 : this.musicVol; this.ambBus.gain.value = this.hushed ? 0 : this.ambVol;
     this.nextBeat = ctx.currentTime + 0.6;
   }
 
@@ -151,9 +153,12 @@ export class AudioEngine {
     const t = ctx.currentTime;
     this.master.gain.setTargetAtTime(this.hidden && this.bgMute ? 0 : this.masterVol * 2.1, t, 0.08);
     this.sfxBus.gain.setTargetAtTime(this.sfxVol, t, 0.05);
-    this.musicBus.gain.setTargetAtTime(this.musicVol, t, 0.05);
-    this.ambBus.gain.setTargetAtTime(this.ambVol, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(this.hushed ? 0 : this.musicVol, t, this.hushed ? 0.05 : 0.6);
+    this.ambBus.gain.setTargetAtTime(this.hushed ? 0 : this.ambVol, t, this.hushed ? 0.05 : 0.6);
   }
+
+  /** Holds the music and the air back (the splash), or lets them in again, slowly. */
+  hush(on: boolean) { this.hushed = on; this.volumes(); }
 
   private focus(on: boolean) {
     this.hidden = !on;
@@ -308,6 +313,19 @@ export class AudioEngine {
     const S = this.sfxBus;
     const r = Math.random;
     switch (name) {
+      case "sonder-rise": {
+        // the splash: air rising through a filter, and a low chord swelling under it
+        this.burst(t, 1.5, 0.16, 260, 5200, 0.6, "bandpass", S, 1.25);
+        for (const f of [73.42, 110, 146.83]) this.swell(f, t + 0.1, 1.5, 0.05, S);
+        break;
+      }
+      case "sonder": {
+        // the name lands: a soft low hit and a bright, glassy chord that rings out
+        this.thump(t, 70, 38, 0.9, 0.34, S);
+        [587.33, 880, 1108.73, 1318.51, 1760].forEach((f, i) => this.bell(f, t + i * 0.045, 0.07 - i * 0.008, S, 3.6, 3.01));
+        this.burst(t, 0.5, 0.08, 6000, 9000, 0.8, "highpass", S, 0.005);
+        break;
+      }
       case "step": {
         // sandal on sandy stone: a soft heel, then grit; left and right feet differ a little
         this.foot ^= 1;
@@ -326,6 +344,11 @@ export class AudioEngine {
         this.thump(t + 0.24, 110, 60, 0.09, 0.14, S);
         break;
       }
+      case "smash": // iron bars burst: a clang, a ring, and the pieces skittering
+        this.thump(t, 150, 50, 0.25, 0.45, S); this.burst(t, 0.09, 0.5, 2600, 900, 1.5);
+        for (let i = 0; i < 3; i++) this.pluck(note([5, 9, 12][i], 2), t + 0.01 + i * 0.015, 0.09, S, 1.1, 5200, "triangle");
+        for (let i = 0; i < 6; i++) this.burst(t + 0.12 + i * 0.05 + r() * 0.03, 0.05, 0.18, 4200 + r() * 1500, 2600, 2.5);
+        break;
       case "bump": this.thump(t, 125, 58, 0.13, 0.28, S); this.burst(t, 0.05, 0.25, 600, 220, 1); this.burst(t + 0.02, 0.12, 0.08, 3000, 1800, 0.8); break;
       case "wait": this.burst(t, 0.5, 0.09, 500, 1300, 0.7, "bandpass", S, 0.22); this.pluck(note(0, 1), t + 0.05, 0.07, S, 0.7, 900, "sine"); break;
       case "undo": this.burst(t, 0.2, 0.06, 900, 3200, 1.2, "bandpass", S, 0.14); this.pluck(note(4, 1), t, 0.06, S, 0.22, 1400, "sine"); this.pluck(note(2, 1), t + 0.05, 0.06, S, 0.25, 1400, "sine"); break;

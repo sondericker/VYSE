@@ -5,6 +5,11 @@ import { FLOOR1 } from "./floor1";
 import { FLOOR2 } from "./floor2";
 import { FLOOR3 } from "./floor3";
 import { FLOOR4 } from "./floor4";
+import { FLOOR5 } from "./floor5";
+import { FLOOR6 } from "./floor6";
+import { FLOOR7 } from "./floor7";
+import { FLOOR8 } from "./floor8";
+import { FLOORF } from "./floorF";
 
 export interface Tier {
   n: number;
@@ -21,10 +26,11 @@ export const TIERS: Tier[] = [
   { n: 2, name: "Hall of Bronze Mirrors", blurb: "Polished bronze, endless reflections", alien: 0.15, need: 7, rooms: FLOOR2 },
   { n: 3, name: "The Nile Galleries", blurb: "Indoor river channels, papyrus, reed boats", alien: 0.25, need: 7, rooms: FLOOR3 },
   { n: 4, name: "The Barque of Ra", blurb: "Night-sky ceilings, the sun's boat on a rail", alien: 0.4, need: 11, rooms: FLOOR4 },
-  { n: 5, name: "The Crystal Sanctum", blurb: "Quartz pillars, hieroglyphs turning into circuit traces", alien: 0.55, need: 10, rooms: [] },
-  { n: 6, name: "Hall of the Sleepers", blurb: "Sarcophagi, linen, a cold blue haze", alien: 0.7, need: 9, rooms: [] },
-  { n: 7, name: "The Shadow Engine", blurb: "Cracked veneer over machinery that is breathing", alien: 0.85, need: 8, rooms: [] },
-  { n: 8, name: "The Benben Stair", blurb: "Control rooms, star charts, the capstone overhead", alien: 0.95, need: 8, rooms: [] },
+  { n: 5, name: "The Crystal Sanctum", blurb: "Quartz pillars, hieroglyphs turning into circuit traces", alien: 0.55, need: 5, rooms: FLOOR5 },
+  { n: 6, name: "Hall of the Sleepers", blurb: "Sarcophagi, linen, a cold blue haze", alien: 0.7, need: 5, rooms: FLOOR6 },
+  { n: 7, name: "The Shadow Engine", blurb: "Cracked veneer over machinery that is breathing", alien: 0.85, need: 6, rooms: FLOOR7 },
+  { n: 8, name: "The Benben Stair", blurb: "Control rooms, star charts, the capstone overhead", alien: 0.95, need: 5, rooms: FLOOR8 },
+  { n: 9, name: "The Apex", blurb: "The capstone, which is a cockpit", alien: 1, need: 1, rooms: FLOORF },
 ];
 
 export const ALL_LEVELS: LevelDef[] = TIERS.flatMap((t) => t.rooms);
@@ -33,7 +39,10 @@ type Solved = Record<string, number>;
 export const tierOf = (id: string): Tier => TIERS.find((t) => t.rooms.some((r) => r.id === id)) ?? TIERS[0];
 
 /** A floor is open when enough of the one below is solved, and any room it insists on. */
+/** Every floor and room open at once (a setting, for testing). */
+export const gates = { open: false };
 export function tierOpen(n: number, solved: Solved): boolean {
+  if (gates.open && TIERS[n]?.rooms.length) return true;
   if (n === 0) return true;
   const below = TIERS[n - 1];
   if (!TIERS[n].rooms.length || !tierOpen(n - 1, solved)) return false;
@@ -47,7 +56,7 @@ const AFTER: Record<string, string[]> = {
   "2-5": ["2-4"], "2-6": ["2-4"], "2-8": ["2-4"],
 };
 export function roomOpen(id: string, solved: Solved): boolean {
-  if (id in solved) return true;
+  if (id in solved || gates.open) return true;
   const t = tierOf(id);
   if (!tierOpen(t.n, solved)) return false;
   const first = t.rooms.find((r) => r.first);

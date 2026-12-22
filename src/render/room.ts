@@ -1,14 +1,14 @@
 // Draws one chamber: hex stone, darkness, the sentences of light, the things on the floor and the small life of the place.
 import { ROW, VX, VY, hexX, hexY, stepX, stepY } from "../core/hex";
-import { Ent, Event, FLOOR, Seg, Sentence, State, VOID, buried, has, isFlat, isTall, tileAt } from "../core/sim";
+import { Ent, Event, FLOOR, Seg, Sentence, State, VOID, WALL, buried, has, isFlat, isTall, tileAt } from "../core/sim";
 import { Color, NOUN_KIND, Q, Sign, isSign } from "../core/words";
 import { save } from "../save";
 import { Ambient, Geo } from "./ambient";
-import { drawNoun, drawSign, hexPath } from "./pieces";
+import { art, drawNoun, drawSign, engrave, hexPath, relief } from "./pieces";
 import { drawEnt, drawWater, water } from "./sprites";
 import { drawMural } from "./scenes";
 import { Stone } from "./stone";
-import { BEAM, BEAM_RGB, GOLD, Palette, hashText, palette, rgba } from "./theme";
+import { BEAM, BEAM_RGB, GOLD, Palette, hashText, palette, rgba, rng } from "./theme";
 
 type C = CanvasRenderingContext2D;
 type RGB = [number, number, number];
@@ -27,7 +27,7 @@ interface Flash { id: number; x: number; y: number; at: number }
 export interface Clause { noun: string; color: Color; obj: string; one?: boolean }
 
 export function clauses(s: State, m: Sentence): Clause[] {
-  const kind = (id?: number) => { const k = s.ents.find((e) => e.id === id)?.kind; return Object.keys(NOUN_KIND).find((n) => NOUN_KIND[n] === k) ?? "ROCK"; };
+  const kind = (id?: number) => { const k = s.ents.find((e) => e.id === id)?.kind; return Object.keys(NOUN_KIND).find((n) => NOUN_KIND[n] === k) ?? (k ? k.toUpperCase() : "ROCK"); };
   return m.subj.flatMap((a) => m.obj.map((b) => ({ noun: a.noun ?? kind(a.id), one: a.id !== undefined, color: m.color, obj: b.sign ?? b.noun ?? kind(b.id) })));
 }
 /** Everything in force: what is carved first, then what the light says. */
@@ -69,12 +69,75 @@ export function drawClause(c: C, q: Clause, x: number, y: number, h: number, t: 
     chip(cx, isSign(wd) ? h * 0.1 : h * 0.34);
     if (isSign(wd)) drawSign(c, wd as Sign, cx, y, h * 0.6, "#33210d"); else drawNoun(c, wd, cx, y, h * 0.62, t, o.blank);
   };
-  word(q.noun, x0 + h * 0.55);
+  // read right to left, as the scribes wrote: the thing on the right, what is said of it on the left
+  word(q.obj, x0 + h * 0.55);
   verbBar(c, x0 + h * 1.08, y, w - h * 2.16, h * 0.3, q.color, t);
-  word(q.obj, x0 + w - h * 0.55);
-  if (q.one) { c.fillStyle = BEAM[q.color]; c.beginPath(); c.arc(x0 + h * 0.92, y - h * 0.36, h * 0.07, 0, TAU); c.fill(); }
+  word(q.noun, x0 + w - h * 0.55);
+  if (q.one) { c.fillStyle = BEAM[q.color]; c.beginPath(); c.arc(x0 + w - h * 0.92, y - h * 0.36, h * 0.07, 0, TAU); c.fill(); }
   c.restore();
 }
+
+// ---------------------------------------------------------------- sentences cut into the wall
+
+const PAINTS = new Map<string, HTMLCanvasElement>();
+/**
+ * One carved sentence as the scribes painted it on three worn stones, read right to left: the sign,
+ * a small crystal in the verb's colour with its flat base toward the sign and its tip toward the thing, and the thing.
+ * Painted once, then weathered: faded, chipped and cracked.
+ */
+function paintedSentence(q: Clause, T: number, blank: boolean): HTMLCanvasElement {
+  const key = `${q.noun}|${q.color}|${q.obj}|${T}|${blank}`;
+  let cv = PAINTS.get(key);
+  if (cv) return cv;
+  cv = document.createElement("canvas");
+  const W = Math.ceil(T * 2.9), H = Math.ceil(T * 0.86); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d")!, R = rng(hashText(key)), r = T * 0.07, cy = H / 2;
+  // the tablet: one slab of sandstone, set into the row, its edges worn round
+  const slab = () => { g.beginPath(); g.roundRect(T * 0.03, T * 0.03, W - T * 0.06, H - T * 0.06, r); };
+  slab(); const sg = g.createLinearGradient(0, 0, W * 0.3, H); sg.addColorStop(0, "#cdb48a"); sg.addColorStop(1, "#a88b62"); g.fillStyle = sg; g.fill();
+  // grain and pitting
+  g.save(); slab(); g.clip();
+  for (let i = 0; i < 260; i++) { g.fillStyle = R() < 0.5 ? `rgba(80,55,30,${0.05 + R() * 0.1})` : `rgba(255,240,210,${0.05 + R() * 0.1})`; g.beginPath(); g.arc(R() * W, R() * H, T * (0.003 + R() * 0.012), 0, TAU); g.fill(); }
+  for (let i = 0; i < 5; i++) { g.strokeStyle = `rgba(90,62,34,${0.08 + R() * 0.08})`; g.lineWidth = Math.max(1, T * 0.01); const y0 = R() * H; g.beginPath(); g.moveTo(0, y0); g.bezierCurveTo(W * 0.3, y0 + (R() - 0.5) * T * 0.2, W * 0.7, y0 + (R() - 0.5) * T * 0.2, W, y0 + (R() - 0.5) * T * 0.1); g.stroke(); }
+  g.restore();
+  // a bevel: lit from the top left, in shade toward the foot
+  g.lineWidth = Math.max(1.5, T * 0.035);
+  slab(); const bv = g.createLinearGradient(0, 0, W * 0.15, H); bv.addColorStop(0, "rgba(255,244,214,0.7)"); bv.addColorStop(0.5, "rgba(255,244,214,0)"); bv.addColorStop(0.55, "rgba(60,38,18,0)"); bv.addColorStop(1, "rgba(60,38,18,0.6)"); g.strokeStyle = bv; g.stroke();
+  // a groove cut round the face, as the scribes framed their texts
+  g.beginPath(); g.roundRect(T * 0.13, T * 0.12, W - T * 0.26, H - T * 0.24, r * 0.6);
+  g.strokeStyle = "rgba(255,240,205,0.45)"; g.lineWidth = Math.max(1, T * 0.012); g.save(); g.translate(T * 0.008, T * 0.008); g.stroke(); g.restore();
+  g.strokeStyle = "rgba(70,45,22,0.55)"; g.stroke();
+  // the words, cut into the face, read right to left: the sign, the crystal and its light, the thing
+  const S = Math.round(T * 0.56);
+  const put = (w: string, x: number) => g.drawImage(isSign(w)
+    ? engrave(S, S, (h) => drawSign(h, w as Sign, S / 2, S / 2, S, "#000"))
+    : relief(S, (h) => drawNoun(h, w, S / 2, S / 2, S * 1.02, 0, blank), 0.12), x - S / 2, cy - S / 2);
+  put(q.obj, T * 0.5);
+  const VW = Math.round(T * 1.2), VH = Math.round(T * 0.36);
+  g.drawImage(engrave(VW, VH, (h) => {
+    h.translate(VW / 2, VH / 2); h.fillStyle = "#000"; h.strokeStyle = "#000";
+    h.beginPath(); h.moveTo(-T * 0.17, -T * 0.1); h.lineTo(T * 0.05, -T * 0.1); h.lineTo(T * 0.19, 0); h.lineTo(T * 0.05, T * 0.1); h.lineTo(-T * 0.17, T * 0.1); h.closePath();
+    h.globalAlpha = 0.55; h.fill(); h.globalAlpha = 1; h.lineWidth = Math.max(1.5, T * 0.03); h.stroke();
+    h.lineCap = "round"; h.setLineDash([T * 0.05, T * 0.05]);
+    h.lineWidth = Math.max(1, T * 0.022); h.beginPath(); h.moveTo(-T * 0.23, 0); h.lineTo(-T * 0.55, 0); h.stroke();
+    h.lineWidth = Math.max(1.5, T * 0.05); h.beginPath(); h.moveTo(T * 0.25, 0); h.lineTo(T * 0.56, 0); h.stroke();
+  }, BEAM_RGB[q.color]), T * 1.45 - VW / 2, cy - VH / 2);
+  put(q.noun, T * 2.4);
+  // the years: chips off the edges and a crack or two
+  g.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 9; i++) { const e = R() < 0.5, x = e ? R() * W : (R() < 0.5 ? T * 0.04 : W - T * 0.04), y = e ? (R() < 0.5 ? T * 0.04 : H - T * 0.04) : R() * H; g.beginPath(); g.arc(x, y, T * (0.012 + R() * 0.03), 0, TAU); g.fill(); }
+  g.globalCompositeOperation = "source-over"; g.lineCap = "round";
+  for (let i = 0; i < 2; i++) {
+    let x = R() * W, y = R() < 0.5 ? T * 0.05 : H - T * 0.05; g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 4; k++) { x += (R() - 0.5) * T * 0.25; y += (y < H / 2 ? 1 : -1) * R() * T * 0.12; g.lineTo(x, y); }
+    g.strokeStyle = "rgba(255,240,210,0.35)"; g.lineWidth = Math.max(1, T * 0.014); g.save(); g.translate(T * 0.006, T * 0.006); g.stroke(); g.restore();
+    g.strokeStyle = "rgba(60,36,16,0.6)"; g.lineWidth = Math.max(1, T * 0.01); g.stroke();
+  }
+  if (PAINTS.size > 120) PAINTS.clear();
+  PAINTS.set(key, cv);
+  return cv;
+}
+
 
 export class RoomView {
   T = 64; ox = 0; oy = 0;
@@ -106,12 +169,19 @@ export class RoomView {
   rewind = 0;
   /** The room can no longer be solved: the torch gutters. */
   gutter = false;
-  /** Hide Vyse's own cartouche until he has worked it out. */
+  /** Hide VYSE's own cartouche until he has worked it out. */
   blank = true;
   /** The hex under the pointer, if any. */
   hover: { x: number; y: number } | null = null;
   /** Signs painted on this room's far wall. */
   murals: Sign[] = [];
+  /** Sentences carved in a row of old stones along the foot of the room, three stones to a sentence. */
+  carvings: { q: Clause; x: number; y: number }[] = [];
+  /** The first row those stones lie in, below the room's last row; 0 when there are none. */
+  strip = 0;
+  /** How many rows of old stones: as many as the carved sentences need. */
+  stripRows = 0;
+  onWall = new Set<string>();
 
   constructor(private s: State, id: string, public alien: number) {
     this.pal = palette(alien);
@@ -125,6 +195,43 @@ export class RoomView {
   /** 0..1 while the pyramid settles on itself. */
   get rumble() { return this.ambient.rumble; }
 
+  /** Lay the carved sentences in the row of stones below the room; what doesn't fit stays in the bar. */
+  placeCarvings() {
+    const s = this.s, list = s.carved.filter((r) => !r.at && !r.law).map((r): Clause => ({ noun: r.noun, color: r.color, obj: r.obj }));
+    this.carvings = []; this.onWall.clear();
+    // as many to a row as fit; a sentence that doesn't fit goes to another row of stones below, never back to the bar
+    const per = Math.max(1, Math.floor((s.w + 1) / 4));
+    this.stripRows = Math.ceil(list.length / per);
+    this.strip = list.length ? s.h : 0;
+    for (let r = 0; r < this.stripRows; r++) {
+      const row = list.slice(r * per, (r + 1) * per), start = Math.floor((s.w - (row.length * 4 - 1)) / 2);
+      row.forEach((q, i) => { this.carvings.push({ q, x: start + i * 4, y: s.h + r }); this.onWall.add(q.noun + q.color + q.obj); });
+    }
+  }
+  private drawStrip(c: C) {
+    const { s, T } = this, pal = this.pal;
+    c.save();
+    for (let y = this.strip; y < this.strip + this.stripRows; y++) for (let x = 0; x < s.w; x++) {
+      const cy = this.cy(y);
+      const cx = this.cx(x, y);
+      c.beginPath(); hexPath(c, cx, cy, T * 0.97);
+      const g = c.createLinearGradient(0, cy - T * 0.55, 0, cy + T * 0.55);
+      g.addColorStop(0, pal.wallLight); g.addColorStop(1, pal.wall);
+      c.fillStyle = g; c.fill();
+      // old stones: shaded toward the foot, a worn lip on top, dark joints
+      const sh = c.createLinearGradient(0, cy - T * 0.55, 0, cy + T * 0.55);
+      sh.addColorStop(0, "rgba(0,0,0,0.05)"); sh.addColorStop(1, "rgba(0,0,0,0.38)");
+      c.fillStyle = sh; c.fill();
+      c.strokeStyle = "rgba(20,12,6,0.32)"; c.lineWidth = Math.max(1, T * 0.014); c.stroke();
+    }
+    for (const k of this.carvings) {
+      const im = paintedSentence(k.q, Math.round(T), this.blank), mx = this.cx(k.x + 1, k.y), cy = this.cy(k.y);
+      // a little shadow under the slab, then the slab
+      c.fillStyle = "rgba(10,6,2,0.35)"; c.beginPath(); c.roundRect(mx - im.width / 2 + T * 0.04, cy - im.height / 2 + T * 0.06, im.width, im.height, T * 0.08); c.fill();
+      c.drawImage(im, mx - im.width / 2, cy - im.height / 2);
+    }
+    c.restore();
+  }
   cx(x: number, y: number) { return this.ox + (hexX(x, y) + 0.5) * this.T; }
   cy(y: number) { return this.oy + (hexY(y) + HEX_H / 2) * this.T; }
   /** The hex at a point on the canvas. */
@@ -136,7 +243,7 @@ export class RoomView {
 
   /** Fit the room in this box. When that would make hexes smaller than `least`, the view moves in and follows him instead. */
   layout(x: number, y: number, w: number, h: number, least = 0, dt = 0) {
-    const cols = this.s.w + 0.5, rows = (this.s.h - 1) * ROW + HEX_H;
+    const cols = this.s.w + 0.5, rows = (this.s.h - 1 + (this.strip ? this.stripRows : 0)) * ROW + HEX_H;
     this.T = Math.max(12, Math.floor(Math.min(w / (cols + 0.4), h / (rows + 0.4), h / 6)));
     this.ox = Math.round(x + (w - cols * this.T) / 2);
     this.oy = Math.round(y + (h - rows * this.T) / 2);
@@ -193,9 +300,21 @@ export class RoomView {
       } else if (e.t === "die") {
         const col = { devour: "rgba(150,215,255,0.9)", quench: "rgba(220,235,240,0.8)", freeze: "rgba(200,240,255,0.9)", peel: "rgba(230,205,150,0.9)", burn: "rgba(255,170,70,0.9)", deadly: "rgba(255,90,60,0.9)" }[e.cause];
         this.burst(e.x, e.y, 24, col, 1.8, { glow: true, grav: 4, up: 1, size: 0.055 });
+      } else if (e.t === "smash") {
+        // the bars burst outward: iron, sparks and old dust
+        this.burst(e.x, e.y, 26, "rgba(60,50,44,0.95)", 2.6, { grav: 6, up: 1.4, size: 0.05, life: 0.9 });
+        this.burst(e.x, e.y, 14, "rgba(255,200,120,0.9)", 2.2, { glow: true, life: 0.35, size: 0.025 });
+        this.burst(e.x, e.y, 20, "rgba(214,190,140,0.45)", 0.9, { life: 1.2, size: 0.08, up: 0.3 });
+        this.shake = 1;
       } else if (e.t === "win") {
         this.winAt = now; this.winX = e.x; this.winY = e.y;
         this.burst(e.x, e.y, 80, "rgba(255,222,140,0.95)", 3, { glow: true, life: 1.4, size: 0.05 });
+        // a barred stair that came to him: its beams snap, in chips of stone and a puff of old dust
+        if (this.s.ents.some((b: Ent) => b.kind === "stair" && !b.dead && b.x === e.x && b.y === e.y && has(b, Q.STOP))) {
+          this.burst(e.x, e.y, 26, "rgba(176,150,112,0.95)", 2.4, { grav: 6, up: 1.3, size: 0.045, life: 0.9 });
+          this.burst(e.x, e.y, 18, "rgba(214,190,140,0.45)", 0.8, { life: 1.1, size: 0.08, up: 0.3 });
+          this.shake = 1;
+        }
       }
     }
   }
@@ -215,6 +334,9 @@ export class RoomView {
     const { ox, oy } = this, win = this.winAt >= 0 ? Math.min(1, (now - this.winAt) / 1.2) : 0;
     const geo: Geo = { T, ox, oy };
     this.ambient.update(s, now, dt);
+    // what the pieces need to know about the room they are in
+    art.alien = this.alien; art.apex.clear();
+    for (const e of s.ents) if (e.kind === "apex" && !e.dead) art.apex.add(e.x + "," + e.y);
 
     for (const e of s.ents) {
       const tx = hexX(e.x, e.y), ty = hexY(e.y);
@@ -251,6 +373,7 @@ export class RoomView {
     c.drawImage(this.buf, ox - pad, oy - pad);
     if (this.stone) this.stone.life(c, ox, oy, T, now, dt, 1 - 0.45 * this.gloom);
     this.ambient.drawFloor(c, geo, now);
+    if (this.strip) this.drawStrip(c);
     this.murals.forEach((g, i) => drawMural(c, g, this.ox + T * (this.s.w * 0.5 + 0.25 + (i - (this.murals.length - 1) / 2) * 3), this.cy(0) - T * 0.13, T * 2.5, T * 0.88, now));
     if (s.rail.length) this.rail(c, s);
     this.shadows(c);
@@ -261,14 +384,17 @@ export class RoomView {
     const look = (e: Ent, v: Vis) => {
       const d = Math.hypot(hexX(e.x, e.y) - v.x, hexY(e.y) - v.y);
       const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && !isFlat(o));
-      return { t: now, alpha: v.alpha, lit: lit.get(e.id), blank: this.blank, open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held, ...this.ambient.look(s, e, now) };
+      const broke = e.kind === "stair" && this.winAt >= 0 && e.x === this.winX && e.y === this.winY ? now - this.winAt : undefined;
+      return { t: now, alpha: v.alpha, lit: lit.get(e.id), blank: this.blank, open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held, broke, ...this.ambient.look(s, e, now) };
     };
     const put = (e: Ent) => { const [x, y, v] = pos(e); if (v.alpha > 0.02) { drawEnt(c, e, x, y, T, look(e, v)); } };
     for (const e of s.ents) if (isFlat(e) && e.kind !== "water" && e.kind !== "steam") put(e);
     if (this.hover && tileAt(s, this.hover.x, this.hover.y) === FLOOR) { c.strokeStyle = "rgba(255,240,200,0.35)"; c.lineWidth = Math.max(1, T * 0.025); c.beginPath(); hexPath(c, this.cx(this.hover.x, this.hover.y), this.cy(this.hover.y), T * 0.92); c.stroke(); }
     const reach = (now - this.born) * 16 - 4;
+    this.blocked(c, now, reach);
     this.beams(c, now, win, reach);
     if (this.stone) this.stone.over(c, ox, oy, T, (x, y) => tileAt(s, x, y), s.w, s.h);
+    c.save(); this.spectra(c, reach); c.restore();
     this.drawHalos(c, now, false);
     const standing = s.ents.filter((e) => !isFlat(e) || e.kind === "steam").sort((p, q) => (p.kind === "steam" ? 1 : 0) - (q.kind === "steam" ? 1 : 0) || p.y - q.y);
     for (const e of standing) put(e);
@@ -402,7 +528,13 @@ export class RoomView {
     const W = Math.ceil((s.w + 0.5 + PAD * 2) * LM), H = Math.ceil(((s.h - 1) * ROW + HEX_H + PAD * 2) * LM);
     if (this.lm.width !== W || this.lm.height !== H) { this.lm.width = W; this.lm.height = H; }
     const c = this.lm.getContext("2d")!, g = this.gloom;
-    c.globalCompositeOperation = "source-over"; c.fillStyle = `rgb(${158 - 70 * g + 80 * win},${146 - 66 * g + 85 * win},${156 - 56 * g + 80 * win})`; c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = "source-over";
+    if (this.alien > 0.45) {
+      // each high floor has its own air: the Sanctum's pale light, the Sleepers' cold, the Engine's breath, the bridge's glow
+      const [r, gg, bb] = this.air(now);
+      c.fillStyle = `rgb(${r - 70 * g + 80 * win},${gg - 66 * g + 85 * win},${bb - 56 * g + 80 * win})`;
+    } else c.fillStyle = `rgb(${158 - 70 * g + 80 * win},${146 - 66 * g + 85 * win},${156 - 56 * g + 80 * win})`;
+    c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = "lighter";
     const o = PAD * LM;
     const glow = (x: number, y: number, r: number, col: RGB, a: number) => { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0)); c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2); };
@@ -425,6 +557,17 @@ export class RoomView {
     }
   }
 
+  /** The colour of the air on the high floors, which the light map starts from. */
+  private air(now: number): RGB {
+    const K: [number, RGB][] = [[0.45, [158, 146, 156]], [0.55, [166, 162, 170]], [0.7, [128, 148, 178]], [0.85, [132, 132, 140]], [0.95, [140, 150, 172]], [1, [136, 158, 170]]];
+    let out: RGB = K[K.length - 1][1];
+    for (let i = 1; i < K.length; i++) if (this.alien <= K[i][0]) { const [a0, c0] = K[i - 1], [a1, c1] = K[i], u = (this.alien - a0) / (a1 - a0); out = c0.map((v, j) => v + (c1[j] - v) * u) as RGB; break; }
+    // the Engine breathes: the room brightens and warms as it draws breath, and sinks back
+    const e = Math.max(0, 1 - Math.abs(this.alien - 0.85) / 0.08);
+    if (e > 0) { const b = Stone.breath(now), m = (lo: number, hi: number) => 1 + e * (lo - 1 + (hi - lo) * b); out = [out[0] * m(0.84, 0.98), out[1] * m(0.84, 1.08), out[2] * m(0.86, 1.08)]; }
+    return out.map(Math.round) as RGB;
+  }
+
   /** A beam's path inside its hex: in at one edge, through the centre, out at another. */
   private line(q: Seg, T: number, ox: number, oy: number): number[] {
     const cx = ox + (hexX(q.x, q.y) + 0.5) * T, cy = oy + (hexY(q.y) + HEX_H / 2) * T;
@@ -432,6 +575,37 @@ export class RoomView {
     if (q.din >= 0) { x0 = cx - VX[q.din] * T * 0.5; y0 = cy - VY[q.din] * T * 0.5; }
     if (q.dout >= 0) { x1 = cx + VX[q.dout] * T * 0.5; y1 = cy + VY[q.dout] * T * 0.5; }
     return [x0, y0, cx, cy, x1, y1];
+  }
+
+  /**
+   * Where a beam is cut by something tall, the light breaks on its face and a shadow falls behind it,
+   * so a rock in a beam reads at a glance as a wall to light, and a scarab under one plainly doesn't.
+   */
+  private blocked(c: C, now: number, reach: number) {
+    const { s, T } = this;
+    for (const q of s.segs) {
+      if (q.din < 0 || q.dout >= 0 || q.n === 0 || q.half === "night") continue;
+      const kindle = Math.max(0, Math.min(1, reach - q.n)); if (kindle <= 0) continue;
+      const e = s.ents.find((o) => !o.dead && o.x === q.x && o.y === q.y && isTall(o) && o.kind !== "tablet" && o.kind !== "crystal");
+      if (!e) continue;
+      // how far the shade runs before a wall: up to two and a half hexes
+      let n = 0, x = q.x, y = q.y;
+      while (n < 3) { const nx = stepX(x, y, q.din), ny = stepY(y, q.din); const t = tileAt(s, nx, ny); if (t === WALL || t === VOID) break; x = nx; y = ny; n++; }
+      const len = Math.min(2.5, n + 0.45) * T; if (len < T * 0.5) continue;
+      const v = this.vis.get(e.id), cx = this.ox + ((v?.x ?? hexX(q.x, q.y)) + 0.5) * T, cy = this.oy + ((v?.y ?? hexY(q.y)) + HEX_H / 2) * T;
+      const dx = VX[q.din], dy = VY[q.din], px = -dy, py = dx, w0 = T * 0.34, w1 = T * 0.5;
+      const g = c.createLinearGradient(cx, cy, cx + dx * len, cy + dy * len);
+      g.addColorStop(0, `rgba(10,6,2,${0.72 * kindle})`); g.addColorStop(0.6, `rgba(10,6,2,${0.36 * kindle})`); g.addColorStop(1, "rgba(12,7,3,0)");
+      c.save(); c.fillStyle = g; c.beginPath();
+      c.moveTo(cx + px * w0, cy + py * w0); c.lineTo(cx + dx * len + px * w1, cy + dy * len + py * w1);
+      c.lineTo(cx + dx * len - px * w1, cy + dy * len - py * w1); c.lineTo(cx - px * w0, cy - py * w0); c.closePath(); c.fill();
+      // and the light splashes on the face it hits
+      const col = q.half === "fire" ? [255, 150, 60] as RGB : q.half === "plain" ? [255, 236, 190] as RGB : BEAM_RGB[q.color];
+      const fx = cx - dx * T * 0.28, fy = cy - dy * T * 0.28, r = T * (0.3 + 0.03 * Math.sin(now * 9 + q.src));
+      const hg = c.createRadialGradient(fx, fy, 0, fx, fy, r); hg.addColorStop(0, rgba(col, 0.55 * kindle)); hg.addColorStop(1, rgba(col, 0));
+      c.globalCompositeOperation = "lighter"; c.fillStyle = hg; c.beginPath(); c.arc(fx, fy, r, 0, TAU); c.fill();
+      c.restore();
+    }
   }
 
   private beams(c: C, now: number, win: number, reach: number) {
@@ -453,6 +627,11 @@ export class RoomView {
       // the band of glow; the subject's half is wide, the object's half is thin and hard
       const band = tip ? 0.36 : fire ? 0.5 : plain ? 0.3 : 0.16;
       c.lineCap = "butt"; c.lineJoin = "round";
+      if (this.alien > 0.6) {
+        // on the cold blue floors added light drifts blue (green reads as cyan): lay the band's own hue down first
+        c.globalCompositeOperation = "source-over"; c.strokeStyle = rgba(col, 0.2 * a * Math.min(1, (this.alien - 0.6) * 8)); c.lineWidth = T * band * 0.85; path(); c.stroke();
+        c.globalCompositeOperation = "lighter";
+      }
       c.strokeStyle = rgba(col, 0.1 * a); c.lineWidth = T * (band + 0.2); path(); c.stroke();
       c.strokeStyle = rgba(col, (tip ? 0.24 : 0.2) * a); c.lineWidth = T * band; path(); c.stroke();
       if (!q.formed && !plain && !fire) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = (q.half === "base" ? 1 : -1) * now * T * 0.2; }
@@ -469,6 +648,45 @@ export class RoomView {
       }
     }
     c.restore();
+  }
+
+  /** Where a splitting prism parts white light, the colours fan out of the glass as one soft spread, red through green
+   *  to blue, before they settle into their three rays. */
+  private spectra(c: C, reach: number) {
+    const hsl = (h: number): RGB => { const f = (n: number) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.55 - 0.45 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return [f(0), f(8), f(4)]; };
+    const { s, T } = this;
+    for (const e of s.ents) {
+      if (e.dead || e.kind !== "splitter") continue;
+      const rays = s.segs.filter((q) => q.src === e.id && q.din < 0 && q.half === "plain" && q.dout >= 0);
+      if (rays.length < 2) continue;
+      const k = Math.max(0, Math.min(1, reach - 0.5)); if (k <= 0) continue;
+      const cx = this.cx(e.x, e.y), cy = this.cy(e.y);
+      // the rays' directions on screen, and their colours, in the order the glass sends them
+      const at = (q: Seg) => (q.dout * Math.PI) / 3;   // E, SE, SW, W, NW, NE: 60 degrees apart, clockwise on screen
+      const ORDER = ["red", "green", "blue"];
+      const lit = rays.filter((q) => ORDER.includes(q.color)).sort((a, b) => ORDER.indexOf(a.color) - ORDER.indexOf(b.color));
+      if (lit.length < 2) continue;
+      const a0 = at(lit[0]), a2 = at(lit[lit.length - 1]);
+      let span = a2 - a0; while (span > Math.PI) span -= TAU; while (span < -Math.PI) span += TAU;
+      const R = T * 1.25, N = 36, cols = lit.map((q) => BEAM_RGB[q.color]);
+      // painted on, not added: the floor around a lamp is already near white
+      c.globalCompositeOperation = "source-over";
+      for (let i = 0; i < N; i++) {
+        const f = (i + 0.5) / N, g = f * (cols.length - 1), j = Math.min(cols.length - 2, Math.floor(g)), u = g - j;
+        // a true spectrum between the outer rays: red through orange, yellow and green to cyan and blue
+        const hue = lit[0].color === "red" && lit[lit.length - 1].color === "blue" ? 4 + f * 226 : -1;
+        const col = hue >= 0 ? hsl(hue) : cols[j].map((v, n) => Math.round(v + (cols[j + 1][n] - v) * u)) as RGB;
+        const s0 = a0 + span * (i / N), s1 = a0 + span * ((i + 1) / N);
+        // rings of the colour, fading as they spread
+        const lo = Math.min(s0, s1), hi = Math.max(s0, s1) + 0.004, RINGS = 6;
+        for (let r = 0; r < RINGS; r++) {
+          const r0 = T * 0.1 + (R - T * 0.1) * (r / RINGS), r1 = T * 0.1 + (R - T * 0.1) * ((r + 1) / RINGS);
+          c.fillStyle = rgba(col, 0.62 * k * (1 - r / RINGS) ** 1.4);
+          c.beginPath(); c.arc(cx, cy, r1, lo, hi); c.arc(cx, cy, r0, hi, lo, true); c.closePath(); c.fill();
+        }
+      }
+      c.globalCompositeOperation = "lighter";
+    }
   }
 
   /** The core line, in its colour's own texture, so that no two verbs need telling apart by hue. */

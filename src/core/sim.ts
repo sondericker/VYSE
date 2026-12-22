@@ -1,5 +1,5 @@
 /**
- * The rules of Vyse (design document, sections 3 to 7), with no drawing in them.
+ * The rules of VYSE (design document, sections 3 to 7), with no drawing in them.
  *
  * A crystal's light runs from its flat base to its tip. The base reads the object, the tip strikes the
  * subject, and the colour is the verb. The sentence holds everywhere while its light is whole.
@@ -65,7 +65,8 @@ export interface State {
   shadeQ: number;         // what SHADOW is
   start: number[];        // how things stood at the start of this turn, for paradoxes
   paradox: boolean;
-  uses: { shadow: boolean; parity: boolean };
+  uses: { shadow: boolean; parity: boolean; walk?: boolean };
+  broken?: number[];      // grilles smashed by something that grew tall in them (the tiles are copied, never changed in place)
 }
 
 export type Input = Dir | "wait";
@@ -75,6 +76,7 @@ export type Event =
   | { t: "bump"; id: number; dir: Dir }
   | { t: "turn"; id: number }
   | { t: "die"; id: number; x: number; y: number; cause: Cause }
+  | { t: "smash"; x: number; y: number }
   | { t: "change"; id: number; x: number; y: number; from: Kind; to: Kind }
   | { t: "win"; x: number; y: number };
 
@@ -333,8 +335,7 @@ function castShade(s: State, f: Field): void {
       if (t === WALL || t === VOID) break;
       x = nx; y = ny;
       const i = idx(s, x, y);
-      if (f.tall[i]) break;
-      s.shade[i] = top.id;
+      if (!s.shade[i]) s.shade[i] = top.id;   // the dark runs on to the wall: tall things standing in it are shaded too
     }
   }
 }
@@ -430,13 +431,13 @@ function applyLaw(s: State): void {
       if (m.color === "cyan") for (const e of s.ents) if (!e.dead && refHits(e, from) && !refHits(e, to)) { e.props &= ~q; e.given &= ~q; e.neg |= q; }
     }
   }
-  // the ship's command overrules everything
+  // cold puts out heat, but the ship's command overrules everything, cold included
+  for (const e of s.ents) if (has(e, Q.COLD)) e.props &= ~Q.HOT;
   for (const { a, q } of must) {
     give(a, q);
     for (const e of s.ents) if (!e.dead && refHits(e, a)) e.neg &= ~q;
   }
   for (const e of s.ents) {
-    if (has(e, Q.COLD)) e.props &= ~Q.HOT;
     if (e.kind === "gate") e.closed = !platesDown(s, e.word) && !held(s, e);
     else e.closed = has(e, Q.SHUT) && !held(s, e);
   }
@@ -610,6 +611,7 @@ export function step(s: State, input: Input): Event[] {
   wheel(s, ev);
   for (const e of s.ents) {
     if (e.dead || !has(e, Q.WALK) || has(e, Q.I)) continue;
+    if (e.kind === "sleeper" && s.turn % 2) continue;   // a sleeper is slow, walking or carried
     if (!canMove(s, e, e.dir, false)) { e.dir = turn(e.dir, 3); ev.push({ t: "turn", id: e.id }); }
     if (canMove(s, e, e.dir, false)) doMove(s, e, e.dir, ev, false, moved);
   }
@@ -651,6 +653,7 @@ function act(s: State, input: Dir, ev: Event[], moved: Map<Ent, Dir>): void {
   for (const e of movers) {
     if (e.dead) continue;
     if (e.kind === "sleeper" && s.turn % 2) continue;   // the sleepers are slow
+    if (e.socket || e.kind === "gate" || e.kind === "door" || e.kind === "eye" || e.kind === "apex") continue;   // built in or held fast: a name cannot walk it out
     // standing in turning light, he comes out of it one notch round from the way he meant to go
     const dir = turn(input, (has(e, Q.TURN) ? 1 : 0) - (has(e, Q.UNTURN) ? 1 : 0));
     if (faces(e)) e.dir = dir;
@@ -695,7 +698,7 @@ function carry(s: State, e: Ent, ev: Event[]): void {
   let p: Ent | undefined;
   for (const o of s.ents) if (o.kind === "portal" && !o.dead && o !== e && o.x === e.x && o.y === e.y) p = o;
   const q = p && twin(s, p);
-  if (!q || entsAt(s, q.x, q.y).some((o) => o !== e && isSolid(o))) return;
+  if (!q || entsAt(s, q.x, q.y).some((o) => o !== e && (isSolid(o) || (bodyTall(e) && bodyTall(o) && !isFlat(o))))) return;   // two tall bodies never share a hex
   ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: q.x, ty: q.y, pushed: true, warp: true });
   e.x = q.x; e.y = q.y;
 }
@@ -751,6 +754,14 @@ function heat(s: State, ev: Event[]): void {
 }
 
 function effects(s: State, ev: Event[]): void {
+  // a thing that grows tall inside a grille bursts it: the bars are gone for good
+  for (const e of s.ents) {
+    if (e.dead || !isTall(e) || tileAt(s, e.x, e.y) !== GRILLE) continue;
+    const i = idx(s, e.x, e.y);
+    s.tiles = s.tiles.slice(); s.tiles[i] = FLOOR;
+    s.broken = [...(s.broken ?? []), i];
+    ev.push({ t: "smash", x: e.x, y: e.y });
+  }
   // killing light burns whoever stands up in it
   for (const g of s.segs) {
     if (g.half !== "fire" || g.n === 0) continue;
@@ -759,18 +770,23 @@ function effects(s: State, ev: Event[]): void {
     for (const e of here) if (has(e, Q.I) && isTall(e)) kill(e, "burn", ev);
   }
   const lid = (s.shadeQ & Q.STOP) !== 0;
+  // who stands where, gathered once: a river is many waters, and each looks only at its own hex
+  const at = new Map<number, Ent[]>();
+  for (const e of s.ents) if (!e.dead) { const i = idx(s, e.x, e.y), l = at.get(i); if (l) l.push(e); else at.set(i, [e]); }
   for (const a of s.ents) {
     if (a.dead) continue;
+    const here = at.get(idx(s, a.x, a.y))!;
+    if (here.length === 1 && a.kind !== "stone") continue;
     if (has(a, Q.DEVOURS) && !(lid && s.shade[idx(s, a.x, a.y)])) {
       let fed = false;
-      for (const b of s.ents) {
-        if (b.dead || b === a || b.x !== a.x || b.y !== a.y || (isFlat(b) && b.kind !== "sand" && b.kind !== "stair") || has(b, Q.FLOAT)) continue;
+      for (const b of here) {
+        if (b.dead || b === a || (isFlat(b) && b.kind !== "sand" && b.kind !== "stair") || has(b, Q.FLOAT)) continue;
         kill(b, "devour", ev);
         fed = true;
       }
       if (fed) kill(a, "devour", ev);
     }
-    if (has(a, Q.DEADLY)) for (const b of s.ents) if (!b.dead && b !== a && b.x === a.x && b.y === a.y && has(b, Q.I)) kill(b, "deadly", ev);
+    if (has(a, Q.DEADLY)) for (const b of here) if (!b.dead && b !== a && has(b, Q.I)) kill(b, "deadly", ev);
     // the casing cracks when the wall sign is taken from it
     if (a.kind === "stone" && !has(a, Q.STOP)) kill(a, "peel", ev);
   }
@@ -780,12 +796,20 @@ function effects(s: State, ev: Event[]): void {
     if (!m.formed || m.color !== "blue") continue;
     const to = NOUN_KIND[m.obj[0].noun!];
     if (!to || to === "crystal" || to === "tablet" || to === "barque") continue;
-    for (const a of m.subj) for (const e of s.ents) if (!e.dead && refHits(e, a)) change(e, to, ev);
+    for (const a of m.subj) for (const e of s.ents) if (!e.dead && refHits(e, a) && e.kind !== to) {
+      change(e, to, ev);
+      // a torch made by light burns on the way the light was going: the beam goes in blue and comes out fire
+      if (to === "torch") {
+        const g = s.segs.find((q) => q.src === m.src && q.half === "tip" && q.x === e.x && q.y === e.y && q.din >= 0);
+        const c = s.ents.find((q) => q.id === m.src);
+        e.dir = (g ? g.din : c ? (c.dir + 3) % 6 : e.dir) as Dir;
+      }
+    }
   }
 }
 
 /** ECHO: remember what the light has said of a thing, and let it run down. */
-function linger(s: State): void {
+export function linger(s: State): void {
   for (const e of s.ents) {
     if (e.dead || (!has(e, Q.ECHO) && !e.echo)) continue;
     let lit = 0;
@@ -818,7 +842,7 @@ export function stateKey(s: State): string {
   for (const e of s.ents) {
     if (e.dead) continue;
     let k = code(e.kind) + String.fromCharCode(200 + e.y * s.w + e.x);
-    if (!FACELESS.has(e.kind) || has(e, Q.WALK)) k += e.dir;
+    if (!FACELESS.has(e.kind) || has(e, Q.WALK) || s.uses.walk) k += e.dir;   // a walker that has lost WALK for a turn still remembers its way
     if (e.word) k += e.word;
     if (e.color) k += e.color.slice(0, 2);
     k += e.props.toString(36);
@@ -829,7 +853,7 @@ export function stateKey(s: State): string {
     parts.push(k);
   }
   parts.sort();
-  return parts.join("|") + (s.uses.parity ? "%" + (s.turn % (2 * s.every)) : "");
+  return parts.join("|") + (s.uses.parity ? "%" + (s.turn % (2 * s.every)) : "") + (s.broken ? "#" + s.broken.join(",") : "");
 }
 
 /** How a sentence reads, for the tools and the tests: "ROCK IS PUSH". */

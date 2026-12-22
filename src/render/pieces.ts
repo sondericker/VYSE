@@ -1,11 +1,19 @@
-// The pieces of the light grammar: Vyse himself, crystals, tablets, optics, lamps, and the ship's own things.
+// The pieces of the light grammar: VYSE himself, crystals, tablets, optics, lamps, and the ship's own things.
 // House rules, shared with sprites.ts: one dark outline, light from the top left, a soft shadow at the foot.
 // Most pieces are drawn in their own small space where a hex is 1 wide and (0, 0) is its centre.
 import { Ent, has } from "../core/sim";
-import { VX, VY } from "../core/hex";
-import { Color, GLYPH, NOUN_KIND, Q, SIGNS, Sign, isSign } from "../core/words";
+import { VX, VY, stepX, stepY } from "../core/hex";
+import { Color, GLYPH, Kind, NOUN_KIND, Q, SIGNS, Sign, isSign } from "../core/words";
 import { BEAM, BEAM_RGB, FONT_HIERO, rgba } from "./theme";
 import { C, Look, OUT, RGB, TAU, drawFlame, glint, glow, hash, outline, rr, shadow } from "./sprites";
+
+/**
+ * What the room being drawn tells its pieces: how far up the pyramid it is (0..1, as a tier's `alien`), and where
+ * the hexes of the APEX lie, so that each knows its place in the flower. RoomView sets these every frame.
+ */
+export const art = { alien: 0, apex: new Set<string>() };
+/** 0 below the Crystal Sanctum, rising to 1 there: how far a piece is made by the builders rather than the Egyptians. */
+const made = () => ease(0.45, 0.6, art.alien);
 
 /** A pointy-topped hexagon of width w. */
 export function hexPath(c: C, x: number, y: number, w: number) {
@@ -45,7 +53,7 @@ export function plinth(c: C, T: number, w: number, dir: number, tone: [string, s
   c.save(); c.rotate(ang(dir)); shape(c, `M${w * 0.62} 0L${w * 0.42} -0.09Q${w * 0.47} 0 ${w * 0.42} 0.09Z`, point, lw * 0.6); c.restore();
 }
 
-// ----------------------------------------------------------------------------------------- Vyse
+// ----------------------------------------------------------------------------------------- VYSE
 
 const VYSE: Record<string, [RGB, RGB]> = Object.fromEntries(Object.entries({
   // awake, and when he is not I
@@ -56,7 +64,7 @@ const VYSE: Record<string, [RGB, RGB]> = Object.fromEntries(Object.entries({
 const enum Act { None, Look, Watch, Hat, Brow, Whisker, Glare }
 const IDLE = [Act.Look, Act.Watch, Act.Look, Act.Hat, Act.Whisker, Act.Look, Act.Brow];
 
-/** Colonel Vyse, 1837: top hat, frock coat, side whiskers, a scarf that lags behind him, a torch. */
+/** Colonel Howard Vyse, 1837: top hat, frock coat, side whiskers, a scarf that lags behind him, a torch. */
 export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const w = L.will ?? (has(e, Q.I) ? 1 : 0), t = L.t, m = L.moving ?? 0, push = ease(0, 1, L.push ?? 0), bump = Math.sin((L.bump ?? 0) * Math.PI), land = L.land ?? 0;
   const s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, back = e.dir >= 4, prof = e.dir === 0 || e.dir === 3, lw = line(T), lx = -s;
@@ -221,7 +229,46 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     }
     c.restore();
     c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(well); c.strokeStyle = "rgba(255,250,226,0.6)"; c.lineWidth = lw * 0.5; c.stroke(D("M-.445 .23V-.256L0 -.514L.445 -.256"));
-    if (up) for (let i = 0; i < 6; i++) { const p = (L.t * (0.2 + 0.08 * hash(i)) + hash(i * 3.3)) % 1; dot(c, (hash(i * 7.1) - 0.5) * 0.5 + Math.sin(p * 6 + i) * 0.03, 0.3 - p * 0.75, 0.011, `rgba(255,240,180,${0.9 * Math.sin(p * Math.PI)})`); }
+    if (has(e, Q.STOP)) {
+      // told to stop, the way is barred: the steps stay in plain sight, in shadow, with two great stone beams crossed
+      // over the shaft; if the stair is still UP, its light leaks out between them
+      // won on: the beams bow under the push, snap in the middle, and their halves fly off and fall
+      const br = L.broke, bow = br === undefined ? 0 : Math.min(1, br / 0.28), q = br === undefined ? -1 : br - 0.28;
+      c.save(); c.clip(well); c.fillStyle = `rgba(8,4,0,${0.2 * (br === undefined ? 1 : Math.max(0, 1 - br / 0.4))})`; c.fillRect(-0.5, -0.5, 1, 1);
+      if (up) { c.globalCompositeOperation = "lighter"; c.fillStyle = `rgba(255,214,120,${0.1 + 0.06 * pu})`; c.fillRect(-0.5, -0.5, 1, 1); c.globalCompositeOperation = "source-over"; }
+      c.restore();
+      const L2 = 0.47, H = 0.085;
+      const half = (sgn: number) => {
+        // one half of a beam, from the break at its middle to its end at sgn
+        const p = new Path2D(); p.roundRect(sgn > 0 ? 0 : -L2, -H, L2, H * 2, 0.02);
+        c.fillStyle = "rgba(10,5,0,0.5)"; c.save(); c.translate(0.02, 0.035); c.fill(p); c.restore();
+        shape(c, p, grad(c, 0, -H, 0, H, "#d8c49c", "#a48c66", "#6d5a40"), lw * 0.8);
+        c.strokeStyle = "rgba(255,246,222,0.6)"; c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(sgn > 0 ? 0.01 : -L2 + 0.03, -H + 0.012); c.lineTo(sgn > 0 ? L2 - 0.03 : -0.01, -H + 0.012); c.stroke();
+        // chisel marks and an old crack
+        c.strokeStyle = "rgba(50,32,14,0.5)"; c.lineWidth = lw * 0.45; c.beginPath();
+        if (sgn < 0) { c.moveTo(-0.3, -0.03); c.lineTo(-0.24, 0.04); } else { c.moveTo(0.2, -0.05); c.lineTo(0.24, 0.0); c.lineTo(0.21, 0.05); }
+        c.stroke();
+        // the fresh break, pale and jagged
+        if (bow > 0) { c.fillStyle = `rgba(240,226,196,${bow})`; c.beginPath(); c.moveTo(0, -H); c.lineTo(sgn * 0.02, -H * 0.3); c.lineTo(-sgn * 0.015, H * 0.2); c.lineTo(sgn * 0.01, H); c.lineTo(0, H); c.closePath(); c.fill(); }
+      };
+      [0.62, -0.62].forEach((a, j) => {
+        for (const sgn of [-1, 1]) {
+          c.save();
+          if (q > 0) {
+            // snapped: the half flies out along its beam, up, then down, turning, and fades
+            if (q > 1.1) { c.restore(); continue; }
+            const dx = sgn * Math.cos(a) * (0.8 + 0.2 * j) * q, dy = sgn * Math.sin(a) * 0.8 * q - 1.3 * q + 3.2 * q * q;
+            c.globalAlpha *= Math.max(0, 1 - Math.max(0, q - 0.5) / 0.6);
+            c.translate(dx, dy); c.rotate(a); c.translate(sgn * L2 * 0.5, 0); c.rotate(sgn * (2.6 + 1.2 * j) * q); c.translate(-sgn * L2 * 0.5, 0);
+          } else {
+            // bowing: each half hinges down at the middle under the push
+            c.rotate(a); c.rotate(sgn * 0.3 * bow * bow); c.translate(0, 0.03 * bow);
+          }
+          half(sgn);
+          c.restore();
+        }
+      });
+    } else if (up) for (let i = 0; i < 6; i++) { const p = (L.t * (0.2 + 0.08 * hash(i)) + hash(i * 3.3)) % 1; dot(c, (hash(i * 7.1) - 0.5) * 0.5 + Math.sin(p * 6 + i) * 0.03, 0.3 - p * 0.75, 0.011, `rgba(255,240,180,${0.9 * Math.sin(p * Math.PI)})`); }
   });
 }
 
@@ -285,7 +332,7 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   for (const f of FACETS) {
     const b = f.up + (f.n[0] * lx + f.n[1] * ly) * 0.62; // above 0 towards white, below 0 towards its own dark
     const k = col === "white" && !dead ? (b > 0 ? mix([240, 226, 186], WHITE, Math.min(1, b * 1.4)) : mix([240, 226, 186], [126, 104, 66], Math.min(1, -b * 1.3))) : b > 0 ? mix(base, WHITE, Math.min(0.7, b * 0.78)) : mix(base, mix(base, [12, 4, 26], 0.82), Math.min(1, -b * 1.35));
-    c.fillStyle = c.strokeStyle = rgba(k, 1); c.lineWidth = 0.004;
+    c.fillStyle = c.strokeStyle = rgba(k, own === "clear" && col === "clear" ? 0.78 : 1); c.lineWidth = 0.004;
     c.beginPath(); f.p.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); c.stroke();
   }
   c.save(); c.clip(D(BODY));
@@ -295,6 +342,20 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   // light sliding along the facets, from the flat to the point
   const sp = hum ? 0.75 : 0.26, ph = (t * sp + hash(e.id) * 3) % (hum ? 1 : 1.7), sx = -0.45 + ph * 1.05, sA = dead ? (asleep ? 0.12 : 0.4) : 0.62;
   if (ph < 1) { c.fillStyle = grad(c, sx - 0.09, 0, sx + 0.09, 0, "rgba(255,255,255,0)", `rgba(255,255,255,${sA})`, "rgba(255,255,255,0)"); c.beginPath(); c.moveTo(sx - 0.05, -0.25); c.lineTo(sx + 0.05, -0.25); c.lineTo(sx + 0.1, 0); c.lineTo(sx + 0.05, 0.25); c.lineTo(sx - 0.05, 0.25); c.lineTo(sx, 0); c.fill(); }
+  if (own === "clear") {
+    // quartz: it has no colour of its own, only a fire of every colour caught in it, waiting for one light to choose
+    // (painted over, not added: added on pale glass every colour burns out to white)
+    const k = col === "clear" ? 1 : 0.35, FIRE = ["#ff3b30", "#ffb020", "#f2e23a", "#2fd46a", "#24c8f0", "#3a6cff", "#c04dff"];
+    // a fire that always sits low in the stone near the point, and one band that sweeps the length of it
+    FIRE.forEach((h, i) => { c.strokeStyle = rgba(parse(h), 0.5 * k); c.lineWidth = 0.02; c.beginPath(); c.moveTo(-0.1, 0.16 - i * 0.018); c.lineTo(0.38 - i * 0.035, 0.03 - i * 0.006); c.stroke(); });
+    FIRE.forEach((h, i) => {
+      const q = ((t * 0.13 + hash(e.id)) % 1) * 1.2 - 0.55 + i * 0.03, w = 0.6 + 0.4 * Math.sin(t * 0.7 + i + e.id);
+      c.strokeStyle = rgba(parse(h), 0.5 * k * w); c.lineWidth = 0.032; c.beginPath(); c.moveTo(q - 0.12, -0.24); c.lineTo(q + 0.1, 0.24); c.stroke();
+    });
+    c.globalCompositeOperation = "lighter";
+    c.strokeStyle = `rgba(255,255,255,${0.5 * k})`; c.lineWidth = lw * 0.3; c.beginPath(); for (let i = 0; i < 4; i++) { const q = -0.28 + i * 0.16 + hash(e.id + i) * 0.05; c.moveTo(q, -0.15); c.lineTo(q + 0.06, -0.05); c.lineTo(q + 0.02, 0.1); } c.stroke();
+    c.globalCompositeOperation = "source-over";
+  }
   c.restore();
   // facet edges
   c.strokeStyle = night ? "rgba(236,200,110,0.85)" : `rgba(255,255,255,${dead ? 0.4 : 0.72})`; c.lineWidth = lw * 0.36;
@@ -346,6 +407,14 @@ export function drawSign(c: C, s: Sign, x: number, y: number, size: number, fill
     c.restore(); return;
   }
   if (s === "TURN" || s === "UNTURN") { coil(c, x, y, size, s === "TURN" ? 1 : -1); c.restore(); return; }
+  if (s === "CLEAR") {
+    // an empty window: a frame with a lintel and a sill, nothing inside, and light going through it untouched
+    const u = size, w = u * 0.26, h = u * 0.34;
+    c.lineWidth = Math.max(1.2, u * 0.085); c.beginPath(); c.rect(x - w, y - h, w * 2, h * 2); c.stroke();
+    c.fillRect(x - w * 1.45, y - h - u * 0.1, w * 2.9, u * 0.075); c.fillRect(x - w * 1.3, y + h + u * 0.03, w * 2.6, u * 0.06);
+    c.lineWidth = Math.max(1, u * 0.045); c.setLineDash([u * 0.07, u * 0.05]); c.beginPath(); c.moveTo(x - u * 0.47, y + u * 0.02); c.lineTo(x + u * 0.47, y + u * 0.02); c.stroke(); c.setLineDash([]);
+    c.restore(); return;
+  }
   c.lineWidth = Math.max(1.2, size * 0.1); c.beginPath();
   if (s === "COLD") {
     for (let k = 0; k < 6; k++) { const a = ang(k) + Math.PI / 6, u = Math.cos(a), v = Math.sin(a); c.moveTo(x, y); c.lineTo(x + u * size * 0.42, y + v * size * 0.42); for (const q of [-1, 1]) { c.moveTo(x + u * size * 0.25, y + v * size * 0.25); c.lineTo(x + Math.cos(a + q * 0.5) * size * 0.39, y + Math.sin(a + q * 0.5) * size * 0.39); } }
@@ -373,10 +442,18 @@ export function setDrawer(f: EntDrawer) { drawer = f; }
 /** The picture of a noun. A blank VYSE is a man worn away to almost nothing. */
 export function drawNoun(c: C, noun: string, x: number, y: number, size: number, t = 0, blank = false) {
   if (noun === "VYSE" && blank) {
+    // still plainly him (top hat, frock coat, the stance), but cut shallow, chipped and cracked: a name not yet read
     unit(c, x, y, size, 1, () => {
-      const p = D("M-.13 -.3A.13 .13 0 1 1 .13 -.3A.13 .13 0 1 1 -.13 -.3ZM-.2 -.12Q0 -.2 .2 -.12L.17 .12L.12 .4H.02L0 .16L-.03 .4H-.13L-.17 .12Z");
-      c.fillStyle = "rgba(255,252,236,0.7)"; c.translate(0.018, 0.02); c.fill(p); c.translate(-0.018, -0.02); c.fillStyle = "rgba(96,64,26,0.42)"; c.fill(p);
-      c.fillStyle = "rgba(238,216,166,0.8)"; for (let i = 0; i < 9; i++) { c.beginPath(); c.ellipse((hash(i * 3.1) - 0.5) * 0.4, (hash(i * 5.7) - 0.5) * 0.8, 0.03 + 0.04 * hash(i), 0.02 + 0.02 * hash(i * 2), i, 0, TAU); c.fill(); }
+      const p = D("M-.1 -.5H.1V-.37H.17V-.33H-.17V-.37H-.1Z" + // the hat
+        "M-.075 -.26A.075 .075 0 1 1 .075 -.26A.075 .075 0 1 1 -.075 -.26Z" + // the head
+        "M-.06 -.18H.06L.16 -.13L.2 .2L.1 .2L.09 .44H.02L0 .22L-.02 .44H-.09L-.1 .2L-.2 .2L-.16 -.13Z"); // coat and legs
+      c.fillStyle = "rgba(255,248,226,0.55)"; c.translate(0.02, 0.022); c.fill(p); c.translate(-0.02, -0.022);
+      c.fillStyle = "rgba(48,30,10,0.95)"; c.fill(p);
+      // wear: a few flakes knocked out of the cut, and a crack across it
+      c.fillStyle = "rgba(214,188,136,0.9)";
+      for (const [fx, fy, r] of [[-0.12, 0.05, 0.035], [0.09, -0.08, 0.028], [0.05, 0.3, 0.025], [-0.04, -0.44, 0.022]]) { c.beginPath(); c.ellipse(fx, fy, r, r * 0.7, fx * 9, 0, TAU); c.fill(); }
+      c.strokeStyle = "rgba(214,188,136,0.9)"; c.lineWidth = 0.02; c.lineCap = "round";
+      c.beginPath(); c.moveTo(-0.22, -0.02); c.lineTo(-0.06, 0.04); c.lineTo(0.02, -0.01); c.lineTo(0.2, 0.08); c.stroke();
     });
     return;
   }
@@ -385,10 +462,97 @@ export function drawNoun(c: C, noun: string, x: number, y: number, size: number,
     unit(c, x, y, size, 1, () => { dot(c, 0.02, 0.34, 0.3, "rgba(24,16,44,0.35)", 0.08); c.fillStyle = grad(c, 0, -0.45, 0, 0.4, "rgba(44,28,84,0.95)", "rgba(16,9,30,0.96)"); c.fill(D("M-.08 .36L-.12 .02Q-.3 .1 -.33 .26L-.35 .1Q-.28 -.1 -.1 -.14Q-.13 -.24 -.12 -.44Q0 -.52 .12 -.44Q.13 -.24 .1 -.14Q.28 -.1 .35 .1L.33 .26Q.3 .1 .12 .02L.08 .36L.02 .1Z")); for (const s of [-1, 1]) dot(c, s * 0.05, -0.3, 0.02, "#e9ddff", 0.013, s * 0.3); });
     return;
   }
-  const kind = NOUN_KIND[noun];
+  // things with no cartouche of their own (a jackal, a gate) are drawn as themselves
+  const kind = NOUN_KIND[noun] ?? (noun.toLowerCase() as Kind);
   const e: Ent = { id: 7, kind, x: 0, y: 0, dir: kind === "mirror" ? 1 : 0, color: kind === "crystal" ? "red" : kind === "torch" ? "white" : undefined, word: undefined, props: kind === "vyse" ? Q.I : kind === "stair" ? Q.UP : kind === "coal" ? Q.HOT : 0, neg: 0, given: 0, closed: kind === "door", burning: kind === "brazier" };
   if (kind === "tablet") { face(c, "I", x, y, size * 1.05, t, { flat: true }); return; }
   c.save(); drawer?.(c, e, x, y, size, { t, alpha: c.globalAlpha, open: 0, still: 0, icon: true }); c.restore();
+}
+
+/**
+ * Cut a drawing into stone: what is dark in it is cut deep, what is pale is cut shallow, and the cut is lit
+ * from the top left, so its upper edge falls in shadow and its lower lip catches the light. `paint` leaves a
+ * trace of old colour in the bottom of the cut.
+ */
+export function engrave(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, paint?: number[], lines = false): HTMLCanvasElement {
+  const src = document.createElement("canvas"); src.width = w; src.height = h;
+  const sg = src.getContext("2d", { willReadFrequently: true })!; sg.save(); draw(sg); sg.restore();
+  const px = sg.getImageData(0, 0, w, h).data, n = w * h;
+  let D = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = px[i * 4 + 3] / 255; if (!a) continue;
+    const lum = (0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2]) / 255;
+    D[i] = a * (0.28 + 0.72 * (1 - lum));
+  }
+  // a picture is cut as line work: its outline and the edges inside it, with the faintest hollow between
+  if (lines) {
+    const L = new Float32Array(n);
+    const lum = (i: number) => (0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2]) / 255;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, a = (j: number) => px[j * 4 + 3] / 255;
+      const ea = Math.abs(a(i + 1) - a(i - 1)) + Math.abs(a(i + w) - a(i - w));
+      const el = a(i) * (Math.abs(lum(i + 1) - lum(i - 1)) + Math.abs(lum(i + w) - lum(i - w)));
+      L[i] = Math.min(1, ea * 1.1 + el * 1.6) * 0.95 + a(i) * 0.1;
+    }
+    D = L;
+  }
+  // soften the cut a little, as a chisel would
+  const B = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let t = 0, k = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h) { t += D[yy * w + xx]; k++; } }
+    B[y * w + x] = t / k;
+  }
+  D = B;
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : D[y * w + x]);
+  const out = document.createElement("canvas"); out.width = w; out.height = h;
+  const og = out.getContext("2d")!, im = og.createImageData(w, h), o = im.data, k = Math.max(1, Math.round(Math.min(w, h) / 60));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, d = D[i], b = (at(x - k, y - k) - at(x + k, y + k)) * 1.6;
+    // the floor of the cut: darker stone, with old paint if there was any
+    let r = 128 - 40 * d, gg = 98 - 34 * d, bb = 64 - 24 * d, a = Math.min(1, d * 1.4) * 0.78;
+    if (paint) { const m = Math.min(1, d * 1.2) * 0.32; r += (paint[0] - r) * m; gg += (paint[1] - gg) * m; bb += (paint[2] - bb) * m; }
+    // its walls: shadow under the upper edge, light along the lower lip
+    if (b > 0) { const e = Math.min(1, b); r += (255 - r) * e * 0.8; gg += (240 - gg) * e * 0.8; bb += (205 - bb) * e * 0.8; a = Math.max(a, e * 0.7); }
+    else if (b < 0) { const e = Math.min(1, -b); r *= 1 - 0.7 * e; gg *= 1 - 0.7 * e; bb *= 1 - 0.7 * e; a = Math.max(a, e * 0.85); }
+    o[i * 4] = r; o[i * 4 + 1] = gg; o[i * 4 + 2] = bb; o[i * 4 + 3] = a * 255;
+  }
+  og.putImageData(im, 0, 0);
+  return out;
+}
+
+const CUT = new Map<string, HTMLCanvasElement>();
+/** A thing's picture cut into a tablet, kept once made. `paint` is the colour of the light that reads it. */
+export function cutPicture(noun: string, S: number, blank: boolean, paint?: number[]): HTMLCanvasElement {
+  const key = noun + "|" + S + "|" + blank + "|" + (paint ?? "");
+  let cv = CUT.get(key);
+  if (!cv) { cv = relief(S, (h) => drawNoun(h, noun, S / 2, S / 2, S, 0, blank), 0.38, paint); if (CUT.size > 200) CUT.clear(); CUT.set(key, cv); }
+  return cv;
+}
+
+/**
+ * A picture worked into the stone in low relief: its shapes kept, its colours gone over to the stone's
+ * browns (`keep` of the old colour left), and a pale lip along its lower right where the cut catches the light.
+ */
+export function relief(S: number, draw: (g: CanvasRenderingContext2D) => void, keep: number, paint?: number[]): HTMLCanvasElement {
+  const src = document.createElement("canvas"); src.width = src.height = S;
+  const sg = src.getContext("2d", { willReadFrequently: true })!; sg.save(); draw(sg); sg.restore();
+  const im = sg.getImageData(0, 0, S, S), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const L = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255;
+    let r = 78 + (236 - 78) * L, g = 50 + (216 - 50) * L, b = 24 + (176 - 24) * L;
+    r += (d[i] - r) * keep; g += (d[i + 1] - g) * keep; b += (d[i + 2] - b) * keep;
+    if (paint) { r += (paint[0] - r) * 0.22; g += (paint[1] - g) * 0.22; b += (paint[2] - b) * 0.22; }
+    d[i] = r; d[i + 1] = g; d[i + 2] = b;
+  }
+  sg.putImageData(im, 0, 0);
+  const out = document.createElement("canvas"); out.width = out.height = S;
+  const og = out.getContext("2d")!, k = Math.max(1, S / 36);
+  // the lip: the shape again, pale, a little down and right, under the picture
+  og.drawImage(src, k, k); og.globalCompositeOperation = "source-in"; og.fillStyle = "rgba(255,246,222,0.75)"; og.fillRect(0, 0, S, S);
+  og.globalCompositeOperation = "source-over"; og.drawImage(src, 0, 0);
+  return out;
 }
 
 /** A tablet: nouns are pictures in a cartouche ring, signs are hieroglyphs cut in the stone. `lit` is the colour that reads it. */
@@ -412,13 +576,17 @@ export function face(c: C, word: string, x: number, y: number, T: number, t: num
     c.fillStyle = "#ffe3a0"; c.beginPath(); c.arc(x + s * (w * 0.5 + T * 0.03), y + q * h * 0.32, T * 0.018, 0, TAU); c.fill();
   }
   if (!o.flat) { // the thickness of the slab
-    c.fillStyle = OUT; rr(c, x0 - lw, y0 - lw, w + lw * 2, h + th + lw * 2, r + lw); c.fill();
-    const s = c.createLinearGradient(x0, 0, x0 + w, 0); s.addColorStop(0, "#b48d52"); s.addColorStop(0.5, "#94703b"); s.addColorStop(1, "#6b4d26"); c.fillStyle = s; rr(c, x0, y0 + th, w, h, r); c.fill();
+    c.fillStyle = "rgba(40,24,10,0.6)"; rr(c, x0 - lw * 0.45, y0 - lw * 0.45, w + lw * 0.9, h + th + lw * 0.9, r + lw * 0.45); c.fill();
+    const s = c.createLinearGradient(x0, 0, x0 + w, 0); s.addColorStop(0, "#a88a5e"); s.addColorStop(0.5, "#8c6f48"); s.addColorStop(1, "#6a5034"); c.fillStyle = s; rr(c, x0, y0 + th, w, h, r); c.fill();
   }
   const g = c.createLinearGradient(x0, y0, x0 + w * 0.6, y0 + h);
-  g.addColorStop(0, "#fff6dc"); g.addColorStop(0.5, "#f0dcae"); g.addColorStop(1, "#d3b57c");
+  g.addColorStop(0, "#eedfba"); g.addColorStop(0.5, "#d9c294"); g.addColorStop(1, "#b99a6b");
   c.fillStyle = g; rr(c, x0, y0, w, h, r); c.fill();
-  c.strokeStyle = rgba(parse("#6b4d26"), o.flat ? 0.9 : 0.55); c.lineWidth = lw * 0.6; c.stroke();
+  c.strokeStyle = rgba(parse("#6b4d26"), o.flat ? 0.7 : 0.4); c.lineWidth = lw * 0.45; c.stroke();
+  // sandstone: grain and pits
+  { const id0 = o.id ?? word.length * 5; c.save(); rr(c, x0, y0, w, h, r); c.clip(); c.lineWidth = Math.max(0.6, T * 0.006);
+    for (let i = 0; i < 3; i++) { const yy = y0 + h * hash(id0 * 1.3 + i * 4.1); c.strokeStyle = "rgba(120,86,46,0.14)"; c.beginPath(); c.moveTo(x0, yy); c.quadraticCurveTo(x, yy + (hash(i + id0) - 0.5) * T * 0.12, x0 + w, yy + (hash(i * 7 + id0) - 0.5) * T * 0.06); c.stroke(); }
+    c.restore(); }
   // speckle, the same on every visit, and the lit edge
   const id = o.id ?? word.length * 3; c.fillStyle = "rgba(120,84,34,0.22)"; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(x + (hash(id * 3.7 + i) - 0.5) * w * 0.84, y + (hash(id * 1.9 + i * 2.1) - 0.5) * h * 0.84, T * (0.005 + 0.008 * hash(i + id)), 0, TAU); c.fill(); }
   c.save(); rr(c, x0, y0, w, h, r); c.clip(); c.strokeStyle = "rgba(255,255,244,0.9)"; c.lineWidth = T * 0.035; rr(c, x0 + T * 0.004, y0 + T * 0.004, w + T * 0.1, h + T * 0.1, r); c.stroke(); c.restore();
@@ -429,12 +597,14 @@ export function face(c: C, word: string, x: number, y: number, T: number, t: num
     drawSign(c, word, x + T * 0.014, y + T * 0.017, z, "rgba(255,255,246,0.95)"); c.shadowBlur = 0;
     drawSign(c, word, x, y, z, o.lit ? rgba(mix(rgb, [50, 10, 0], 0.62), 1) : "#3a230c"); c.restore();
   } else {
-    // the ring of rope about a name, and the bar it is tied to
-    const i = T * 0.05; c.strokeStyle = "#6d4712"; c.lineWidth = T * 0.052; rr(c, x0 + i, y0 + i, w - i * 2, h - i * 2 - T * 0.02, r * 0.84); c.stroke();
-    const rg = c.createLinearGradient(x0, y0, x0 + w, y0 + h); rg.addColorStop(0, "#ffe08a"); rg.addColorStop(0.5, "#d59b35"); rg.addColorStop(1, "#a36c1e"); c.strokeStyle = rg; c.lineWidth = T * 0.034; c.stroke();
-    if (T > 34) { c.setLineDash([T * 0.012, T * 0.03]); c.lineCap = "butt"; c.strokeStyle = "rgba(94,56,10,0.55)"; c.stroke(); c.setLineDash([]); c.lineCap = "round"; }
-    c.fillStyle = rg; c.strokeStyle = "#6d4712"; c.lineWidth = lw * 0.5; rr(c, x0 + w * 0.2, y0 + h - T * 0.072, w * 0.6, T * 0.05, T * 0.015); c.fill(); c.stroke();
-    drawNoun(c, word, x, y - T * 0.012, T * (word === "VYSE" ? 0.6 : 0.5), t, o.blank);
+    // the ring about a name and the bar it is tied to, cut as a groove: shadow under its upper edge, light on its lip
+    const i = T * 0.06, cut = (dx: number, dy: number, col: string, lwid: number) => {
+      c.strokeStyle = col; c.lineWidth = lwid; rr(c, x0 + i + dx, y0 + i + dy, w - i * 2, h - i * 2 - T * 0.03, r * 0.84); c.stroke();
+      c.beginPath(); c.moveTo(x0 + w * 0.24 + dx, y0 + h - T * 0.05 + dy); c.lineTo(x0 + w * 0.76 + dx, y0 + h - T * 0.05 + dy); c.stroke(); };
+    cut(T * 0.014, T * 0.014, "rgba(255,246,222,0.9)", T * 0.034);
+    cut(0, 0, o.lit ? rgba(mix(rgb, [60, 30, 10], 0.45), 0.95) : "rgba(84,54,24,0.95)", T * 0.034);
+    const S = Math.max(8, Math.round(T * (word === "VYSE" ? 0.6 : 0.52)));
+    c.drawImage(cutPicture(word, S, !!o.blank, o.lit ? rgb : undefined), x - S / 2, y - T * 0.02 - S / 2);
   }
   if (o.lit) { c.strokeStyle = BEAM[o.lit] ?? "#fff"; c.lineWidth = lw * 1.5; rr(c, x0 - lw * 0.2, y0 - lw * 0.2, w + lw * 0.4, h + lw * 0.4, r); c.stroke(); c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = lw * 0.45; c.stroke(); }
 }
@@ -476,7 +646,13 @@ export function glassware(c: C, e: Ent, x: number, y: number, T: number, L: Look
     // a coloured lens in a bronze ring: the same from every side, as it is to the light
     const rgb = BEAM_RGB[e.color ?? "white"]; shadow(c, x, y - T * 0.02, T, 0.33, 0.34); glow(c, x + T * 0.1, y + T * 0.2, T * 0.42, rgb, 0.4);
     unit(c, x, y, T, 1, () => {
-      c.save(); c.translate(0, 0.05); shape(c, HEX(0.7), "#6b4719", lw); c.restore(); c.fillStyle = grad(c, -0.3, -0.35, 0.3, 0.35, "#ffe09a", "#c08a3a", "#7c5320"); c.fill(D(HEX(0.7)));
+      const m = made();
+      if (m > 0.5) {
+        // the builders' ring: dark hull metal, a seam of their light, three clamps
+        c.save(); c.translate(0, 0.05); shape(c, HEX(0.7), "#151b26", lw, "#06080d"); c.restore(); c.fillStyle = grad(c, -0.3, -0.35, 0.3, 0.35, "#a9b8cc", "#55657c", "#232c3b"); c.fill(D(HEX(0.7)));
+        c.strokeStyle = rgba([80, 235, 220], 0.55 + 0.25 * Math.sin(t * 1.4 + e.id)); c.lineWidth = lw * 0.5; c.stroke(D(HEX(0.62)));
+        for (let k = 0; k < 3; k++) { const q = ang(k * 2) + Math.PI / 6; dot(c, Math.cos(q) * 0.31, Math.sin(q) * 0.31, 0.035, "#0b0f17"); dot(c, Math.cos(q) * 0.31, Math.sin(q) * 0.31, 0.017, "#8ff3e4"); }
+      } else { c.save(); c.translate(0, 0.05); shape(c, HEX(0.7), "#6b4719", lw); c.restore(); c.fillStyle = grad(c, -0.3, -0.35, 0.3, 0.35, "#ffe09a", "#c08a3a", "#7c5320"); c.fill(D(HEX(0.7))); }
       const p = D(HEX(0.52)); c.fillStyle = grad(c, -0.2, -0.3, 0.2, 0.3, rgba(mix(rgb, WHITE, 0.7), 1), rgba(rgb, 1), rgba(mix(rgb, [0, 0, 30], 0.4), 1)); c.fill(p); c.strokeStyle = OUT; c.lineWidth = lw * 0.7; c.stroke(p);
       c.strokeStyle = "rgba(255,255,255,0.45)"; c.lineWidth = lw * 0.4; c.beginPath(); for (let k = 0; k < 6; k++) { const q = ang(k) + Math.PI / 6; c.moveTo(Math.cos(q) * 0.3, Math.sin(q) * 0.3); c.lineTo(Math.cos(q) * 0.13, Math.sin(q) * 0.13); } hexPath(c, 0, 0, 0.225); c.stroke();
       c.fillStyle = "rgba(255,255,255,0.7)"; c.fill(D("M-.2 -.1L-.03 -.21L.03 -.18L-.17 -.05Z"));
@@ -495,6 +671,11 @@ export function glassware(c: C, e: Ent, x: number, y: number, T: number, L: Look
   if (e.kind === "combiner") { flow([[-0.22, -0.2], [0.02, 0]], "#ff4a3d", 0); flow([[-0.22, 0.2], [0.02, 0]], "#3f86ff", 0); flow([[0.02, 0], [0.24, 0]], "#d13fc0", 0.5); }
   else if (e.kind === "splitter") { flow([[-0.24, 0], [-0.04, 0]], "#ffffff", 0); flow([[-0.02, -0.02], [0.24, -0.19]], "#ff4a3d", 0.5); flow([[-0.02, 0], [0.12, 0]], "#1fae58", 0.5); flow([[-0.02, 0.02], [0.24, 0.19]], "#3f86ff", 0.5); }
   else { flow([[-0.2, 0], [-0.02, 0]], "#23586f", 0); flow([[-0.02, 0], [0.08, -0.12]], "#23586f", 0.5); flow([[-0.02, 0], [0.08, 0.12]], "#23586f", 0.5); }
+  if (made() > 0.5) {
+    // held in the builders' clamps, which glow where the glass touches them
+    const pts: Pt[] = e.kind === "combiner" ? [[-0.36, -0.33], [-0.36, 0.33], [0.4, 0]] : e.kind === "splitter" ? [[0.36, -0.33], [0.36, 0.33], [-0.4, 0]] : [[-0.27, -0.36], [-0.27, 0.36], [0.4, 0]];
+    for (const [px, py] of pts) { const k = Math.hypot(px, py), ux = px / k, uy = py / k; c.strokeStyle = "#0b0f17"; c.lineWidth = 0.07; c.beginPath(); c.moveTo(px - ux * 0.06, py - uy * 0.06); c.lineTo(px + ux * 0.03, py + uy * 0.03); c.stroke(); c.strokeStyle = "#7d8da4"; c.lineWidth = 0.04; c.stroke(); dot(c, px - ux * 0.02, py - uy * 0.02, 0.014, rgba([110, 245, 230], 0.6 + 0.4 * Math.sin(t * 2 + px * 9))); }
+  }
   c.restore();
   glint(c, x - T * 0.1, y - T * 0.12, T * 0.09, 0.3 + 0.65 * Math.max(0, Math.sin(t * 1.1 + e.id)) ** 6);
 }
@@ -551,25 +732,109 @@ export function sleeper(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   });
 }
 
-/** Casing stone: a dressed block that fills its hex. */
-export function stoneBlock(c: C, e: Ent, x: number, y: number, T: number) {
-  const lw = line(T); shadow(c, x, y + T * 0.05, T, 0.42, 0.3);
+/**
+ * Casing stone: a dressed block of sandstone, the last of the pyramid's skin. Where its corner has broken off,
+ * the hull shows under it; when it is peeled (as it fades out), it splits into sheets that slide away from the hull.
+ */
+export function stoneBlock(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const lw = line(T), m = made(), peel = m > 0 ? clamp(1 - L.alpha) : 0; shadow(c, x, y + T * 0.05, T, 0.42, 0.3 * (1 - peel));
   unit(c, x, y, T, 1, () => {
-    c.translate(0, 0.02); shape(c, HEX(0.94), grad(c, -0.45, 0, 0.45, 0, "#c79f63", "#a07c48", "#6d5130"), lw); c.strokeStyle = "rgba(40,22,4,0.5)"; c.lineWidth = lw * 0.6; c.stroke(D("M0 .37V.54")); c.translate(0, -0.15);
-    c.fillStyle = grad(c, -0.4, -0.4, 0.4, 0.4, "#fbe9bf", "#e4c88e", "#c8a566"); c.fill(D(HEX(0.92))); c.strokeStyle = "rgba(255,252,232,0.9)"; c.lineWidth = lw * 0.7; c.stroke(D(HEX(0.88))); c.strokeStyle = "rgba(120,80,30,0.45)"; c.lineWidth = lw * 0.55; c.stroke(D(HEX(0.72)));
-    for (let i = 0; i < 9; i++) dot(c, (hash(e.id * 2.1 + i) - 0.5) * 0.6, (hash(e.id * 3.7 + i) - 0.5) * 0.6, 0.008 + 0.01 * hash(i), "rgba(120,80,30,0.3)");
+    if (m > 0) {
+      // the hull it was laid over: dark plate and a seam of light, seen where the stone is not
+      c.fillStyle = "#1a2230"; c.fill(D(HEX(0.92))); c.strokeStyle = rgba([80, 235, 220], 0.4 + 0.5 * peel); c.lineWidth = lw * 0.6; c.stroke(D(HEX(0.8)));
+      c.strokeStyle = rgba([80, 235, 220], 0.25 + 0.4 * peel); c.beginPath(); c.moveTo(-0.3, 0); c.lineTo(0.3, 0); c.moveTo(0, -0.3); c.lineTo(0, 0.3); c.stroke();
+    }
+    const block = () => {
+      c.translate(0, 0.02); shape(c, HEX(0.94), grad(c, -0.45, 0, 0.45, 0, "#c79f63", "#a07c48", "#6d5130"), lw); c.strokeStyle = "rgba(40,22,4,0.5)"; c.lineWidth = lw * 0.6; c.stroke(D("M0 .37V.54")); c.translate(0, -0.15);
+      c.fillStyle = grad(c, -0.4, -0.4, 0.4, 0.4, "#fbe9bf", "#e4c88e", "#c8a566"); c.fill(D(HEX(0.92))); c.strokeStyle = "rgba(255,252,232,0.9)"; c.lineWidth = lw * 0.7; c.stroke(D(HEX(0.88))); c.strokeStyle = "rgba(120,80,30,0.45)"; c.lineWidth = lw * 0.55; c.stroke(D(HEX(0.72)));
+      for (let i = 0; i < 9; i++) dot(c, (hash(e.id * 2.1 + i) - 0.5) * 0.6, (hash(e.id * 3.7 + i) - 0.5) * 0.6, 0.008 + 0.01 * hash(i), "rgba(120,80,30,0.3)");
+    };
+    if (!m) { block(); return; }
+    // three sheets, split along lines that run out from one point; held together until the light says otherwise
+    const k = Math.floor(hash(e.id) * 6), q = [0.04 * (hash(e.id + 1) - 0.5), -0.1 + 0.04 * (hash(e.id + 2) - 0.5)];
+    for (let j = 0; j < 3; j++) {
+      const a0 = ang(k + j * 2) - Math.PI / 2 + Math.PI / 6, a1 = a0 + (TAU / 3), mid = (a0 + a1) / 2, go = peel * peel * 0.5;
+      c.save(); c.translate(Math.cos(mid) * go, Math.sin(mid) * go + peel * 0.25); c.rotate((j - 1) * peel * 0.4);
+      c.beginPath(); c.moveTo(q[0], q[1]); c.arc(q[0], q[1], 1, a0, a1); c.closePath(); c.clip();
+      block(); c.restore();
+    }
+    // the lines it will break along, and a chip off one corner where the metal already shows
+    if (peel < 0.5) {
+      c.translate(0, -0.13); c.strokeStyle = "rgba(60,36,12,0.55)"; c.lineWidth = lw * 0.5; c.beginPath();
+      for (let j = 0; j < 3; j++) { const a = ang(k + j * 2) - Math.PI / 2 + Math.PI / 6; c.moveTo(q[0], q[1] + 0.13); c.lineTo(q[0] + Math.cos(a) * 0.12, q[1] + 0.13 + Math.sin(a) * 0.12); c.lineTo(q[0] + Math.cos(a + 0.2) * 0.3, q[1] + 0.13 + Math.sin(a + 0.2) * 0.3); }
+      c.stroke();
+      const cx = Math.cos(ang(k) + Math.PI / 6) * 0.34, cy = Math.sin(ang(k) + Math.PI / 6) * 0.34;
+      shape(c, `M${cx - 0.07} ${cy - 0.02}L${cx + 0.02} ${cy - 0.08}L${cx + 0.08} ${cy + 0.03}L${cx - 0.01} ${cy + 0.08}Z`, "#1d2636", lw * 0.6, "#5a3d1c");
+      c.strokeStyle = rgba([80, 235, 220], 0.75); c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(cx - 0.04, cy); c.lineTo(cx + 0.05, cy + 0.01); c.stroke();
+    }
   });
 }
 
-/** The capstone's glass: a flat hex of living light, part of the floor. */
+/**
+ * The APEX: a flower of seven golden hexes inlaid in the floor, low, to be stood on. Each hex knows where it lies:
+ * the heart (the cockpit) has the flower all round it; each petal is cut with a petal pointing away from the heart.
+ * Seams run from hex to hex, so the seven read as one thing. Its seams glow faintly; as the way up, it blazes.
+ */
 export function apex(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const up = has(e, Q.UP), t = L.t, w = 0.5 + 0.5 * Math.sin(t * 1.3 - Math.hypot(e.x - 6, e.y - 5) * 1.1), rgb: RGB = up ? [255, 220, 130] : [70, 230, 215], lw = line(T);
-  if (up) glow(c, x, y, T * 0.8, rgb, 0.3 + 0.15 * w);
+  const up = has(e, Q.UP), t = L.t, lw = line(T), key = (a: number, b: number) => a + "," + b;
+  const ns = [0, 1, 2, 3, 4, 5].filter((d) => art.apex.has(key(stepX(e.x, e.y, d), stepY(e.y, d))));
+  const count = (ax: number, ay: number) => [0, 1, 2, 3, 4, 5].filter((d) => art.apex.has(key(stepX(ax, ay, d), stepY(ay, d)))).length;
+  const heart = ns.length === 6, toHeart = ns.find((d) => count(stepX(e.x, e.y, d), stepY(e.y, d)) === 6);
+  const hum = 0.5 + 0.5 * Math.sin(t * 1.6 - (heart ? 0 : 1.2)), seam = up ? 1 : 0.3 + 0.25 * hum, teal: RGB = [80, 240, 220], sun: RGB = [255, 222, 140];
+  if (up) glow(c, x, y, T * 0.9, sun, 0.35 + 0.15 * hum);
   unit(c, x, y, T, 1, () => {
-    c.fillStyle = "#07161f"; c.fill(D(HEX(1))); const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.55); g.addColorStop(0, rgba(mix(rgb, WHITE, 0.6), 0.55 + 0.35 * w)); g.addColorStop(0.5, rgba(rgb, 0.4 + 0.2 * w)); g.addColorStop(1, rgba(rgb, 0.1)); c.fillStyle = g; c.fill(D(HEX(0.92)));
-    c.strokeStyle = "#e6b956"; c.lineWidth = 0.045; c.stroke(D(HEX(0.94))); c.strokeStyle = "#fff3c8"; c.lineWidth = lw * 0.4; c.stroke(D(HEX(0.965)));
-    // the pyramid in the glass, its cap a little off the ground
-    c.strokeStyle = rgba(mix(rgb, WHITE, 0.7), 0.95); c.lineWidth = lw * 0.8; c.stroke(D("M-.26 .17H.26L.12 -.06H-.12Z")); c.translate(0, -0.02 - 0.02 * w); c.stroke(D("M-.095 -.1H.095L0 -.27Z"));
+    // the inlay: a sunk bed, and the gold laid into it
+    c.fillStyle = "#06090f"; c.fill(D(HEX(1.0)));
+    c.fillStyle = grad(c, -0.4, -0.45, 0.4, 0.45, "#fff0b8", "#e6bb58", "#b07a28", "#7a4f18"); c.fill(D(HEX(0.9)));
+    c.strokeStyle = "rgba(255,250,220,0.85)"; c.lineWidth = lw * 0.6; c.stroke(D("M-.39 .225V-.225L0 -.45L.39 -.225"));
+    c.strokeStyle = "rgba(90,52,8,0.7)"; c.stroke(D("M.39 -.225V.225L0 .45L-.39 .225"));
+    // the seams: from the middle out to every neighbour that is part of the flower, so they run on across the joints
+    const glowLine = (d: string) => { c.strokeStyle = "rgba(40,22,4,0.75)"; c.lineWidth = lw * 1.5; c.stroke(D(d)); c.strokeStyle = rgba(mix(teal, WHITE, up ? 0.5 : 0), seam); c.lineWidth = lw * 0.7; c.stroke(D(d)); };
+    const rays = ns.map((d) => `M0 0L${(VX[d] * 0.5).toFixed(3)} ${(VY[d] * 0.5).toFixed(3)}`).join("");
+    if (heart) {
+      // the cockpit: rings within rings, and in the middle a place for one person to stand
+      glowLine(rays); for (const r of [0.66, 0.42]) glowLine(HEX(r));
+      c.fillStyle = grad(c, -0.12, -0.12, 0.12, 0.12, "#fffbe6", "#e2b552", "#8a5a1a"); c.beginPath(); c.arc(0, 0, 0.12, 0, TAU); c.fill(); c.strokeStyle = "rgba(60,34,6,0.8)"; c.lineWidth = lw * 0.6; c.stroke();
+      dot(c, 0, 0, 0.05, rgba(mix(teal, WHITE, 0.5), 0.5 + 0.5 * seam));
+    } else {
+      if (rays) glowLine(rays);
+      // a petal, pointing away from the heart
+      const d = toHeart !== undefined ? (toHeart + 3) % 6 : -1, a = d >= 0 ? ang(d) : -Math.PI / 2;
+      c.save(); c.rotate(a);
+      glowLine("M-.3 0Q-.05 -.19 .34 0Q-.05 .19 -.3 0Z"); glowLine("M-.18 0H.2");
+      c.restore();
+    }
+    // the light that runs round it now and then
+    const run = (t * 0.25 + (heart ? 0 : 0.15 * ns.length)) % 1;
+    if (seam > 0.3) { c.save(); c.clip(D(HEX(0.9))); c.globalCompositeOperation = "lighter"; const g = c.createLinearGradient(-0.6 + run * 1.6, -0.5, -0.4 + run * 1.6, 0.5); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.5, `rgba(255,250,220,${0.35 * seam})`); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(-0.5, -0.6, 1, 1.2); c.restore(); }
+  });
+}
+
+/**
+ * Something that walks here on its own, and is not a statue (the Shadow Engine and above): one of the builders'
+ * machines, tall and thin on three legs, one lens for a face. Below the Engine, the walker is still the jackal.
+ */
+function automaton(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const lw = line(T), s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, t = L.t, m = L.moving ?? 0, st = Math.sin(m * TAU), bob = Math.abs(Math.sin(m * Math.PI)) * 0.03, look = Math.sin(t * 0.6 + e.id) * 0.04;
+  shadow(c, x, y, T, 0.3, 0.4); glow(c, x + VX[e.dir] * T * 0.2, y - T * 0.34, T * 0.45, [80, 240, 220], 0.25 + 0.08 * Math.sin(t * 2.2));
+  unit(c, x, y - bob * T, T, s, () => {
+    const leg = (hx: number, kx: number, fx: number, back: boolean) => {
+      c.strokeStyle = "#05070b"; c.lineWidth = 0.05 + lw; c.beginPath(); c.moveTo(hx, -0.12); c.lineTo(kx, 0.06); c.lineTo(fx, 0.36); c.stroke();
+      c.strokeStyle = back ? "#3a4558" : "#7d8ca4"; c.lineWidth = 0.05; c.stroke(); dot(c, kx, 0.06, 0.032, "#0b0f17"); dot(c, kx, 0.06, 0.016, rgba([110, 245, 230], 0.9));
+      dot(c, fx, 0.36, 0.04, "#0b0f17", 0.018);
+    };
+    leg(0.02, -0.2 + st * 0.06, -0.12 - st * 0.12, true);
+    // the body: a narrow hull, ribbed, with a lit spine
+    shape(c, "M-.17 -.18Q-.2 -.3 -.08 -.36H.1Q.2 -.3 .17 -.18L.1 -.06H-.1Z", grad(c, -0.2, -0.36, 0.2, -0.06, "#9fb0c8", "#4b586e", "#1a212d"), lw, "#05070b");
+    c.strokeStyle = rgba([110, 245, 230], 0.7); c.lineWidth = lw * 0.6; c.beginPath(); c.moveTo(-0.05, -0.33); c.lineTo(-0.05, -0.09); c.stroke();
+    c.strokeStyle = "rgba(0,0,0,0.45)"; c.lineWidth = lw * 0.5; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(0.0, -0.3 + i * 0.07); c.lineTo(0.14, -0.29 + i * 0.07); } c.stroke();
+    // the neck and the head: a long lens that looks about, then along its way
+    c.strokeStyle = "#05070b"; c.lineWidth = 0.035 + lw; c.beginPath(); c.moveTo(0.06, -0.34); c.lineTo(0.12, -0.46); c.stroke(); c.strokeStyle = "#6b7a92"; c.lineWidth = 0.035; c.stroke();
+    c.save(); c.translate(0.13, -0.5); c.rotate(look);
+    shape(c, "M-.1 -.05Q-.1 -.09 -.05 -.09H.12Q.17 -.06 .17 0Q.17 .06 .12 .08H-.05Q-.1 .08 -.1 .04Z", grad(c, 0, -0.09, 0, 0.08, "#b6c6dc", "#56647a", "#202836"), lw, "#05070b");
+    glow(c, 0.13, 0, 0.13, [80, 240, 220], 0.8); dot(c, 0.13, 0, 0.04, "#d8fff8"); dot(c, 0.135, 0, 0.018, "#0a3a3a");
+    c.restore();
+    leg(-0.04, 0.16 - st * 0.06, 0.2 + st * 0.12, false); leg(-0.1, -0.02, -0.02 + st * 0.04, false);
   });
 }
 
@@ -587,6 +852,7 @@ export function eye(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 
 /** The jackal of the corridor: long, black, edged with gold, and it does not hurry. */
 export function walker(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  if (art.alien >= 0.78) { automaton(c, e, x, y, T, L); return; }
   const lw = line(T), s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, t = L.t, m = L.moving ?? 0, st = Math.sin(m * TAU), up = VY[e.dir] * 0.03, ear = Math.max(0, Math.sin(t * 0.9 + e.id)) ** 14 * 0.25; shadow(c, x, y, T, 0.38, 0.4); glow(c, x + VX[e.dir] * T * 0.3, y - T * 0.16 + VY[e.dir] * T * 0.12, T * 0.4, [255, 70, 50], 0.22 + 0.06 * Math.sin(t * 3));
   unit(c, x, y, T, s, () => {
     const gold = "#edc264", leg = (hx: number, fx: number, dk: boolean) => { c.strokeStyle = gold; c.lineWidth = 0.062 + lw * 0.7; c.beginPath(); c.moveTo(hx, 0.05); c.quadraticCurveTo(hx + (hx < 0 ? -0.045 : 0.015), 0.17, fx, 0.36); c.stroke(); c.strokeStyle = dk ? "#0c0911" : "#1b1626"; c.lineWidth = 0.062; c.stroke(); dot(c, fx + 0.018, 0.362, 0.038, "#1b1626", 0.022); };

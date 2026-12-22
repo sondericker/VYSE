@@ -1,15 +1,15 @@
-# Vyse
+# VYSE
 
 A puzzle game where the rules are sentences of light. A crystal throws a beam from both ends: one end finds
 who the sentence is about, the other finds what is said of them, and the colour of the light is the verb.
 While the beam is whole, the sentence is true. Step into it, and it is about you.
 
-In 1837 Colonel Richard Howard Vyse blasts his way into the Great Pyramid. This is a fictional Vyse,
+In 1837 Colonel Richard Howard Vyse blasts his way into the Great Pyramid. This is a fictional VYSE,
 and what he finds inside was never built by people.
 
 ## Play
 
-In your browser: **https://sondericker.github.io/vyse/** (no install; after the first visit it also works offline).
+In your browser: **https://sondericker.github.io/VYSE/** (no install; after the first visit it also works offline).
 
 ## Download
 
@@ -24,7 +24,7 @@ Version 0.1.0 has six floors and 40 chambers. The climb continues in later versi
 
 ## The design
 
-[Vyse Design Document](docs/Vyse%20Design%20Document.html) ([PDF](docs/Vyse%20Design%20Document.pdf)) is the single source for the rules,
+[VYSE Design Document](docs/VYSE%20Design%20Document.html) ([PDF](docs/VYSE%20Design%20Document.pdf)) is the single source for the rules,
 the story, the rooms and the art direction. The hex-floor rewrite it describes is being built now; the
 downloads above are still version 0.1.0, the earlier square-floor game.
 

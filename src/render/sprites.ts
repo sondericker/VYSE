@@ -78,8 +78,9 @@ export interface Look {
   open?: number;    // door: 0 shut .. 1 open
   moving?: number;  // 0..1 how far through a step, for the little hop
   held?: boolean;   // plate: something rests on it
+  broke?: number;   // stair: seconds since it was won on, its bars breaking
   // Ambient.look() works all of these out; everything is optional
-  still?: number;   // seconds since it last moved: Vyse's idle business starts after about two
+  still?: number;   // seconds since it last moved: VYSE's idle business starts after about two
   push?: number;    // 0..1 leaning into something that moves
   bump?: number;    // 1..0 after walking into something that doesn't
   land?: number;    // 1..0 after coming to rest: a little squash
@@ -228,14 +229,32 @@ function scarab(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const m = L.moving ?? 0;
   const lw = outline(T);
   const rot = Math.PI / 2 + (e.dir * Math.PI) / 3;
-  // it is seen from above, so its shadow lies just under it, a little down and right
-  c.fillStyle = "rgba(24,12,0,0.2)";
-  c.beginPath(); c.ellipse(x + T * 0.03, y + T * 0.05, T * 0.25, T * 0.24, 0, 0, TAU); c.fill();
-  c.fillStyle = "rgba(24,12,0,0.2)";
-  c.beginPath(); c.ellipse(x + T * 0.025, y + T * 0.04, T * 0.19, T * 0.19, 0, 0, TAU); c.fill();
+  const tall = has(e, Q.TALL), up = tall ? T * (0.22 + 0.012 * Math.sin(L.t * 1.7 + e.id)) : 0;
+  if (tall) {
+    // made tall, it rears up on long legs: a long shadow falls away down and right, and the stilts reach the floor
+    c.save(); c.translate(x + T * 0.12, y + T * 0.16); c.rotate(0.6);
+    c.fillStyle = "rgba(24,12,0,0.16)"; c.beginPath(); c.ellipse(0, 0, T * 0.36, T * 0.2, 0, 0, TAU); c.fill();
+    c.fillStyle = "rgba(24,12,0,0.22)"; c.beginPath(); c.ellipse(-T * 0.04, 0, T * 0.24, T * 0.13, 0, 0, TAU); c.fill();
+    c.restore();
+    c.strokeStyle = OUT; c.lineCap = "round";
+    for (const [dx, dy] of [[-0.26, 0.06], [0.26, 0.06], [-0.2, 0.22], [0.2, 0.22]]) {
+      const kx = x + dx * T * 0.85, ky = y - up * 0.55 + dy * T * 0.2;
+      c.beginPath(); c.moveTo(x + dx * T * 0.35, y - up + dy * T * 0.3); c.lineTo(kx, ky); c.lineTo(x + dx * T, y + dy * T * 0.55);
+      c.strokeStyle = OUT; c.lineWidth = outline(T) * 2.6; c.stroke(); c.strokeStyle = "#5fb3a6"; c.lineWidth = outline(T) * 1.1; c.stroke();
+      c.fillStyle = "rgba(24,12,0,0.3)"; c.beginPath(); c.ellipse(x + dx * T, y + dy * T * 0.55 + T * 0.01, T * 0.03, T * 0.014, 0, 0, TAU); c.fill();
+    }
+    y -= up;
+  } else {
+    // it is seen from above, so its shadow lies just under it, a little down and right
+    c.fillStyle = "rgba(24,12,0,0.2)";
+    c.beginPath(); c.ellipse(x + T * 0.03, y + T * 0.05, T * 0.25, T * 0.24, 0, 0, TAU); c.fill();
+    c.fillStyle = "rgba(24,12,0,0.2)";
+    c.beginPath(); c.ellipse(x + T * 0.025, y + T * 0.04, T * 0.19, T * 0.19, 0, 0, TAU); c.fill();
+  }
   if (you) glow(c, x, y, T * 0.46, [90, 240, 215], 0.3 + 0.08 * Math.sin(L.t * 2.4));
   c.save();
   c.translate(x, y);
+  if (tall) c.scale(1.18, 1.18);
   c.rotate(rot + (m ? Math.sin(m * TAU * 2) * 0.07 : 0));
   // the light comes from the top left of the screen whichever way the beetle points
   const lx = -0.707 * Math.cos(rot) - 0.707 * Math.sin(rot), ly = 0.707 * Math.sin(rot) - 0.707 * Math.cos(rot);
@@ -927,37 +946,33 @@ function brazier(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 }
 
 /**
- * A portal: a ring of something that is not bronze, set flush in the floor, its middle a turning dark
- * that is the same place as its twin. Its name is cut small on the rim so twins can be matched.
+ * A portal: a ring of the builders' metal set flush in the floor, its middle a turning dark that is the same place
+ * as its twin. Twins are known by their light: each pair burns its own colour, and nothing is written on them.
  */
 function portal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = outline(T);
-  const R = T * 0.4;
-  glow(c, x, y, T * 0.65, [70, 230, 210], 0.22 + 0.08 * Math.sin(L.t * 2 + e.id));
-  c.fillStyle = OUT; c.beginPath(); c.arc(x, y, R + lw, 0, TAU); c.fill();
-  const g = c.createRadialGradient(x, y, 0, x, y, R);
-  g.addColorStop(0, "#020608"); g.addColorStop(0.7, "#0b2a30"); g.addColorStop(1, "#1d5d62");
-  c.fillStyle = g; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill();
-  // the dark turns
-  c.save(); c.beginPath(); c.arc(x, y, R * 0.92, 0, TAU); c.clip();
-  c.lineCap = "round";
-  for (let k = 0; k < 3; k++) {
-    const a0 = L.t * (1.2 + k * 0.3) + k * 2.1 + e.id;
-    c.strokeStyle = `rgba(110,250,230,${0.5 - k * 0.12})`; c.lineWidth = Math.max(1, T * (0.03 - k * 0.006));
-    c.beginPath(); c.arc(x, y, R * (0.3 + k * 0.2), a0, a0 + 2.2); c.stroke();
-  }
+  const lw = outline(T), R = T * 0.4, t = L.t, w = e.word ?? "A", hue = (175 + [...w].reduce((h, ch) => h * 7 + ch.charCodeAt(0) - 65, 0) * 137.5) % 360, col = (l: number, a: number) => `hsla(${hue},85%,${l}%,${a})`;
+  c.save(); c.globalCompositeOperation = "lighter";
+  const g0 = c.createRadialGradient(x, y, R * 0.6, x, y, T * 0.7); g0.addColorStop(0, col(60, 0.3 + 0.08 * Math.sin(t * 2 + e.id))); g0.addColorStop(1, col(50, 0)); c.fillStyle = g0; c.fillRect(x - T * 0.7, y - T * 0.7, T * 1.4, T * 1.4);
   c.restore();
-  // the rim, with its name
-  c.strokeStyle = "#8ff3e4"; c.lineWidth = Math.max(1, T * 0.04);
-  c.beginPath(); c.arc(x, y, R, 0, TAU); c.stroke();
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * TAU + 0.3;
-    c.fillStyle = "#d6fff8"; c.beginPath(); c.arc(x + Math.cos(a) * R, y + Math.sin(a) * R, T * 0.018, 0, TAU); c.fill();
+  // the collar: eight plates of dark metal, a gap between each where its light shows
+  c.fillStyle = "#05070b"; c.beginPath(); c.arc(x, y, R + lw * 1.4, 0, TAU); c.fill();
+  for (let k = 0; k < 8; k++) {
+    const a0 = (k / 8) * TAU + 0.06, a1 = ((k + 1) / 8) * TAU - 0.06, g = c.createLinearGradient(x - R, y - R, x + R, y + R); g.addColorStop(0, "#8d9db5"); g.addColorStop(0.5, "#4a576c"); g.addColorStop(1, "#1d2430");
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, R + lw * 0.9, a0, a1); c.arc(x, y, R * 0.8, a1, a0, true); c.closePath(); c.fill();
   }
-  if (e.word) {
-    c.font = `800 ${Math.round(T * 0.18)}px ${FONT_MONO}`; c.textAlign = "center"; c.textBaseline = "middle";
-    c.fillStyle = "rgba(200,255,245,0.85)"; c.fillText(e.word, x, y + R * 0.02);
+  c.strokeStyle = col(70, 0.9); c.lineWidth = Math.max(1, T * 0.012); c.beginPath(); c.arc(x, y, R * 0.79, 0, TAU); c.stroke();
+  // the dark, which turns, and the far side showing faintly through it
+  const g = c.createRadialGradient(x, y, 0, x, y, R * 0.78); g.addColorStop(0, "#000002"); g.addColorStop(0.6, "#050a12"); g.addColorStop(1, col(30, 1));
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, R * 0.78, 0, TAU); c.fill();
+  c.save(); c.beginPath(); c.arc(x, y, R * 0.76, 0, TAU); c.clip(); c.lineCap = "round"; c.globalCompositeOperation = "lighter";
+  for (let k = 0; k < 4; k++) {
+    const a0 = -t * (0.9 + k * 0.25) + k * 1.7 + e.id, r = R * (0.2 + k * 0.15);
+    c.strokeStyle = col(65 + k * 5, 0.55 - k * 0.1); c.lineWidth = Math.max(1, T * (0.03 - k * 0.005)); c.beginPath(); c.arc(x, y, r, a0, a0 + 1.6 + k * 0.3); c.stroke();
   }
+  for (let k = 0; k < 6; k++) { const u = (t * 0.25 + k / 6 + hash(e.id + k)) % 1, a = k * 2.4 - t * 0.6, r = R * 0.75 * (1 - u); c.fillStyle = `rgba(235,250,255,${0.7 * Math.sin(u * Math.PI)})`; c.beginPath(); c.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, Math.max(0.7, T * 0.01), 0, TAU); c.fill(); }
+  c.restore();
+  // its lamps
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU, on = 0.5 + 0.5 * Math.sin(t * 3 - k * 0.8); c.fillStyle = col(75, 0.4 + 0.6 * on); c.beginPath(); c.arc(x + Math.cos(a) * (R + lw * 0.25), y + Math.sin(a) * (R + lw * 0.25), Math.max(1, T * 0.014), 0, TAU); c.fill(); }
 }
 
 /** A star-well (tier 4): a round shaft rimmed with gold stars; twins share the colour of their iris. */
@@ -1009,7 +1024,8 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   if (e.kind === "water") { water(c, e, x, y, T, L); c.restore(); c.globalAlpha = 1; return; }
   const S = T * 0.96, x0 = x, y0 = y;
   // under it: heat, its own light, the gold of being I
-  if (given(Q.HOT)) glow(c, x, y + T * 0.12, T * 0.66, [255, 96, 30], 0.42 + 0.14 * Math.sin(L.t * 3 + e.id));
+  const hot = has(e, Q.HOT) && !SELF_HOT.has(e.kind);
+  if (hot) heatBase(c, x, y, T, L.t, e.id);
   if (given(Q.GLOW)) glow(c, x, y, T * 0.8, [255, 244, 200], 0.5 + 0.08 * Math.sin(L.t * 2.2));
   if (I && e.kind !== "vyse") glow(c, x, y + T * 0.1, T * 0.6, [255, 214, 110], 0.26 + 0.06 * Math.sin(L.t * 2.4));
   if (!flat && !L.icon) {
@@ -1021,7 +1037,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
       if (r || Math.abs(q) > 0.002) { c.translate(x, y + T * 0.36); c.rotate(r); c.scale(1 + q, 1 - q); c.translate(-x, -y - T * 0.36); }
     }
   }
-  switch (e.kind) {
+  const body = (c: C) => { switch (e.kind) {
     case "vyse": vyse(c, e, x, y - T * 0.02, T, L); break;
     case "stair": stair(c, e, x, y, T, L); break;
     case "crystal": crystal(c, e, x, y, T, L); break;
@@ -1031,7 +1047,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "torch": torch(c, e, x, y, T, L); break;
     case "barque": barque(c, e, x, y, T, L); break;
     case "sleeper": sleeper(c, e, x, y, T, L); break;
-    case "stone": stoneBlock(c, e, x, y, T); break;
+    case "stone": stoneBlock(c, e, x, y, T, L); break;
     case "apex": apex(c, e, x, y, T, L); break;
     case "eye": eye(c, e, x, y, T, L); break;
     case "walker": walker(c, e, x, y, T, L); break;
@@ -1050,7 +1066,9 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "brazier": brazier(c, e, x, y, T, L); break;
     case "portal": portal(c, e, x, y, S, L); break;
     case "well": well(c, e, x, y, S, L); break;
-  }
+  } };
+  if (hot && !L.icon) heated(c, x, y, T, L.t, e.id, body); else body(c);
+  if (hot && !L.icon) { heatBase(c, x0, y0, T, L.t, e.id, true); shimmer(c, x0, y0, T, L.t, e.id); }
   const w = L.will ?? (I ? 1 : 0), at = EYES[e.kind];
   if (at && w > 0.05) {
     // two eyes open in it, and look about
@@ -1064,7 +1082,6 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   if (!L.icon) for (let i = 0; i < 4; i++) {
     const p = (L.t * 0.45 + i / 4 + hash(e.id + i)) % 1;
     if (I && e.kind !== "vyse") kit.dot(c, x0 + Math.cos(i * 1.9 + L.t * 0.5) * T * 0.34, y0 + T * (0.25 - p * 0.6), T * 0.013, `rgba(255,228,140,${0.85 * Math.sin(p * Math.PI)})`);
-    if (given(Q.HOT)) kit.dot(c, x0 + T * ((hash(e.id + i * 3) - 0.5) * 0.6 + 0.03 * Math.sin(p * 8 + i)), y0 + T * (0.1 - p * 0.55), T * 0.014, `rgba(255,170,60,${0.9 * (1 - p)})`);
     if (given(Q.COLD)) glint(c, x0 + T * (hash(e.id + i * 3) - 0.5) * 0.7, y0 - T * 0.2 + p * T * 0.5, T * 0.045, Math.sin(p * Math.PI), "210,242,255");
   }
   if ((L.wake ?? 0) > 0.02 && e.kind !== "vyse") spark(c, x0, y0, T, L.wake!, e.id);
@@ -1072,3 +1089,74 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   c.globalAlpha = 1;
 }
 setDrawer(drawEnt);
+
+// ------------------------------------------------------------ heat
+// A HOT thing says so itself: the floor under it scorched and glowing like a bed of embers, its body red from the
+// foot up, and the air over it wavering. No flame and no rising sparks: that is fire's look (torch, brazier, coal).
+
+/** Things whose own art is already fire. */
+const SELF_HOT = new Set(["coal", "brazier", "torch", "steam", "water"]);
+let heatCv: HTMLCanvasElement | null = null;
+
+/** Where (x, y) lands on the device, and how many device pixels one unit is. */
+function device(c: C, x: number, y: number) {
+  const M = c.getTransform();
+  return { M, s: Math.hypot(M.a, M.b) || 1, dx: M.a * x + M.c * y + M.e, dy: M.b * x + M.d * y + M.f };
+}
+
+/** The scorch and the embers on the floor around the foot of it. */
+function heatBase(c: C, x: number, y: number, T: number, t: number, id: number, front = false) {
+  const p = 0.78 + 0.22 * Math.sin(t * 2.1 + id) * Math.sin(t * 0.77 + id * 2);
+  c.save(); c.translate(x, y + T * 0.24); c.scale(1, 0.52);
+  let g = c.createRadialGradient(0, 0, 0, 0, 0, T * 0.52);
+  g.addColorStop(0, "rgba(58,8,0,0.5)"); g.addColorStop(0.7, "rgba(70,12,0,0.25)"); g.addColorStop(1, "rgba(60,8,0,0)");
+  // the scorch goes under the thing; the glow and the embers over its foot, so a plinth cannot hide them
+  if (!front) { c.fillStyle = g; c.beginPath(); c.arc(0, 0, T * 0.52, 0, TAU); c.fill(); c.restore(); return; }
+  c.globalCompositeOperation = "lighter";
+  g = c.createRadialGradient(0, 0, T * 0.12, 0, 0, T * 0.66);
+  g.addColorStop(0, `rgba(255,72,12,${0.6 * p})`); g.addColorStop(0.5, `rgba(214,40,0,${0.32 * p})`); g.addColorStop(1, "rgba(150,20,0,0)");
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, T * 0.66, 0, TAU); c.fill();
+  // embers in the floor: they brighten and dull where they lie; they do not rise
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU + hash(id + i) * 0.7, r = T * (0.3 + 0.14 * hash(id * 3 + i)), b = 0.5 + 0.5 * Math.sin(t * (1.6 + hash(i + id * 7) * 1.8) + i * 2.3);
+    c.fillStyle = `rgba(255,${Math.round(120 + 110 * b)},${Math.round(40 + 60 * b)},${0.3 + 0.6 * b})`;
+    c.beginPath(); c.arc(Math.cos(a) * r, Math.sin(a) * r, T * (0.014 + 0.01 * b), 0, TAU); c.fill();
+  }
+  c.restore();
+}
+
+/** Draws the thing through a scratch canvas, then reddens it from the foot up, inside its own outline. */
+function heated(c: C, x: number, y: number, T: number, t: number, id: number, draw: (c: C) => void) {
+  const { M, s, dx, dy } = device(c, x, y), half = T * 1.5 * s;
+  const ox = Math.floor(dx - half), oy = Math.floor(dy - half), n = Math.ceil(half * 2) + 2;
+  if (!heatCv) heatCv = document.createElement("canvas");
+  if (heatCv.width < n || heatCv.height < n) heatCv.width = heatCv.height = Math.max(n, heatCv.width);
+  const o = heatCv.getContext("2d");
+  if (!o) { draw(c); return; }
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = "source-over"; o.globalAlpha = 1; o.clearRect(0, 0, n, n);
+  o.setTransform(new DOMMatrix([1, 0, 0, 1, -ox, -oy]).multiply(M)); o.globalAlpha = c.globalAlpha;
+  draw(o);
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = "source-atop";
+  const p = 0.82 + 0.18 * Math.sin(t * 2.1 + id), by = dy - oy + T * 0.46 * s, ty = dy - oy - T * 0.62 * s;
+  const g = o.createLinearGradient(0, by, 0, ty);
+  g.addColorStop(0, `rgba(255,84,20,${0.78 * p})`); g.addColorStop(0.3, `rgba(214,40,8,${0.42 * p})`); g.addColorStop(0.65, `rgba(170,40,20,${0.12 * p})`); g.addColorStop(1, "rgba(170,40,20,0)");
+  o.fillStyle = g; o.fillRect(0, 0, n, n);
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.drawImage(heatCv, 0, 0, n, n, ox, oy, n, n); c.restore();
+}
+
+/** The air over it wavers: the rows of what is already drawn there slide a little, side to side. */
+function shimmer(c: C, x: number, y: number, T: number, t: number, id: number) {
+  const { s, dx, dy } = device(c, x, y), w = Math.round(T * 0.78 * s), x0 = Math.round(dx - w / 2);
+  const top = Math.round(dy - T * 1.4 * s), bot = Math.round(dy - T * 0.4 * s), step = Math.max(2, Math.round(T * s * 0.028));
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+  for (let v = top; v < bot; v += step) {
+    const k = (v - top) / (bot - top), amp = T * s * 0.03 * Math.sin(k * Math.PI) * (0.6 + 0.4 * k);
+    const off = Math.sin(((v - top) / (T * s)) * 14 - t * 7 + id) * amp;
+    c.drawImage(c.canvas, x0, v, w, step, x0 + off, v, w, step);
+  }
+  // and is faintly lit by it
+  c.globalCompositeOperation = "lighter";
+  const R0 = (bot - top) / 2, g = c.createRadialGradient(0, R0 * 0.5, 0, 0, R0 * 0.5, R0 * 1.1); g.addColorStop(0, "rgba(255,110,40,0.13)"); g.addColorStop(0.6, "rgba(255,110,40,0.05)"); g.addColorStop(1, "rgba(255,110,40,0)");
+  c.translate(dx, (top + bot) / 2); c.scale(w * 0.5 / R0, 1); c.fillStyle = g; c.beginPath(); c.arc(0, R0 * 0.5, R0 * 1.1, 0, TAU); c.fill();
+  c.restore();
+}

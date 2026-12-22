@@ -7,7 +7,7 @@
 //
 // Coordinates: (px, py) is the top left of a hex's box, which is T wide and 1.1547 T tall.
 // Features are kept in units of T from the room's origin, so the same ox, oy serve them all.
-import { ROW, hexX, hexY, stepX, stepY } from "../core/hex";
+import { ROW, VX, VY, hexX, hexY, stepX, stepY } from "../core/hex";
 import { GRILLE, LINTEL, VOID, WALL } from "../core/sim";
 import { Palette, rgba, rng } from "./theme";
 
@@ -18,7 +18,7 @@ const HALF = 0.57735;            // half the height of a hex, in T
 export const FACE = 0.32;
 
 export interface Feat {
-  k: "inlay" | "led" | "vent" | "pulse" | "strip" | "readout" | "crack" | "sand" | "lamp" | "figure" | "star" | "lid" | "linen" | "web" | "breath";
+  k: "inlay" | "led" | "vent" | "pulse" | "strip" | "readout" | "crack" | "sand" | "lamp" | "figure" | "star" | "lid" | "linen" | "web" | "breath" | "ember" | "window" | "pod" | "bellows" | "gear";
   x: number; y: number;      // in T, from the room's origin
   w: number; h: number;      // in T
   ph: number;                // 0..1, so that no two keep the same time
@@ -153,7 +153,27 @@ export class Stone {
     this.tech = smooth(0.2, 0.7, alien);
     this.bronze = 1 - smooth(0.35, 0.68, alien); this.loud = 0.35 + 0.65 * smooth(0.3, 0.75, alien);
     this.glow = mixc(GOLD, TEAL, smooth(0.02, 0.16, alien));
+    // the top four floors and the Apex each have their own stone; below them all of these are 0
+    this.sanct = near(alien, 0.55, 0.1); this.sleep = near(alien, 0.7, 0.1); this.engine = near(alien, 0.85, 0.08);
+    this.bridge = near(alien, 0.95, 0.06); this.ship = smooth(0.95, 1, alien);
+    if (alien > 0.45) {
+      // how much of each is hull: the Sanctum is still stone, quartz-shot; the Engine's stone is a veneer
+      const at = (pts: [number, number][]) => { for (let i = 1; i < pts.length; i++) if (alien <= pts[i][0]) { const [a0, v0] = pts[i - 1], [a1, v1] = pts[i]; return v0 + ((v1 - v0) * (alien - a0)) / (a1 - a0); } return pts[pts.length - 1][1]; };
+      this.metal = at([[0.45, 0.4], [0.55, 0.1], [0.7, 0.42], [0.85, 0.46], [0.95, 0.86], [1, 1]]);
+      this.tech = at([[0.45, 0.6], [0.55, 0.45], [0.7, 0.65], [0.85, 0.9], [0.95, 1]]);
+      this.glow = mixc("#c4f4e4", TEAL, Math.min(1, this.sleep + this.engine + this.bridge + this.ship));
+    }
   }
+  /** 0..1: how far this is each of the high floors. */
+  readonly sanct: number; readonly sleep: number; readonly engine: number; readonly bridge: number; readonly ship: number;
+  /** The breath of the machine under the Engine's veneer, shared by the whole room: 0..1. */
+  static breath(now: number) { const u = (now * 0.19) % 1; return Math.pow(Math.sin(u * Math.PI), 2) * (u < 0.5 ? 1 : 0.85); }
+  private room = { w: 0, h: 0, T: 0 };
+  /** On the room's outer wall (the dead live in the walls, not in the pillars of the floor). */
+  private rim(x: number, y: number) { const { w, h } = this.room; return x <= 0 || y <= 0 || x >= w - 1 || y >= h - 1; }
+  private at: Tile = () => VOID;
+  /** The floor of the room, as one path, for what lies only on the floor. */
+  private low = new Path2D();
 
   private h(x: number, y: number, k = 0) {
     let n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(k + 1, 1274126177) ^ this.seed;
@@ -169,10 +189,13 @@ export class Stone {
   paint(c: C, T: number, w: number, h: number, tile: Tile) {
     this.feats = []; this.tops = [];
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? VOID : tile(x, y));
+    this.at = at; this.room = { w, h, T };
     const each = (f: (x: number, y: number, t: number, px: number, py: number) => void) => {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const t = at(x, y); if (t !== VOID) f(x, y, t, hexX(x, y) * T, hexY(y) * T); }
     };
     const low = (t: number) => t !== WALL && t !== VOID;
+    this.low = new Path2D();
+    each((_x, _y, t, px, py) => { if (low(t)) hexTo(this.low as any, px + T / 2, py + T * HALF, T + 1); });
     c.save();
     c.fillStyle = this.pal.frame; c.shadowColor = "rgba(0,0,0,0.6)"; c.shadowBlur = T * 0.35; c.shadowOffsetY = T * 0.08;
     c.beginPath(); each((_x, _y, _t, px, py) => hexTo(c, px + T / 2, py + T * HALF, T * 1.2)); c.fill();
@@ -211,8 +234,16 @@ export class Stone {
   floor(c: C, px: number, py: number, T: number, x: number, y: number) {
     const R = this.rnd(x, y, 3), cx = px + T / 2, cy = py + T * HALF;
     c.save(); c.beginPath(); hexTo(c, cx, cy, T + 0.9); c.clip();
-    if (this.h(x, y, 31) < this.metal * 1.12 - 0.04) this.deck(c, cx, cy, T, R);
-    else this.flag(c, cx, cy, T, R);
+    if (this.h(x, y, 31) < this.metal * 1.12 - 0.04) {
+      this.deck(c, cx, cy, T, R);
+      if (this.bridge + this.ship > 0) this.chart(c, cx, cy, T, x, y);
+    } else {
+      const open = this.engine > 0 && this.h(x, y, 61) < 0.17 * this.engine;
+      if (open) this.veneer(c, cx, cy, T, x, y, R);
+      else this.flag(c, cx, cy, T, R);
+      if (this.sanct > 0) this.traces(c, cx, cy, T, x, y);
+      if (this.sleep > 0) this.rime(c, cx, cy, T, x, y);
+    }
     c.restore();
   }
 
@@ -325,6 +356,239 @@ export class Stone {
     c.strokeStyle = css(hex(TEAL), 0.05 + 0.16 * smooth(0.6, 1, a)); c.lineWidth = Math.max(0.75, T * 0.01); c.stroke();
   }
 
+  // ------------------------------------------------------------ the high floors
+
+  /** Where a circuit trace crosses the edge of hex (x, y) toward d, along that edge in T; null if none. Both hexes find the same point. */
+  private edgeTrace(x: number, y: number, d: number, p: number): number | null {
+    const nx = stepX(x, y, d), ny = stepY(y, d);
+    if (this.at(nx, ny) === VOID) return null;
+    const own = y < ny || (y === ny && x < nx), kx = own ? x : nx, ky = own ? y : ny, kd = own ? d : (d + 3) % 6;
+    if (this.h(kx * 6 + kd, ky, 77) >= p) return null;
+    const o = (this.h(kx * 6 + kd, ky, 78) - 0.5) * 0.34;
+    return own ? o : -o;
+  }
+
+  /**
+   * The Crystal Sanctum: the old signs are cut in the floor as they always were, but lines run out of them
+   * now, from slab to slab, the way a circuit runs. Each line crosses a joint where the next slab picks it up.
+   */
+  private traces(c: C, cx: number, cy: number, T: number, x: number, y: number) {
+    const k = this.sanct, ends: { px: number; py: number; bx: number; by: number }[] = [];
+    for (let d = 0; d < 6; d++) {
+      const o = this.edgeTrace(x, y, d, 0.27 * k); if (o === null) continue;
+      const px = cx + VX[d] * T * 0.5 - VY[d] * o * T, py = cy + VY[d] * T * 0.5 + VX[d] * o * T, l = 0.1 + this.h(x * 6 + d, y, 79) * 0.12;
+      ends.push({ px, py, bx: px - VX[d] * T * l, by: py - VY[d] * T * l });
+    }
+    if (!ends.length) return;
+    const R = this.rnd(x, y, 81), nx = cx + (R() - 0.5) * T * 0.16, ny = cy + (R() - 0.5) * T * 0.16, glyph = ends.length > 1 && R() < 0.45, g = Math.floor(R() * 6);
+    const path = (e: (typeof ends)[0], o: number) => { c.moveTo(e.px + o, e.py + o); c.lineTo(e.bx + o, e.by + o); c.lineTo(nx + o, ny + o); };
+    const lw = Math.max(1, T * 0.02);
+    c.lineCap = "round"; c.lineJoin = "round";
+    // cut into the stone: the light side of the groove, the groove, then what fills it
+    c.strokeStyle = "rgba(255,252,240,0.4)"; c.lineWidth = lw * 2.2; c.beginPath(); for (const e of ends) path(e, lw * 0.7); c.stroke();
+    c.strokeStyle = "rgba(34,28,44,0.55)"; c.lineWidth = lw * 2.2; c.beginPath(); for (const e of ends) path(e, 0); c.stroke();
+    c.strokeStyle = "rgba(222,178,86,0.9)"; c.lineWidth = lw * 1.2; c.beginPath(); for (const e of ends) path(e, 0); c.stroke();
+    c.strokeStyle = css(this.glow, 0.7); c.lineWidth = lw * 0.5; c.beginPath(); for (const e of ends) path(e, 0); c.stroke();
+    for (const e of ends) {
+      // a pad where the line meets the joint
+      c.fillStyle = "rgba(34,28,44,0.6)"; c.beginPath(); c.arc(e.px, e.py, lw * 1.6, 0, TAU); c.fill();
+      c.fillStyle = "#e9c468"; c.beginPath(); c.arc(e.px, e.py, lw * 0.9, 0, TAU); c.fill();
+      if (R() < 0.45) this.feats.push({ k: "pulse", x: cx / T, y: cy / T, w: 0, h: 0, ph: R(), pts: [nx, ny, e.bx, e.by, e.px, e.py].map((q) => q / T) });
+    }
+    if (glyph) {
+      // one of the old signs, and the lines run out of it
+      const u = T * 0.11;
+      c.fillStyle = "rgba(210,204,196,0.95)"; c.beginPath(); c.arc(nx, ny, u * 1.5, 0, TAU); c.fill();
+      c.strokeStyle = "rgba(255,252,240,0.5)"; c.lineWidth = Math.max(1, T * 0.028); c.beginPath(); sign(c, g, nx + lw * 0.6, ny + lw * 0.6, u); c.stroke();
+      c.strokeStyle = "rgba(40,30,50,0.6)"; c.beginPath(); sign(c, g, nx, ny, u); c.stroke();
+      c.strokeStyle = "rgba(226,182,88,0.95)"; c.lineWidth = Math.max(1, T * 0.016); c.beginPath(); sign(c, g, nx, ny, u); c.stroke();
+      this.feats.push({ k: "inlay", x: nx / T, y: ny / T, w: u / T, h: 1, ph: R(), g });
+    } else {
+      c.fillStyle = "rgba(34,28,44,0.65)"; c.beginPath(); c.arc(nx, ny, lw * (ends.length > 1 ? 2.2 : 2.6), 0, TAU); c.fill();
+      c.strokeStyle = "#e9c468"; c.lineWidth = lw * 0.9; c.beginPath(); c.arc(nx, ny, lw * (ends.length > 1 ? 1.2 : 1.6), 0, TAU); c.stroke();
+    }
+  }
+
+  /** The Hall of the Sleepers: frost in the joints, and a breath of rime across the slab. */
+  private rime(c: C, cx: number, cy: number, T: number, x: number, y: number) {
+    const R = this.rnd(x, y, 83), k = this.sleep, p = corners(cx, cy, T * 0.97);
+    for (let i = 0; i < 6; i++) {
+      if (R() > 0.55) continue;
+      const a = p[i], b = p[(i + 1) % 6];
+      for (let j = 0; j < 26; j++) {
+        const t = R(), q = R() * R() * T * 0.07, nx = (cx - (a[0] + b[0]) / 2) / (T * 0.5), ny = (cy - (a[1] + b[1]) / 2) / (T * 0.5);
+        c.fillStyle = `rgba(236,246,255,${(0.25 + R() * 0.4) * k})`; c.beginPath(); c.arc(a[0] + (b[0] - a[0]) * t + nx * q, a[1] + (b[1] - a[1]) * t + ny * q, Math.max(0.5, T * (0.003 + R() * 0.006)), 0, TAU); c.fill();
+      }
+    }
+    // a fern of frost from one corner
+    if (R() < 0.4) {
+      const s = p[Math.floor(R() * 6)], dir = Math.atan2(cy - s[1], cx - s[0]) + (R() - 0.5) * 0.6;
+      c.strokeStyle = `rgba(232,244,255,${0.42 * k})`; c.lineWidth = Math.max(0.6, T * 0.007); c.lineCap = "round"; c.beginPath();
+      const fern = (x0: number, y0: number, a: number, l: number, n: number) => {
+        let qx = x0, qy = y0;
+        for (let i = 0; i < n; i++) {
+          const nx = qx + Math.cos(a) * l, ny = qy + Math.sin(a) * l; c.moveTo(qx, qy); c.lineTo(nx, ny);
+          for (const sd of [-1, 1]) { c.moveTo(nx, ny); c.lineTo(nx + Math.cos(a + sd * 0.9) * l * 0.6, ny + Math.sin(a + sd * 0.9) * l * 0.6); }
+          qx = nx; qy = ny; a += (R() - 0.5) * 0.4; l *= 0.85;
+        }
+      };
+      fern(s[0], s[1], dir, T * 0.06, 5); c.stroke();
+    }
+  }
+
+  /**
+   * The Shadow Engine: the floor is a veneer of stone over something that breathes. A piece of the slab has
+   * fallen through, and in the hole a wheel turns slowly in a light that comes and goes; cracks run out from it.
+   */
+  private veneer(c: C, cx: number, cy: number, T: number, x: number, y: number, R: () => number) {
+    this.flag(c, cx, cy, T, R);
+    const M = this.rnd(x, y, 85), a = M() * TAU, d = T * (0.08 + M() * 0.12), hx = cx + Math.cos(a) * d, hy = cy + Math.sin(a) * d, r = T * (0.36 + M() * 0.05);
+    const hole: [number, number][] = [];
+    for (let i = 0; i < 11; i++) { const b = (i / 11) * TAU, q = r * (0.72 + M() * 0.42); hole.push([hx + Math.cos(b) * q, hy + Math.sin(b) * q * 0.9]); }
+    // cracks first, running out from the hole across the slab
+    const cracks: number[][] = [];
+    for (let k = 0; k < 3; k++) {
+      const s = hole[Math.floor(M() * hole.length)], pts = [s[0], s[1]]; let dir = Math.atan2(s[1] - hy, s[0] - hx), qx = s[0], qy = s[1];
+      for (let j = 0; j < 4; j++) { dir += (M() - 0.5) * 0.9; const l = T * (0.06 + M() * 0.07); qx += Math.cos(dir) * l; qy += Math.sin(dir) * l; pts.push(qx, qy); }
+      c.lineCap = c.lineJoin = "round"; c.strokeStyle = "rgba(255,244,226,0.25)"; c.lineWidth = Math.max(1, T * 0.016); c.beginPath(); for (let i = 0; i < pts.length; i += 2) c[i ? "lineTo" : "moveTo"](pts[i] + T * 0.008, pts[i + 1] + T * 0.008); c.stroke();
+      c.strokeStyle = "rgba(20,12,6,0.7)"; c.lineWidth = Math.max(1, T * 0.014); c.beginPath(); for (let i = 0; i < pts.length; i += 2) c[i ? "lineTo" : "moveTo"](pts[i], pts[i + 1]); c.stroke();
+      cracks.push(pts.map((v) => v / T));
+    }
+    // the hole: dark and deep, the broken edge of the slab catching the light on its far side
+    // the hole: you see down past the slab's broken edge (its thickness, on the far side) to what is under it
+    const dz = T * 0.09, under = hole.map(([u, v]) => [u, v + dz] as [number, number]);
+    c.save(); c.beginPath(); poly(c, hole); c.clip();
+    const wall = c.createLinearGradient(0, hy - r, 0, hy + r); wall.addColorStop(0, css(mixc(this.pal.floorB, "#000000", 0.25))); wall.addColorStop(1, css(mixc(this.pal.floorB, "#000000", 0.55)));
+    c.fillStyle = wall; c.fillRect(hx - r * 2, hy - r * 2, r * 4, r * 4);
+    c.fillStyle = "#0c2a2e"; c.beginPath(); poly(c, under); c.fill();
+    c.restore();
+    c.strokeStyle = "rgba(255,246,228,0.5)"; c.lineWidth = Math.max(1, T * 0.012); c.beginPath(); poly(c, hole.slice(4, 11), false); c.stroke();
+    c.strokeStyle = "rgba(20,12,6,0.85)"; c.lineWidth = Math.max(1, T * 0.014); c.beginPath(); poly(c, hole); c.stroke();
+    const clip = hole.map(([u, v]) => [u, Math.max(v, v + dz * 0)] as [number, number]);
+    this.feats.push({ k: "gear", x: hx / T, y: (hy + dz * 0.8) / T, w: (r * 0.62) / T, h: dz / T, ph: R(), g: M() < 0.5 ? 1 : -1, pts: clip.flatMap(([u, v]) => [u / T, v / T]) });
+    for (const pts of cracks) this.feats.push({ k: "ember", x: cx / T, y: cy / T, w: 0, h: 1, ph: R(), pts });
+  }
+
+  /** The bridge and the ship: a star chart let into a deck plate, or a window in the floor onto the stars. */
+  private chart(c: C, cx: number, cy: number, T: number, x: number, y: number) {
+    const R = this.rnd(x, y, 87), pick = R();
+    if (pick < 0.07 * this.ship) {
+      // a window: under the deck there is only night
+      const g = c.createRadialGradient(cx - T * 0.1, cy - T * 0.12, 0, cx, cy, T * 0.6); g.addColorStop(0, "#14203a"); g.addColorStop(1, "#03050c");
+      c.fillStyle = g; c.beginPath(); hexTo(c, cx, cy, T * 0.78); c.fill();
+      c.save(); c.beginPath(); hexTo(c, cx, cy, T * 0.78); c.clip();
+      c.fillStyle = "rgba(210,235,255,0.07)"; c.beginPath(); c.moveTo(cx - T * 0.4, cy - T * 0.4); c.lineTo(cx - T * 0.05, cy - T * 0.4); c.lineTo(cx - T * 0.45, cy + T * 0.2); c.fill();
+      c.restore();
+      // a heavy frame, bolted: glass, not a hole
+      c.strokeStyle = "#0b0f17"; c.lineWidth = T * 0.09; c.beginPath(); hexTo(c, cx, cy, T * 0.84); c.stroke();
+      c.strokeStyle = "#5d6c84"; c.lineWidth = T * 0.05; c.stroke(); bevel(c, cx, cy, T * 0.84, Math.max(1, T * 0.014), "rgba(220,236,255,0.55)", "rgba(0,0,0,0.5)");
+      for (const [bx, by] of corners(cx, cy, T * 0.84)) this.bolt(c, bx, by, T * 0.018);
+      c.strokeStyle = css(hex(TEAL), 0.55); c.lineWidth = Math.max(1, T * 0.012); c.beginPath(); hexTo(c, cx, cy, T * 0.76); c.stroke();
+      this.feats.push({ k: "window", x: cx / T, y: cy / T, w: 0.37, h: 0, ph: R() });
+    } else if (pick < 0.07 * this.ship + 0.24 * (this.bridge + this.ship * 0.4)) {
+      // a chart: rings and a few stars joined, the way the builders drew them
+      const gold = "rgba(242,214,140,", r = T * 0.3;
+      c.strokeStyle = gold + "0.32)"; c.lineWidth = Math.max(0.75, T * 0.008); c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.moveTo(cx + r * 0.62, cy); c.arc(cx, cy, r * 0.62, 0, TAU); c.stroke();
+      c.beginPath(); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; c.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); c.lineTo(cx + Math.cos(a) * r * 1.08, cy + Math.sin(a) * r * 1.08); } c.stroke();
+      const n = 3 + Math.floor(R() * 3), st: [number, number][] = [];
+      for (let i = 0; i < n; i++) { const a = R() * TAU, d = Math.sqrt(R()) * r * 0.9; st.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d]); }
+      c.strokeStyle = gold + "0.5)"; c.lineWidth = Math.max(0.75, T * 0.009); c.beginPath(); st.forEach(([a, b], i) => c[i ? "lineTo" : "moveTo"](a, b)); c.stroke();
+      for (const [a, b] of st) { c.fillStyle = gold + "0.9)"; c.beginPath(); c.arc(a, b, Math.max(1, T * 0.012), 0, TAU); c.fill(); this.feats.push({ k: "star", x: a / T, y: b / T, w: 0.02 + R() * 0.015, h: 0.8, ph: R(), g: 0 }); }
+      // the hand of the chart
+      const a = R() * TAU; c.strokeStyle = css(hex(TEAL), 0.5); c.lineWidth = Math.max(1, T * 0.012); c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * r * 1.05, cy + Math.sin(a) * r * 1.05); c.stroke();
+    }
+  }
+
+  /** A cluster of quartz grown out of the top of a wall: the Sanctum's pillars. */
+  private quartz(c: C, cx: number, cy: number, T: number, R: () => number) {
+    const n = 3 + Math.floor(R() * 3), bx = cx + (R() - 0.5) * T * 0.15, by = cy + T * 0.2;
+    const ps = Array.from({ length: n }, (_, i) => ({ a: -Math.PI / 2 + (i - (n - 1) / 2) * 0.42 + (R() - 0.5) * 0.25, l: T * (i === Math.floor(n / 2) ? 0.5 : 0.24 + R() * 0.16), w: T * (0.06 + R() * 0.04), o: (i - (n - 1) / 2) * T * 0.07 }));
+    ps.sort((p, q) => q.l - p.l);
+    // a shadow on the stone, long, to the lower right
+    c.fillStyle = "rgba(10,6,16,0.35)"; c.beginPath(); c.ellipse(bx + T * 0.1, by + T * 0.04, T * 0.26, T * 0.07, 0.2, 0, TAU); c.fill();
+    for (const p of ps) {
+      const ux = Math.cos(p.a), uy = Math.sin(p.a), vx = -uy, vy = ux, x0 = bx + p.o, y0 = by, sh = p.l * 0.78;
+      const A: [number, number] = [x0 - vx * p.w, y0 - vy * p.w], B: [number, number] = [x0 + vx * p.w, y0 + vy * p.w];
+      const C2: [number, number] = [B[0] + ux * sh, B[1] + uy * sh], D2: [number, number] = [A[0] + ux * sh, A[1] + uy * sh], tip: [number, number] = [x0 + ux * p.l, y0 + uy * p.l], mid: [number, number] = [x0 + ux * sh, y0 + uy * sh];
+      c.lineJoin = "round"; c.strokeStyle = "rgba(20,14,30,0.8)"; c.lineWidth = Math.max(1, T * 0.014);
+      c.fillStyle = "rgba(240,236,252,0.93)"; c.beginPath(); poly(c, [A, [x0, y0], mid, tip, D2]); c.fill();
+      c.fillStyle = "rgba(160,150,190,0.92)"; c.beginPath(); poly(c, [[x0, y0], B, C2, tip, mid]); c.fill();
+      c.beginPath(); poly(c, [A, B, C2, tip, D2]); c.stroke();
+      c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = Math.max(0.75, T * 0.008); c.beginPath(); c.moveTo(x0, y0); c.lineTo(mid[0], mid[1]); c.lineTo(tip[0], tip[1]); c.stroke();
+      // light caught inside it
+      const g = c.createLinearGradient(x0, y0, tip[0], tip[1]); g.addColorStop(0, css(this.glow, 0.45)); g.addColorStop(1, css(this.glow, 0));
+      c.fillStyle = g; c.beginPath(); poly(c, [A, B, C2, tip, D2]); c.fill();
+    }
+    const top = ps[0], tx = bx + top.o + Math.cos(top.a) * top.l, ty = by + Math.sin(top.a) * top.l;
+    this.feats.push({ k: "star", x: tx / T, y: ty / T, w: 0.05, h: 1, ph: R(), g: 2 });
+  }
+
+  /** The Engine: a block split open along a seam, and the warm light of the machine in it. */
+  private seam(c: C, cx: number, cy: number, T: number, R: () => number) {
+    const a = R() * TAU, pts: number[] = [];
+    let qx = cx + Math.cos(a) * T * 0.42, qy = cy + Math.sin(a) * T * 0.42, d = a + Math.PI;
+    for (let k = 0; k < 6; k++) { pts.push(qx, qy); d += (R() - 0.5) * 1.1; const l = T * (0.1 + R() * 0.08); qx += Math.cos(d) * l; qy += Math.sin(d) * l; }
+    const line = () => { c.beginPath(); for (let i = 0; i < pts.length; i += 2) c[i ? "lineTo" : "moveTo"](pts[i], pts[i + 1]); };
+    c.lineCap = c.lineJoin = "round";
+    c.strokeStyle = "rgba(255,240,220,0.2)"; c.lineWidth = T * 0.05; c.save(); c.translate(-T * 0.012, -T * 0.012); line(); c.stroke(); c.restore();
+    c.strokeStyle = "#0a0604"; c.lineWidth = T * 0.045; line(); c.stroke();
+    this.feats.push({ k: "ember", x: cx / T, y: cy / T, w: 0.35, h: 1, ph: R(), pts: pts.map((q) => q / T) });
+  }
+
+  /** The Hall of the Sleepers: a coffin let into the top of the wall, its lid painted as the old painters did, cold now. */
+  private coffin(c: C, cx: number, cy: number, T: number, R: () => number) {
+    const s = R() < 0.5 ? 1 : -1, w = T * 0.36, h = T * 0.13, y = cy - T * 0.14, x = cx;
+    const body = (k: number) => {
+      c.beginPath(); c.moveTo(x - s * w, y);
+      c.bezierCurveTo(x - s * w, y - h * 1.15 * k, x - s * w * 0.55, y - h * 1.2 * k, x - s * w * 0.4, y - h * 0.8 * k);
+      c.quadraticCurveTo(x + s * w * 0.3, y - h * 0.95 * k, x + s * w, y - h * 0.5 * k); c.lineTo(x + s * w, y + h * 0.5 * k);
+      c.quadraticCurveTo(x + s * w * 0.3, y + h * 0.95 * k, x - s * w * 0.4, y + h * 0.8 * k);
+      c.bezierCurveTo(x - s * w * 0.55, y + h * 1.2 * k, x - s * w, y + h * 1.15 * k, x - s * w, y); c.closePath();
+    };
+    // the niche it lies in, then the lid
+    c.save(); c.translate(x, y); c.scale(1.07, 1.18); c.translate(-x, -y); body(1); c.fillStyle = "#0a0f16"; c.fill(); c.restore();
+    body(1); const g = c.createLinearGradient(x, y - h, x, y + h); g.addColorStop(0, "#c9c3a8"); g.addColorStop(0.5, "#9a9a8c"); g.addColorStop(1, "#5d6466"); c.fillStyle = g; c.fill();
+    c.save(); body(1); c.clip();
+    // the headcloth in blue and gold, the collar, the bands down the legs
+    c.fillStyle = "rgba(42,79,130,0.85)"; for (let i = 0; i < 6; i++) c.fillRect(Math.min(x - s * w, x - s * w * 0.3), y - h * 1.2 + i * h * 0.45, w * 0.7, h * 0.2);
+    c.fillStyle = "rgba(214,176,92,0.9)"; c.beginPath(); c.ellipse(x - s * w * 0.62, y, h * 0.55, h * 0.7, 0, 0, TAU); c.fill();
+    c.fillStyle = "#b9a684"; c.beginPath(); c.ellipse(x - s * w * 0.62, y, h * 0.4, h * 0.52, 0, 0, TAU); c.fill();
+    c.strokeStyle = "rgba(214,176,92,0.8)"; c.lineWidth = Math.max(1, T * 0.012); c.beginPath(); c.arc(x - s * w * 0.62, y, h * 0.95, -Math.PI / 2, Math.PI / 2, s < 0); c.stroke();
+    c.strokeStyle = "rgba(42,79,130,0.7)"; c.beginPath(); for (let i = 0; i < 4; i++) { const q = x + s * w * (0.05 + i * 0.22); c.moveTo(q, y - h); c.lineTo(q, y + h); } c.stroke();
+    // frost on it
+    for (let i = 0; i < 30; i++) { c.fillStyle = `rgba(236,246,255,${0.2 + R() * 0.35})`; c.beginPath(); c.arc(x + (R() - 0.5) * w * 2, y + (R() - 0.5) * h * 2, Math.max(0.5, T * 0.005), 0, TAU); c.fill(); }
+    c.restore();
+    c.strokeStyle = "rgba(20,28,36,0.9)"; c.lineWidth = Math.max(1, T * 0.012); body(1); c.stroke();
+    c.strokeStyle = "rgba(240,248,255,0.4)"; c.lineWidth = Math.max(0.75, T * 0.008); c.beginPath(); c.moveTo(x - s * w * 0.4, y - h * 0.8); c.quadraticCurveTo(x + s * w * 0.3, y - h * 0.95, x + s * w, y - h * 0.5); c.stroke();
+    // the fibre in the wrappings carries a light, and the face is not quite asleep
+    this.feats.push({ k: "pod", x: (x - w) / T, y: (y - h) / T, w: (2 * w) / T, h: (2 * h) / T, ph: R(), g: s < 0 ? 2 : 0 });
+  }
+
+  /** A pod set into a wall face, with one of the crew in it; one is empty, and the wrong shape. */
+  private pod(c: C, W: number, H: number, T: number, R: () => number, empty: boolean) {
+    const pw = W * 0.86, ph = H * 0.52, px = (W - pw) / 2, py = H * 0.22;
+    c.fillStyle = "#04070c"; c.beginPath(); c.roundRect(px - T * 0.012, py - T * 0.012, pw + T * 0.024, ph + T * 0.024, ph / 2); c.fill();
+    const g = c.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, "#1d3644"); g.addColorStop(1, "#0a141c");
+    c.fillStyle = g; c.beginPath(); c.roundRect(px, py, pw, ph, ph / 2); c.fill();
+    c.save(); c.beginPath(); c.roundRect(px, py, pw, ph, ph / 2); c.clip();
+    const my = py + ph / 2;
+    if (!empty) {
+      // lying down, head to the left, wrapped in something that is not linen
+      c.fillStyle = "rgba(170,196,204,0.75)"; c.beginPath(); c.ellipse(px + pw * 0.16, my, ph * 0.26, ph * 0.3, 0, 0, TAU); c.fill();
+      c.beginPath(); c.moveTo(px + pw * 0.24, my - ph * 0.3); c.quadraticCurveTo(px + pw * 0.55, my - ph * 0.38, px + pw * 0.9, my - ph * 0.12); c.lineTo(px + pw * 0.9, my + ph * 0.12); c.quadraticCurveTo(px + pw * 0.55, my + ph * 0.38, px + pw * 0.24, my + ph * 0.3); c.fill();
+      c.strokeStyle = "rgba(40,70,86,0.6)"; c.lineWidth = Math.max(0.6, T * 0.006); c.beginPath(); for (let i = 0; i < 6; i++) { const q = px + pw * (0.3 + i * 0.1); c.moveTo(q, my - ph * 0.3); c.lineTo(q + pw * 0.05, my + ph * 0.3); } c.stroke();
+    } else {
+      // the shape it held: too long, and in three parts
+      c.strokeStyle = "rgba(120,230,220,0.45)"; c.lineWidth = Math.max(0.75, T * 0.008); c.beginPath();
+      for (const [q, r] of [[0.16, 0.3], [0.42, 0.24], [0.7, 0.3]] as const) c.ellipse(px + pw * q, my, pw * 0.12, ph * r, 0, 0, TAU);
+      c.stroke();
+    }
+    c.fillStyle = "rgba(255,255,255,0.12)"; c.fillRect(px, py + ph * 0.1, pw, ph * 0.12);
+    c.restore();
+    c.strokeStyle = "rgba(160,200,230,0.4)"; c.lineWidth = Math.max(1, T * 0.01); c.beginPath(); c.roundRect(px, py, pw, ph, ph / 2); c.stroke();
+    this.feats.push({ k: "pod", x: px / T, y: py / T, w: pw / T, h: ph / T, ph: R(), g: empty ? 1 : 0 });
+  }
+
   private bolt(c: C, x: number, y: number, r: number) {
     c.fillStyle = "rgba(0,0,0,0.45)"; c.beginPath(); c.arc(x + r * 0.25, y + r * 0.3, r * 1.15, 0, TAU); c.fill();
     c.fillStyle = "#56647a"; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
@@ -355,7 +619,10 @@ export class Stone {
         c.clip();
       }
       this.block(c, cx, cy, T, R, broken || deep);
+      if (!broken && this.sanct > 0) { const Q = this.rnd(x, y, 13); if (Q() < 0.3 * this.sanct) this.quartz(c, cx, cy, T, Q); }
+      if (!broken && this.engine > 0) { const Q = this.rnd(x, y, 14); if (Q() < 0.45 * this.engine) this.seam(c, cx, cy, T, Q); }
     }
+    if (this.sleep > 0 && !deep) { const Q = this.rnd(x, y, 15); if (Q() < (this.rim(x, y) ? 0.3 : 0.08) * this.sleep) this.coffin(c, cx, cy, T, Q); }
     if (deep) { c.fillStyle = m < this.metal ? "rgba(2,5,12,0.42)" : "rgba(14,8,2,0.4)"; c.fillRect(px - 1, py - 1, T + 2, T * 1.16 + 2); }
     if (open) this.lips(c, cx, cy, T, open);
     c.restore();
@@ -489,7 +756,10 @@ export class Stone {
       this.panel(c, T, hf, x, y, s);
       c.restore();
       // what was put on the face in its own flat measure goes to its place in the room
-      for (const f of this.feats.slice(n0)) { f.side = s; f.y = fy / T + f.y - s * f.x * 0.57735; f.x += fx / T; }
+      for (const f of this.feats.slice(n0)) {
+        f.side = s; f.y = fy / T + f.y - s * f.x * 0.57735; f.x += fx / T;
+        if (f.pts) f.pts = f.pts.map((q, i) => (i % 2 ? fy / T + q - s * f.pts![i - 1] * 0.57735 : q + fx / T));
+      }
     }
     // the edge of the roof over each face, the corner between them, the dark foot
     const p = (dx: number, dy: number): [number, number] => [cx + dx * T, cy + dy];
@@ -510,7 +780,15 @@ export class Stone {
     if (this.h(x, y, 23) < this.metal) {
       const g = c.createLinearGradient(0, 0, 0, H); const B = this.bronze; g.addColorStop(0, css(mixc("#55667f", "#7a6546", B))); g.addColorStop(0.2, css(mixc("#37445a", "#4f4029", B))); g.addColorStop(1, css(mixc("#151b26", "#20180d", B)));
       c.fillStyle = g; c.fillRect(-1, -1, W + 2, H + 2);
-      if (R() < 0.2) {
+      if (this.sleep > 0 && this.h(x, y * 2 + (s > 0 ? 1 : 0), 25) < (this.rim(x, y) ? 0.5 : 0.12) * this.sleep) this.pod(c, W, H, T, R, this.h(x, y, 26) < 0.08);
+      else if (this.engine > 0 && this.h(x, y * 2 + (s > 0 ? 1 : 0), 24) < 0.6 * this.engine) {
+        // a bellows behind a torn skin of plaster: the Engine's lungs
+        c.fillStyle = "#07080b"; c.fillRect(W * 0.08, H * 0.12, W * 0.84, H * 0.76);
+        this.feats.push({ k: "bellows", x: W * 0.08 / T, y: H * 0.12 / T, w: W * 0.84 / T, h: H * 0.76 / T, ph: R() });
+        c.fillStyle = css(mixc(this.pal.wallLight, "#8a7a68", 0.4)); c.beginPath(); c.moveTo(-1, -1); c.lineTo(W + 1, -1); c.lineTo(W + 1, H * 0.16); for (let i = 8; i >= 0; i--) c.lineTo((W * i) / 8, H * (0.1 + 0.1 * R())); c.fill();
+        c.beginPath(); c.moveTo(-1, H + 1); c.lineTo(W + 1, H + 1); c.lineTo(W + 1, H * 0.86); for (let i = 8; i >= 0; i--) c.lineTo((W * i) / 8, H * (0.82 + 0.1 * R())); c.fill();
+      }
+      else if (R() < 0.2) {
         c.fillStyle = "#070a10"; c.beginPath(); c.roundRect(W * 0.12, H * 0.22, W * 0.76, H * 0.46, T * 0.015); c.fill(); c.strokeStyle = "rgba(160,190,230,0.3)"; c.lineWidth = Math.max(1, T * 0.012); c.stroke();
         this.feats.push({ k: "readout", x: 0.06, y: FACE * 0.22, w: 0.38, h: FACE * 0.46, ph: R() });
       } else {
@@ -549,6 +827,15 @@ export class Stone {
           c.strokeStyle = css(this.glow, 0.65); c.lineWidth = Math.max(1, T * 0.014); c.beginPath(); sign(c, k, gx, gy, u); c.stroke();
           this.feats.push({ k: "inlay", x: gx / T, y: gy / T, w: u / T, h: 1, ph: R(), g: k });
         }
+      }
+      if (this.sanct > 0 && this.h(x * 2 + (s > 0 ? 1 : 0), y, 27) < 0.7 * this.sanct) {
+        // the frieze runs on as a line of light, from a sign to the edge of the stone
+        const ty = H * (0.62 + this.h(x, y, 28) * 0.18), jx = W * (0.25 + this.h(x, y, 29) * 0.5), lw = Math.max(1, T * 0.012);
+        const run = () => { c.beginPath(); c.moveTo(-1, ty); c.lineTo(jx, ty); c.lineTo(jx + H * 0.12, ty - H * 0.2); c.lineTo(W + 1, ty - H * 0.2); };
+        c.lineCap = c.lineJoin = "round"; c.strokeStyle = "rgba(20,14,26,0.6)"; c.lineWidth = lw * 2.4; run(); c.stroke();
+        c.strokeStyle = css(this.glow, 0.8); c.lineWidth = lw; run(); c.stroke();
+        c.fillStyle = css(this.glow, 0.9); c.beginPath(); c.arc(jx, ty, lw * 1.4, 0, TAU); c.fill();
+        this.feats.push({ k: "pulse", x: 0, y: 0, w: 0, h: 0, ph: this.h(x, y, 30), pts: [-0.01, ty / T, jx / T, ty / T, (jx + H * 0.12) / T, (ty - H * 0.2) / T, W / T, (ty - H * 0.2) / T] });
       }
       // sand finds its way out of a joint; a clay lamp burns on a ledge; a spider has been busy
       if (a < 0.45 && R() < 0.09) this.feats.push({ k: "sand", x: 0.08 + R() * 0.34, y: FACE * 0.5, w: 0, h: FACE * 0.5, ph: R() });
@@ -611,6 +898,20 @@ export class Stone {
   }
 
   // ------------------------------------------------------------ what moves
+
+  /** The Sleepers' cold: a blue haze that lies low and drifts. */
+  private haze(c: C, ox: number, oy: number, T: number, now: number, dim: number) {
+    const { w, h } = this.room, W = (w + 0.5) * T, H = h * ROW * T, k = this.sleep;
+    if (T !== this.room.T) return;
+    c.save(); c.translate(ox, oy); c.clip(this.low); c.translate(-ox, -oy);
+    for (let i = 0; i < 7; i++) {
+      const sp = 0.012 + 0.01 * this.h(i, 1, 95), u = (this.h(i, 2, 95) + now * sp) % 1, v = this.h(i, 3, 95), r = T * (1.6 + 1.4 * this.h(i, 4, 95));
+      const x = ox - r + u * (W + r * 2), y = oy + v * H + Math.sin(now * 0.2 + i) * T * 0.3, b = 0.6 + 0.4 * Math.sin(now * 0.3 + i * 2);
+      const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(186,220,245,${0.22 * k * b * dim})`); g.addColorStop(0.6, `rgba(160,204,236,${0.1 * k * b * dim})`); g.addColorStop(1, "rgba(140,190,230,0)");
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, r, r * 0.55, 0, 0, TAU); c.fill();
+    }
+    c.restore();
+  }
 
   /** Drawn over the lit stone every frame: nothing here is large, and nothing draws the eye for long. */
   life(c: C, ox: number, oy: number, T: number, now: number, dt: number, dim: number) {
@@ -706,8 +1007,46 @@ export class Stone {
         }
         case "star": {
           // gold stars that twinkle; on the bridge, teal ones that turn
+          if (f.g === 2) {
+            // the glint at the point of a quartz: now and then, sharp
+            const p = Math.pow(Math.max(0, Math.sin(now * 0.7 + f.ph * 40)), 12), r = f.w * T * (0.4 + p);
+            c.strokeStyle = `rgba(255,252,255,${(0.25 + 0.75 * p) * dim})`; c.lineWidth = Math.max(1, T * 0.008); c.beginPath(); c.moveTo(X - r, Y); c.lineTo(X + r, Y); c.moveTo(X, Y - r); c.lineTo(X, Y + r); c.stroke();
+            break;
+          }
           const tw = 0.45 + 0.4 * Math.sin(now * (0.8 + f.ph) + f.ph * 60), r = f.w * T * (0.8 + 0.4 * tw), col: RGB = f.g ? [140, 250, 235] : [250, 214, 130];
           c.strokeStyle = css(col, tw * f.h * dim); c.lineWidth = Math.max(1, r * 0.35); c.beginPath(); for (let i = 0; i < 5; i++) { const q = (i / 5) * TAU - Math.PI / 2 + (f.g ? now * 0.2 : 0); c.moveTo(X, Y); c.lineTo(X + Math.cos(q) * r, Y + Math.sin(q) * r); } c.stroke();
+          break;
+        }
+        case "ember": {
+          // the machine breathes, and the whole room with it
+          const b = Stone.breath(now - f.x * 0.06), p = f.pts!, al = (0.25 + 0.75 * b) * dim;
+          c.strokeStyle = `rgba(${Math.round(60 + 80 * b)},${Math.round(200 + 50 * b)},${Math.round(200 + 40 * b)},${0.45 * al})`; c.lineWidth = T * (f.h ? 0.03 : 0.05);
+          c.beginPath(); for (let i = 0; i < p.length; i += 2) { const mv = !f.h && i % 4 === 0; c[i === 0 || mv ? "moveTo" : "lineTo"](ox + p[i] * T, oy + p[i + 1] * T); } c.stroke();
+          c.strokeStyle = `rgba(225,255,250,${0.7 * al})`; c.lineWidth = Math.max(1, T * 0.01); c.stroke();
+          if (!f.h) { const r = T * f.w * (0.8 + 0.3 * b), g = c.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, `rgba(80,230,215,${0.28 * al})`); g.addColorStop(1, "rgba(40,180,180,0)"); c.fillStyle = g; c.fillRect(X - r, Y - r, r * 2, r * 2); }
+          break;
+        }
+        case "window": {
+          // stars go by under the floor, slowly: the ship is already moving
+          const r = f.w * T; c.save(); c.beginPath(); hexTo(c, X, Y, r * 2.04); c.clip();
+          for (let i = 0; i < 14; i++) {
+            const u = (this.h(i, Math.floor(f.ph * 999), 91) + now * (0.02 + 0.03 * this.h(i, 3, 92))) % 1, v = this.h(i, 7, 93), b = this.h(i, 9, 94);
+            c.fillStyle = `rgba(${200 + 55 * b},${220 + 35 * b},255,${(0.35 + 0.6 * b) * dim})`; c.beginPath(); c.arc(X - r + u * r * 2, Y - r + v * r * 2, Math.max(0.6, T * (0.004 + 0.008 * b)), 0, TAU); c.fill();
+          }
+          // the glass over them
+          c.fillStyle = `rgba(200,230,255,${0.1 * dim})`; c.beginPath(); c.moveTo(X - r, Y - r * 0.9); c.lineTo(X - r * 0.35, Y - r * 0.9); c.lineTo(X - r * 1.05, Y + r * 0.4); c.closePath(); c.fill();
+          c.restore(); break;
+        }
+        case "pod": {
+          const b = 0.5 + 0.5 * Math.sin(now * 0.6 + f.ph * 20);
+          c.save(); c.transform(1, slope, 0, 1, X, Y);
+          if (f.g === 1) { c.strokeStyle = `rgba(120,240,230,${(0.08 + 0.2 * b) * dim})`; c.lineWidth = Math.max(1, T * 0.01); c.beginPath(); c.roundRect(0, 0, f.w * T, f.h * T, (f.h * T) / 2); c.stroke(); c.restore(); break; }
+          // the wrappings are fibre: light runs along them
+          const u = (now * 0.35 + f.ph * 7) % 1.6, ly = f.h * T * 0.5;
+          if (u < 1) { const lx = f.w * T * (0.25 + 0.65 * u), g = c.createRadialGradient(lx, ly, 0, lx, ly, f.h * T * 0.5); g.addColorStop(0, `rgba(140,255,240,${0.55 * dim})`); g.addColorStop(1, "rgba(80,220,220,0)"); c.fillStyle = g; c.fillRect(lx - f.h * T * 0.5, 0, f.h * T, f.h * T); }
+          // and the face, which has not opened its eyes for a long time
+          c.fillStyle = `rgba(150,255,240,${(0.15 + 0.35 * b * b) * dim})`; for (const o of [-0.06, 0.06]) { c.beginPath(); c.ellipse(f.w * T * (f.g === 2 ? 0.81 : 0.19), ly + f.h * T * o, T * 0.008, T * 0.004, 0, 0, TAU); c.fill(); }
+          c.restore();
           break;
         }
       }
@@ -724,6 +1063,40 @@ export class Stone {
         const ix = X + look * w, g = c.createRadialGradient(ix, Y, 0, ix, Y, T * 0.1); g.addColorStop(0, "#d8fff8"); g.addColorStop(0.35, "#43e0cd"); g.addColorStop(1, "rgba(20,90,90,0)");
         c.fillStyle = g; c.beginPath(); c.arc(ix, Y, T * 0.1, 0, TAU); c.fill(); c.fillStyle = "#04161a"; c.beginPath(); c.ellipse(ix, Y, T * 0.014, T * 0.055, 0, 0, TAU); c.fill(); c.restore();
         c.strokeStyle = `rgba(120,245,228,${0.7 * o})`; c.lineWidth = Math.max(1, T * 0.012); eye(); c.stroke();
+      } else if (f.k === "gear") {
+        // under the floor: a wheel that turns, slowly, in the breath of the machine
+        const b = Stone.breath(now - f.x * 0.06), p = f.pts!, r = f.w * T, n = 10, rot = now * 0.25 * (f.g ?? 1) + f.ph * TAU;
+        c.save(); for (const dz of [0, f.h]) { c.beginPath(); for (let i = 0; i < p.length; i += 2) c[i ? "lineTo" : "moveTo"](ox + p[i] * T, oy + (p[i + 1] + dz) * T); c.closePath(); c.clip(); }
+        const g = c.createRadialGradient(X, Y, 0, X, Y, r * 1.6); g.addColorStop(0, `rgba(150,255,240,${(0.45 + 0.5 * b) * dim})`); g.addColorStop(0.5, `rgba(60,210,200,${(0.3 + 0.4 * b) * dim})`); g.addColorStop(1, `rgba(20,90,100,${0.3 * dim})`); c.fillStyle = g; c.fillRect(X - r * 2, Y - r * 2, r * 4, r * 4);
+        // pipes running under the floor, across the hole
+        for (const o of [-0.55, 0.6]) { c.strokeStyle = "#0a0c10"; c.lineWidth = r * 0.34; c.beginPath(); c.moveTo(X - r * 2, Y + o * r); c.lineTo(X + r * 2, Y + o * r - r * 0.2); c.stroke(); c.strokeStyle = "#5f6876"; c.lineWidth = r * 0.24; c.stroke(); c.strokeStyle = "rgba(230,250,255,0.5)"; c.lineWidth = r * 0.05; c.beginPath(); c.moveTo(X - r * 2, Y + o * r - r * 0.07); c.lineTo(X + r * 2, Y + o * r - r * 0.27); c.stroke(); }
+        const gg = c.createLinearGradient(X - r, Y - r, X + r, Y + r); gg.addColorStop(0, "#9aa4b4"); gg.addColorStop(0.5, "#5a6372"); gg.addColorStop(1, "#262b34");
+        c.fillStyle = gg; c.strokeStyle = "#050506"; c.lineWidth = Math.max(1, T * 0.01); c.beginPath();
+        for (let i = 0; i < n * 2; i++) { const a = rot + (i / (n * 2)) * TAU, q = i % 2 ? r * 0.84 : r; c.lineTo(X + Math.cos(a - 0.08) * q, Y + Math.sin(a - 0.08) * q); c.lineTo(X + Math.cos(a + 0.08) * q, Y + Math.sin(a + 0.08) * q); }
+        c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = "#1a1d23"; c.beginPath(); c.arc(X, Y, r * 0.5, 0, TAU); c.fill(); c.fillStyle = "#7d8696"; c.beginPath(); c.arc(X, Y, r * 0.16, 0, TAU); c.fill();
+        c.strokeStyle = `rgba(160,255,240,${(0.25 + 0.5 * b) * dim})`; c.lineWidth = Math.max(1, T * 0.01); c.beginPath(); for (let i = 0; i < 3; i++) { const a = rot * 1.5 + (i / 3) * TAU; c.moveTo(X, Y); c.lineTo(X + Math.cos(a) * r * 0.5, Y + Math.sin(a) * r * 0.5); } c.stroke();
+        // the shade the slab throws into the hole
+        c.strokeStyle = "rgba(0,0,0,0.55)"; c.lineWidth = T * 0.06; c.beginPath(); for (let i = 0; i < p.length; i += 2) c[i ? "lineTo" : "moveTo"](ox + p[i] * T, oy + (p[i + 1] + f.h) * T); c.closePath(); c.stroke();
+        c.restore();
+        // the light of the machine spills up out of the hole and across the slab around it, breathing
+        c.save(); c.globalCompositeOperation = "lighter"; const R2 = r * 2.6, HY = Y - f.h * T, hg = c.createRadialGradient(X, HY, r * 0.8, X, HY, R2);
+        hg.addColorStop(0, `rgba(70,230,210,${(0.1 + 0.22 * b) * dim})`); hg.addColorStop(0.45, `rgba(40,170,170,${(0.06 + 0.12 * b) * dim})`); hg.addColorStop(1, "rgba(20,120,130,0)");
+        c.fillStyle = hg; c.fillRect(X - R2, HY - R2, R2 * 2, R2 * 2);
+        c.strokeStyle = `rgba(150,255,240,${(0.25 + 0.45 * b) * dim})`; c.lineWidth = Math.max(1, T * 0.012); c.beginPath(); for (let i = 0; i < p.length; i += 2) c[i ? "lineTo" : "moveTo"](ox + p[i] * T, oy + p[i + 1] * T); c.closePath(); c.stroke();
+        c.restore();
+      } else if (f.k === "bellows") {
+        const slope = (f.side ?? 0) * -0.57735;
+          // folds that open and close with the breath of the machine, and the light between them
+          const b = Stone.breath(now - f.x * 0.06), w = f.w * T, h = f.h * T, n = 4, gap = 0.25 + 0.6 * b;
+          c.save(); c.transform(1, slope, 0, 1, X, Y); c.beginPath(); c.rect(0, 0, w, h); c.clip();
+          c.fillStyle = `rgba(70,220,205,${(0.12 + 0.4 * b) * dim})`; c.fillRect(0, 0, w, h);
+          for (let i = 0; i < n; i++) {
+            const y0 = ((i + 0.5) / n) * h, fh = (h / n) * (1 - gap * 0.55);
+            const g = c.createLinearGradient(0, y0 - fh / 2, 0, y0 + fh / 2); g.addColorStop(0, "#6d6862"); g.addColorStop(0.45, "#3a3632"); g.addColorStop(1, "#151311");
+            c.fillStyle = g; c.fillRect(0, y0 - fh / 2, w, fh);
+          }
+          c.restore();
       } else if (f.k === "breath") {
         const b = 0.5 + 0.5 * Math.sin(now * 0.8 + f.x * 0.5 + f.y * 0.3), w = f.w * T * 2 * (0.9 + 0.12 * b), g = c.createRadialGradient(X - w * 0.12, Y - w * 0.14, w * 0.04, X, Y, w * 0.56);
         g.addColorStop(0, `rgba(126,150,176,${0.5 + 0.25 * b})`); g.addColorStop(0.7, "rgba(46,62,84,0.8)"); g.addColorStop(1, "rgba(12,18,28,0.9)"); c.fillStyle = g; c.beginPath(); hexTo(c, X, Y, w); c.fill();
@@ -731,6 +1104,7 @@ export class Stone {
       }
     }
     c.restore();
+    if (this.sleep > 0.05) this.haze(c, ox, oy, T, now, dim);
 
     // a beetle that lives in the wall: it walks a course of stone now and then (not where the stone is gone)
     if (a < 0.5 && this.tops.length) {

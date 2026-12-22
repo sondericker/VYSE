@@ -1,0 +1,46 @@
+import { LevelDef } from "../core/level";
+
+// The Apex: the capstone is the ship's cockpit. Three dawns, one engine, and the last step out of the light.
+export const FLOORF: LevelDef[] = [
+  {
+    id: "F-1", name: "The Apex", type: "exam", exam: true,
+    hint: "Dawn comes more than once.",
+    discovery: "A lit brazier burns forever and keeps the crystals beside it awake, so the word that lit it is free to become a wall. Green light eats stone it touches, one stone a turn. The clear crystal speaks only while the rising sun reaches it, in the sun's own white, and anything standing in that row (VYSE too) keeps it silent: the last move is to step out of the light.",
+    carved: ["VYSE IS I", "STONE IS STOP"],
+    map: [
+      "###################",
+      "#%%%.%#############",
+      "#%%%J%#############",
+      "#%%U%%#############",
+      "#%%%%%#############",
+      "#%.=#..*@##########",
+      "##.R..P***=======.#",
+      "#%=...G**X######=.#",
+      "#%%#HAB..#######=.#",
+      "#%%#.....#######=.#",
+      "#%%%%%%%########=S#",
+      "#%%################",
+      "###################",
+    ],
+    legend: {
+      "%": "stone",
+      U: "tablet UP",
+      R: "crystal clear W socket",
+      "*": "apex",
+      A: "crystal red W socket asleep",
+      H: "tablet HOT",
+      B: "brazier",
+      G: "crystal green E socket asleep",
+      X: "tablet STOP socket",
+      P: "prism",
+      S: "barque W white",
+      J: "walker SW",
+      T: "tablet STONE",
+      o: "rock",
+      Q: "tablet HOT socket",
+      "@": "vyse+apex",
+    },
+    rail: "17,10 17,9 17,8 17,7 17,6",
+    every: 1,
+  },
+];

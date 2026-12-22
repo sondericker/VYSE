@@ -4,7 +4,9 @@ import { audio } from "../audio/audio";
 import { TIERS } from "../levels";
 import { FONT_DISPLAY, FONT_TEXT, GOLD, TEAL, rgba, rng } from "../render/theme";
 import { resetSave, save } from "../save";
+import { first } from "../input";
 import { C, Menu, Scene, body, clamp01, drawSky, ease, easeOut, goldFill, keyHints, makeCanvas, ornament, panel, spaced, vignette } from "./common";
+import { EndScene } from "./end";
 import { IntroScene } from "./intro";
 import { MapScene } from "./map";
 import { PlayScene, settingsMenu } from "./play";
@@ -237,7 +239,7 @@ export class TitleScene implements Scene {
     if (location.search.includes("settings")) {
       this.menu = settingsMenu(() => (this.menu = this.main));
       const page = new URLSearchParams(location.search).get("settings");
-      if (page) { this.menu.index = +page; this.menu.key("Enter"); }
+      if (page && !this.menu.page) { this.menu.index = +page; this.menu.key("Enter"); }
     }
   }
 
@@ -266,14 +268,17 @@ export class TitleScene implements Scene {
 
   key(code: string) {
     if (this.credits) { this.credits = false; audio.sfx("back"); return; }
-    if (code === "Escape" && this.menu !== this.main) { this.menu = this.main; audio.sfx("back"); return; }
+    if (code === "Escape" && this.menu !== this.main && !this.menu.page) { this.menu = this.main; audio.sfx("back"); return; }
     this.menu.key(code);
   }
   click(x: number, y: number) {
+    const tb = this.menu.page ? undefined : this.testButtons(app.u).find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    if (tb) { audio.sfx("select"); tb.go(); return; }
     if (this.credits) { this.credits = false; return; }
     this.menu.click(x, y, app.w);
   }
   hover(x: number, y: number) { if (!this.credits) this.menu.hover(x, y); }
+  wheel(dy: number) { if (!this.credits) this.menu.wheel(dy); }
 
   draw(c: C, w: number, h: number, now: number, dt: number) {
     const u = app.u;
@@ -478,14 +483,6 @@ export class TitleScene implements Scene {
       }
     }
     c.textAlign = "center";
-    const a2 = ease((t - 1.6) / 1.0);
-    c.globalAlpha = a2;
-    c.font = `italic 500 ${u * 25}px ${FONT_TEXT}`;
-    c.fillStyle = "#e0d2b0";
-    c.shadowColor = "rgba(0,0,0,0.8)"; c.shadowBlur = u * 8;
-    c.fillText("A puzzle game where the rules are sentences of light", cx, h * 0.208 + (1 - a2) * u * 6);
-    c.shadowBlur = 0;
-    c.globalAlpha = 1;
     ornament(c, cx, h * 0.247, u * 210 * easeOut((t - 1.9) / 1.2), u, ease((t - 1.9) / 0.8));
 
     // ---- the menu, on the dark ground
@@ -510,11 +507,26 @@ export class TitleScene implements Scene {
       c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(206,194,166,0.5)";
       c.textAlign = "left"; c.textBaseline = "middle";
       if (w > u * 900) c.fillText("S O N D E R   T E C H N O L O G I E S", u * 28 + app.safe.l, h - u * 24);
-      if (app.input === "keys") keyHints(c, u, w - u * 28, h - u * 24, [["F", "FULL SCREEN"]], a3);
+      if (app.input === "keys" && first("keys", "full") && !this.menu.page) keyHints(c, u, w - u * 28, h - u * 24, [[first("keys", "full"), "FULL SCREEN"]], a3);
       c.globalAlpha = 1;
     }
 
     if (this.credits) this.drawCredits(c, w, h, u, now);
+    if (!this.menu.page) this.drawTestButtons(c, u);
+  }
+
+  // TEMPORARY (owner's request, 2026-12-21): buttons along the top to replay the opening and the ending. Remove before release.
+  private testButtons(u: number) {
+    const bw = u * 150, bh = u * 34, y = u * 14 + app.safe.t, x0 = app.w / 2 - bw - u * 8;
+    return [{ label: "PLAY INTRO", x: x0, y, w: bw, h: bh, go: () => app.go(new IntroScene()) }, { label: "PLAY ENDING", x: x0 + bw + u * 16, y, w: bw, h: bh, go: () => app.go(new EndScene()) }];
+  }
+  private drawTestButtons(c: C, u: number) {
+    for (const b of this.testButtons(u)) {
+      c.fillStyle = "rgba(10,12,22,0.75)"; c.strokeStyle = rgba(GOLD, 0.7); c.lineWidth = Math.max(1, u * 1.2);
+      c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, u * 6); c.fill(); c.stroke();
+      c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = "#e6d8bc"; c.textAlign = "center"; c.textBaseline = "middle";
+      spaced(c, b.label, b.x + b.w / 2, b.y + b.h / 2, u * 2);
+    }
   }
 
   private drawCredits(c: C, w: number, h: number, u: number, now: number) {

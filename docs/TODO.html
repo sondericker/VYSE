@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>VYSE: to-do list</title>
+<style>
+body{font:16px/1.55 Georgia,serif;max-width:52rem;margin:2.5rem auto;padding:0 1.25rem;color:#2b2015;background:#f6efe1}
+h1{font-size:2rem;letter-spacing:.04em;border-bottom:2px solid #b08d57;padding-bottom:.3rem}
+h2{font-size:1.2rem;margin-top:2rem;color:#7a4e1d;letter-spacing:.03em}
+ul{padding-left:1.4rem} li{margin:.3rem 0} li.done{color:#7d7366}
+code{font:.9em Consolas,monospace;background:#eadfc8;padding:0 .25em;border-radius:3px}
+input{margin-right:.35rem;vertical-align:-1px}
+</style></head><body>
+<h1>VYSE: to-do list</h1>
+<p>Updated 2026-12-21. Kept up to date as work lands.</p>
+<h2>Being worked on now (no agents running; every floor is built)</h2>
+<ul>
+<li><input type="checkbox" disabled> <b>Floor 5, The Crystal Sanctum:</b> done and in the game: 6 rooms (The Choir, The Watchman, The Far Shore, The Winter Ford, The Scriptorium, and the exam The Crystal Heart). Designer and reviewer have finished. Ideas tried and not built: the relay, and a crystal that argues with itself (notes in scratch/agents/f5 and r5).
+</li>
+<li><input type="checkbox" disabled> <b>Floor 6, Hall of the Sleepers:</b> done and in the game: 6 rooms (The Night Watch, The Long Gallery, The Guest, Night Crossing, The Far Bank, and the exam The Long Night). Designer and reviewer have finished. 6-1 was renamed from Procession so it doesn't clash with floor 8's The Procession. Open, not blocking: the floor is one or two rooms short of the 7–8 aim; The Guest's yellow crystal is decorative; The Long Night ends with 14 presses of E.</li>
+<li><input type="checkbox" disabled> <b>The Apex:</b> done and in the game as floor 9 (one room, 19×13). Solving it plays the launch scene.</li>
+<li><input type="checkbox" disabled> <b>Floor 7, The Shadow Engine:</b> done and in the game: 7 rooms (Silhouette, The Lent Name, The Escapement, Lantern Court, The Ferry Hour, The Sluice, and the exam The Engine Breathes). Designer and reviewer have finished. Owner to judge in play: The Ferry Hour is borderline (you never change a sentence yourself), and Silhouette's last 3 moves are a corridor added for length.</li>
+<li><input type="checkbox" disabled> <b>Floor 8, The Benben Stair:</b> done and in the game: 5 rooms (The Chart Room, The Reed Bank, The Silt Gallery, The Procession, and the exam The Low Water Rite). Designer and reviewer have finished.</li>
+<li><input type="checkbox" disabled> <b>Artist, second pass:</b> the first pass is done (alien looks for floors 5–8 and the Apex, map halls, and the full launch scene). Now fixing the weak spots and checking the real rooms as they land.
+</li></ul>
+<h2>Next</h2>
+<ul>
+<li><input type="checkbox" disabled> <b>Before release:</b> remove the temporary PLAY INTRO / PLAY ENDING buttons at the top of the title screen (src/ui/title.ts, marked TEMPORARY).</li>
+<li><input type="checkbox" disabled> Solving the Apex now plays the launch scene and returns to the map (done in code; the Apex room now exists, so it needs a play test).
+</li>
+<li><input type="checkbox" disabled> Add each finished floor to the game: <code>src/levels/floorN.ts</code>, registration in <code>TIERS</code>, and move counts in <code>tests/shortest.ts</code>.
+</li></ul>
+<h2>Floors 0–4</h2>
+<ul>
+<li><input type="checkbox" disabled> Rooms the owner complained about that still have no good replacement:
+<ul>
+<li>The Bronze Gallery (2-2), was The Fork
+</li>
+<li>The Kiln (3-8)
+</li></ul>
+</li>
+<li><input type="checkbox" disabled> <b>Owner's decision:</b> nine rooms the owner played without complaint were later replaced by agent rebuilds. Keep the rebuilds or restore the originals? The originals are in git commit 30fcca1; the old Jackal's Hour is in <code>scratch/agents/old-4-9.txt</code>. The rooms:
+<ul>
+<li>The High Landing (0-7)
+</li>
+<li>The Threshold (0-8)
+</li>
+<li>Weighing of the Heart (1-4)
+</li>
+<li>The Ford (3-2)
+</li>
+<li>Inundation (3-9)
+</li>
+<li>The Quarry (4-5)
+</li>
+<li>The Vigil (4-7)
+</li>
+<li>Twelve Hours of Night (4-10)
+</li>
+<li>The Jackal's Hour (4-9)
+</li></ul>
+</li>
+<li><input type="checkbox" disabled> The Assessors (2-6) has a lot of walking. Trim it if possible.
+</li></ul>
+<h2>Builds and release</h2>
+<ul>
+<li><input type="checkbox" disabled> New test build. 17 rooms have changed since the last one.
+</li>
+<li><input type="checkbox" disabled> Switch the "Every floor open" setting back off by default before any public release.
+</li>
+<li><input type="checkbox" disabled> Commit this work to git when the owner says so. Nothing has been committed since 30fcca1.
+</li>
+<li><input type="checkbox" disabled> Redeploy the web version, which still runs the old square-grid game, when the owner is ready.
+</li></ul>
+<h2>Docs</h2>
+<ul>
+<li><input type="checkbox" disabled> Design doc entries for every rebuilt room: done 2026-12-21 for the 13 rebuilt rooms on floors 0–3 and full sections for floors 4, 5, 7, 8 and the Apex (pictures are game screenshots). Floor 6 added too.</li>
+<li><input type="checkbox" disabled> The Bolted Hall's (1-7) map picture in the design doc still shows the old layout.
+</li></ul>
+<h2>Open questions for the owner</h2>
+<ul>
+<li><input type="checkbox" disabled> Should the floating sentence labels above crystals go too, the way the bottom-bar light symbols did?
+</li></ul>
+<h2>Housekeeping</h2>
+<ul>
+<li><input type="checkbox" disabled> Leftovers to clean up: the old PDF on the Desktop and the <code>release-b/</code> folder. Look through both and ask before deleting.
+</li>
+<li><input type="checkbox" disabled> Stop the dev server on port 5199 when finished.
+</li></ul>
+<h2>SimCaste (separate project)</h2>
+<ul>
+<li><input type="checkbox" disabled> In its next version, point the app's "report an issue" link at the public SimCaste-releases page; the old link goes to the private repository.
+</li></ul>
+<h2>Done today (for reference)</h2>
+<ul>
+<li class="done"><input type="checkbox" disabled checked> Engine fixes found by the reviewers:
+<ul>
+<li>socketed things, Eyes and the Apex can't walk;
+</li>
+<li>MUST beats COLD;
+</li>
+<li>ECHO starts at turn 0;
+</li>
+<li>sleepers are slow when they walk by themselves;
+</li>
+<li>a rock pushed through a portal can't land on a tall body.
+</li></ul>
+</li>
+<li class="done"><input type="checkbox" disabled checked> The CLEAR sign is now an empty window frame.
+</li>
+<li class="done"><input type="checkbox" disabled checked> "Every floor open" setting, for testing.
+</li>
+<li class="done"><input type="checkbox" disabled checked> 22 rooms on floors 0–4 rebuilt and put into the game.
+</li>
+<li class="done"><input type="checkbox" disabled checked> SimCaste is private; its latest release is public at SimCaste-releases.
+</li></ul>
+</body></html>

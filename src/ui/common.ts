@@ -23,6 +23,8 @@ export interface Scene {
   tap?(x: number, y: number, held: boolean): void;
   /** Is this point on empty floor? A long press there reads the light. */
   floorAt?(x: number, y: number): boolean;
+  /** The mouse wheel turned (down is positive). */
+  wheel?(dy: number): void;
   /** A key that belongs to something being written. */
   typing?(e: KeyboardEvent): boolean;
 }
@@ -319,6 +321,15 @@ export interface MenuItem {
   adjust?: (d: number) => void;
 }
 
+/** A page that draws and drives itself in place of a menu's lines (the lists of the Controls page). */
+export interface MenuPage {
+  key(code: string): boolean;
+  hover(x: number, y: number): void;
+  click(x: number, y: number): void;
+  wheel(dy: number): void;
+  draw(c: C, now: number, dt: number): void;
+}
+
 /** A vertical list: arrows or the mouse to move, Enter or a click to choose, left / right to change a value. */
 export class Menu {
   index = 0;
@@ -332,9 +343,13 @@ export class Menu {
   /** Half the width the list took when it was last drawn, with its side marks. */
   extent = 0;
   private lastExtent = 0;
+  /** While set, the page has the keys, the pointer and the screen. */
+  page: MenuPage | null = null;
   constructor(public items: MenuItem[], public title = "") {}
 
+  wheel(dy: number) { this.page?.wheel(dy); }
   key(code: string): boolean {
+    if (this.page) return this.page.key(code);
     const n = this.items.length;
     if (code === "ArrowUp" || code === "KeyW") { this.index = (this.index + n - 1) % n; audio.sfx("move"); return true; }
     if (code === "ArrowDown" || code === "KeyS") { this.index = (this.index + 1) % n; audio.sfx("move"); return true; }
@@ -350,9 +365,11 @@ export class Menu {
   }
   private press() { this.pressed = this.index; this.pressAt = this.clock; }
   hover(_x: number, y: number) {
+    if (this.page) { this.page.hover(_x, y); return; }
     this.boxes.forEach((b, i) => { if (y >= b.y0 && y < b.y1 && this.index !== i) { this.index = i; audio.sfx("move"); } });
   }
   click(x: number, y: number, w: number) {
+    if (this.page) { this.page.click(x, y); return; }
     this.boxes.forEach((b, i) => {
       if (y < b.y0 || y >= b.y1) return;
       this.index = i;
@@ -366,6 +383,7 @@ export class Menu {
   /** Draws the list centred on cx, starting at y. Returns the y below the last item. */
   draw(c: C, cx: number, y: number, u: number, now: number, dt: number, step = u * 46): number {
     this.clock = now;
+    if (this.page) { this.page.draw(c, now, dt); return y; }
     const alpha0 = c.globalAlpha;
     c.textAlign = "center"; c.textBaseline = "middle";
     if (this.title) {

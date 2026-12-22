@@ -1,7 +1,7 @@
 {
   "name": "penumra",
   "version": "0.1.0",
-  "description": "Vyse: a puzzle game where the rules are made of light",
+  "description": "VYSE: a puzzle game where the rules are made of light",
   "private": true,
   "type": "module",
   "main": "desktop/main.cjs",
@@ -19,6 +19,7 @@
     "@fontsource/cinzel": "^5.3.1",
     "@fontsource/cormorant-garamond": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
     "@types/node": "^26.6.12",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
@@ -31,7 +32,7 @@
   "author": "Sonder Technologies",
   "build": {
     "appId": "com.sondertechnologies.penumra",
-    "productName": "Vyse",
+    "productName": "VYSE",
     "directories": {
       "output": "release",
       "buildResources": "build"

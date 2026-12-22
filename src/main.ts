@@ -5,9 +5,12 @@ import "@fontsource/cormorant-garamond/500.css";
 import "@fontsource/cormorant-garamond/500-italic.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "@fontsource/jetbrains-mono/800.css";
+import "@fontsource/space-grotesk/300.css";
+import "@fontsource/space-grotesk/500.css";
+import "@fontsource/space-grotesk/600.css";
 import "./style.css";
 import { app } from "./app";
-import { AudioEngine, Mood } from "./audio/audio";
+import { AudioEngine, Mood, audio } from "./audio/audio";
 import { ALL_LEVELS } from "./levels";
 import { loadSave, save } from "./save";
 import { EndScene } from "./ui/end";
@@ -15,6 +18,7 @@ import { IntroScene } from "./ui/intro";
 import { MapScene } from "./ui/map";
 import { PlayScene } from "./ui/play";
 import { applyAudio } from "./ui/settings";
+import { SplashScene } from "./ui/splash";
 import { TitleScene } from "./ui/title";
 
 loadSave();
@@ -24,6 +28,7 @@ const fonts = [
   '700 20px "Cinzel"', '600 20px "Cinzel"', '500 20px "Cinzel"',
   '500 20px "Cormorant Garamond"', 'italic 500 20px "Cormorant Garamond"',
   '800 20px "JetBrains Mono"', '700 20px "JetBrains Mono"',
+  '300 20px "Space Grotesk"', '500 20px "Space Grotesk"', '600 20px "Space Grotesk"',
 ];
 
 async function boot() {
@@ -34,9 +39,11 @@ async function boot() {
   // ?json={...} plays a room given in the address itself (a LevelDef), for trying pieces out
   const def = q.has("json") ? { id: "0-1", name: "Trial", ...JSON.parse(q.get("json")!) } : ALL_LEVELS.find((l) => l.id === q.get("room"));
   if (q.has("solved")) for (const id of q.get("solved")!.split(",")) save.solved[id] = 9;
-  const first = q.has("intro") ? new IntroScene() : q.has("end") ? new EndScene() : def ? new PlayScene(def, q.get("moves") ?? "") : q.has("map") ? new MapScene(q.get("map") || null) : new TitleScene();
+  const first = q.has("intro") ? new IntroScene() : q.has("end") ? new EndScene() : def ? new PlayScene(def, q.get("moves") ?? "") : q.has("map") ? new MapScene(q.get("map") || null) : q.has("title") ? new TitleScene() : new SplashScene();
   if (q.has("inspect")) first.key?.("Tab", false);
   app.start(canvas, first);
+  // start the sound now: the desktop app may play at once; a browser holds it until the first key, click or touch
+  audio.init();
   if (q.has("t")) app.skip(parseFloat(q.get("t")!));
   document.getElementById("boot")?.remove();
 }

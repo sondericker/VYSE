@@ -2,7 +2,7 @@
  * Rooms are drawn as text, one character for each hex. Odd rows sit half a hex to the right.
  *
  *   #  wall      .  floor     =  grille     -  fallen lintel     (space)  outside
- *   @  Vyse      >  stair     o  rock       s  scarab    D  door    ~  water
+ *   @  VYSE      >  stair     o  rock       s  scarab    D  door    ~  water
  *   _  plate     G  gate      k  coal       w  crate     i  ice     f  floe    ^  steam   :  sand
  *
  * Any other character is explained in the legend: "crystal red W socket", "tablet ROCK",
@@ -11,7 +11,7 @@
  */
 import { DIR_OF, Dir } from "./hex";
 import { Color, Kind, isNoun, isSign } from "./words";
-import { Carving, Ent, FLOOR, GRILLE, LINTEL, State, VOID, WALL, settle } from "./sim";
+import { Carving, Ent, FLOOR, GRILLE, LINTEL, State, VOID, WALL, linger, settle } from "./sim";
 
 export interface LevelDef {
   id: string;
@@ -92,9 +92,11 @@ export function buildState(def: LevelDef, floorLaw: string[] = []): State {
     dark: new Uint8Array(w * h), shade: new Int16Array(w * h), shadeQ: 0, start: [], paradox: false,
     uses: {
       shadow: words.includes("SHADOW"),
+      walk: [...ents.map((e) => e.word), ...carved.map((c) => c.obj)].includes("WALK"),
       parity: ents.some((e) => e.kind === "barque" || e.kind === "sleeper" || e.color === "yellow" || e.color === "clear") || carved.some((c) => c.color === "yellow"),
     },
   };
   settle(s);
+  linger(s);   // what the light says at the start already echoes
   return s;
 }

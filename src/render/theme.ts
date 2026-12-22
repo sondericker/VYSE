@@ -54,8 +54,45 @@ const DEEP: Palette = {
   seam: "#3fd6c4", seamGlow: 0.5,
 };
 
+// Above the Barque each floor has a stone of its own (design document, section 9):
+// the Sanctum's pale quartz-shot granite, the Sleepers' cold blue slate, the Engine's soot-dark veneer,
+// then the bridge and the ship, which are hull.
+const SANCTUM: Palette = {
+  floorA: "#c6bfb3", floorB: "#b8b0a3", floorEdge: "#5d5660",
+  wall: "#4d4853", wallLight: "#6e6875", mortar: "#221e26", frame: "#0b0a10",
+  seam: "#3fd6c4", seamGlow: 0.55,
+};
+const SLEEPERS: Palette = {
+  floorA: "#8f9eab", floorB: "#8492a0", floorEdge: "#35404d",
+  wall: "#2e3949", wallLight: "#47566c", mortar: "#121925", frame: "#05080e",
+  seam: "#3fd6c4", seamGlow: 0.7,
+};
+const ENGINE: Palette = {
+  floorA: "#77706a", floorB: "#6b645e", floorEdge: "#2a2420",
+  wall: "#2c2724", wallLight: "#433a34", mortar: "#120e0c", frame: "#060404",
+  seam: "#3fd6c4", seamGlow: 0.85,
+};
+const BRIDGE: Palette = {
+  floorA: "#47515f", floorB: "#3e4756", floorEdge: "#171c25",
+  wall: "#1d2433", wallLight: "#2f3a4e", mortar: "#0c1018", frame: "#05070b",
+  seam: "#3fd6c4", seamGlow: 0.95,
+};
+const HIGH: [number, Palette][] = [[0.55, SANCTUM], [0.7, SLEEPERS], [0.85, ENGINE], [0.95, BRIDGE], [1, HULL]];
+
+const blend = (A: Palette, B: Palette, u: number, t: number): Palette => {
+  const out: any = {};
+  for (const k of Object.keys(EGYPT) as (keyof Palette)[]) out[k] = typeof A[k] === "string" ? mix(A[k] as string, B[k] as string, u) : t;
+  return out;
+};
+
 export function palette(alien: number): Palette {
   const t = Math.max(0, Math.min(1, alien));
+  if (t > 0.4) {
+    // from the Barque's stone to the Sanctum's, then floor by floor to the ship
+    let [a0, P0] = [0.4, palette(0.4)];
+    for (const [a1, P1] of HIGH) { if (t <= a1) return blend(P0, P1, (t - a0) / (a1 - a0), t); [a0, P0] = [a1, P1]; }
+    return blend(HULL, HULL, 0, t);
+  }
   const [A, B, u] = t < 0.5 ? [EGYPT, DEEP, t / 0.5] : [DEEP, HULL, (t - 0.5) / 0.5];
   const out: any = {};
   for (const k of Object.keys(EGYPT) as (keyof Palette)[]) {

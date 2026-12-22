@@ -1,5 +1,6 @@
 // The frame loop, the canvas, the fade between screens and all input.
 import { audio } from "./audio/audio";
+import { keyCode, padInfo, readPad } from "./input";
 import { C, Scene } from "./ui/common";
 
 /** Keys for the six ways, clockwise from east. */
@@ -7,9 +8,28 @@ const SIX = ["KeyD", "KeyX", "KeyZ", "KeyA", "KeyQ", "KeyE"];
 const sixth = (dx: number, dy: number) => SIX[((Math.round(Math.atan2(dy, dx) / (Math.PI / 3)) % 6) + 6) % 6];
 /** A push as one of eight: the six ways, and straight up or down when it is within 20 degrees of that. */
 const eighth = (dx: number, dy: number) => Math.abs(dx) < Math.abs(dy) * 0.364 ? (dy < 0 ? "ArrowUp" : "ArrowDown") : sixth(dx, dy);
+/** A stick push as one of the six, with no straight up or down: east and west within 25 degrees of level, and the
+ *  four slants share everything else, so a stick pushed roughly up always lands on a slant. */
+const slant = (dx: number, dy: number) =>
+  Math.abs(dy) < Math.abs(dx) * 0.466 ? (dx > 0 ? "KeyD" : "KeyA") : dy < 0 ? (dx >= 0 ? "KeyE" : "KeyQ") : (dx >= 0 ? "KeyX" : "KeyZ");
 
-/** Off the hexes the number pad works as arrows. */
-const PLAIN: Record<string, string> = { Numpad8: "ArrowUp", Numpad2: "ArrowDown", Numpad4: "ArrowLeft", Numpad6: "ArrowRight", Numpad5: "Enter" };
+/** Steam Deck mode, for playing in a browser on the Deck: open the game once with ?deck in its address and it stays
+ *  on (?deck=0 turns it off). Prompts start as the controller's, the mouse pointer hides while the pad is in use, and
+ *  the first touch or key goes full screen, since a browser will not go full screen from a controller button. */
+const DECK = (() => {
+  const q = new URLSearchParams(location.search).get("deck");
+  try { if (q !== null) localStorage.setItem("vyse.deck", q === "0" ? "0" : "1"); return localStorage.getItem("vyse.deck") === "1"; } catch { return q !== null && q !== "0"; }
+})();
+
+/** Waiting for the player to press what an action should be bound to (see the Controls page). */
+export interface Capture {
+  keys: boolean;
+  pad: boolean;
+  /** performance.now() at which it gives up. */
+  until: number;
+  /** A key code or "b5" / "b12+b14"; null when cancelled or timed out. */
+  done: (b: string | null, why?: "cancel" | "time") => void;
+}
 
 class App {
   canvas!: HTMLCanvasElement;
@@ -33,8 +53,14 @@ class App {
   /** Notches, rounded corners and the home bar, in canvas pixels. */
   safe = { t: 0, r: 0, b: 0, l: 0 };
   /** What the player last used, so that the prompts and controls on screen match it. */
-  input: "keys" | "pad" | "touch" = window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "keys";
+  input: "keys" | "pad" | "touch" = DECK ? "pad" : window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "keys";
   private taken = new Set<number>();
+  /** What each held key was sent as, so that letting go sends the same even if the screen has changed. */
+  private sentAs = new Map<string, string>();
+  /** Set while the Controls page listens for a new binding: everything pressed goes to it and nowhere else. */
+  capture: Capture | null = null;
+  /** The buttons held when listening began must be let go first; then the most held at once is the binding. */
+  private grab = { armed: false, peak: [] as number[] };
 
   start(canvas: HTMLCanvasElement, first: Scene) {
     this.canvas = canvas;
@@ -54,15 +80,36 @@ class App {
     window.addEventListener("orientationchange", () => { setTimeout(resize, 120); setTimeout(resize, 500); });
     resize();
 
+    // on the Deck, the first touch or key also goes full screen
+    const deckFull = () => { if (DECK && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); };
+    window.addEventListener("pointerdown", deckFull);
+    window.addEventListener("keydown", deckFull);
     window.addEventListener("keydown", (e) => {
       audio.init();
+      if (this.capture) {
+        e.preventDefault();
+        if (e.repeat) return;
+        const cap = this.capture;
+        if (e.code === "Escape") { this.endCapture(null, "cancel"); return; }
+        if (cap.keys) this.endCapture(e.code);
+        return;
+      }
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "Backspace"].includes(e.code)) e.preventDefault();
       this.input = "keys";
       if (this.scene?.typing?.(e)) { e.preventDefault(); return; }
-      if (e.code === "KeyF" && !e.repeat) { this.fullscreen(); return; }
-      if (this.fade < 0.6 || this.fadeDir < 0) this.scene?.key?.(e.code === "NumpadEnter" ? "Enter" : (!this.scene.hex && PLAIN[e.code]) || e.code, e.repeat);
+      const code = keyCode(e.code, !!this.scene?.hex);
+      // a key the player bound to something should not also do the browser's thing (but leave Ctrl and the like alone)
+      if (!code.startsWith("Other:") && code !== e.code && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+      if (code === "Fullscreen") { if (!e.repeat) this.fullscreen(); return; }
+      this.sentAs.set(e.code, code);
+      if (this.fade < 0.6 || this.fadeDir < 0) this.scene?.key?.(code, e.repeat);
     });
-    window.addEventListener("keyup", (e) => this.scene?.keyUp?.(e.code));
+    window.addEventListener("keyup", (e) => {
+      const code = this.sentAs.get(e.code) ?? keyCode(e.code, !!this.scene?.hex);
+      this.sentAs.delete(e.code);
+      this.scene?.keyUp?.(code);
+    });
+    window.addEventListener("wheel", (e) => this.scene?.wheel?.(e.deltaY), { passive: true });
     canvas.addEventListener("pointermove", (e) => this.scene?.hover?.(e.clientX * this.dpr, e.clientY * this.dpr));
     canvas.addEventListener("pointerdown", (e) => {
       audio.init();
@@ -113,32 +160,75 @@ class App {
     this.fadeDir = 1;
   }
 
-  private gamepad() {
+  /** Ends listening for a binding, and hands over what was pressed. */
+  endCapture(b: string | null, why?: "cancel" | "time") {
+    const cap = this.capture;
+    this.capture = null;
+    cap?.done(b, why);
+  }
+  /** Starts listening for a binding. */
+  listen(cap: Capture) {
     const gp = navigator.getGamepads?.().find((g) => g);
+    // whatever is held right now (the button that chose the line) must be let go before anything counts
+    this.grab = { armed: !gp || !gp.buttons.some((b) => b.pressed), peak: [] };
+    this.capture = cap;
+  }
+
+  private captureFrom(gp: Gamepad | undefined) {
+    const cap = this.capture!;
+    if (performance.now() > cap.until) { this.endCapture(null, "time"); return; }
+    if (!gp) return;
+    const held = gp.buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0);
+    if (!this.grab.armed) { if (!held.length) this.grab.armed = true; return; }
+    if (held.length) {
+      // keep the first two pressed, in the order they came
+      for (const i of held) if (!this.grab.peak.includes(i) && this.grab.peak.length < 2) this.grab.peak.push(i);
+      return;
+    }
+    if (!this.grab.peak.length) return;
+    const got = this.grab.peak.slice().sort((a, b) => a - b).map((i) => "b" + i).join("+");
+    this.grab.peak = [];
+    this.input = "pad";
+    if (cap.pad) this.endCapture(got);
+    // listening for a key, a controller's own "back" lets a player with no keyboard out
+    else if (readPad((i) => got.split("+").includes("b" + i), false).held.has("Escape")) this.endCapture(null, "cancel");
+  }
+
+  private gamepad() {
+    const gp = navigator.getGamepads?.().find((g) => g) ?? undefined;
+    if (gp) padInfo.standard = gp.mapping === "standard";
+    if (this.capture) { this.captureFrom(gp); return; }
     if (!gp) return;
     const ax = gp.axes, on = (k: number) => !!gp.buttons[k]?.pressed;
-    const map: Record<string, boolean> = {
-      KeyY: on(0), KeyU: on(1), KeyR: on(3), Space: on(2), Enter: false, Tab: on(4), TurnTablet: on(5), KeyN: on(7) || on(8), Escape: on(9),
-    };
+    const walk = !!this.scene?.hex;
+    // what the player's bindings say is held (see src/input.ts)
+    const read = readPad(on, walk);
+    const map: Record<string, boolean> = {};
+    for (const code of read.held) map[code] = true;
     // either stick will do: the one pushed further leads
     const second = Math.hypot(ax[2] ?? 0, ax[3] ?? 0) > Math.hypot(ax[0] ?? 0, ax[1] ?? 0), sx = ax[second ? 2 : 0] ?? 0, sy = ax[second ? 3 : 1] ?? 0;
     const push = Math.hypot(sx, sy) > 0.55;
-    // in menus the A button chooses and B goes back; walking, they redo and undo
-    if (!this.scene?.hex) { map.Enter = on(0) || on(2); map.Space = map.KeyY = map.KeyU = map.KeyR = false; map.Escape = on(9) || on(1); }
-    if (this.scene?.hex) {
-      for (const k of [...SIX, "ArrowUp", "ArrowDown"]) map[k] = false;
-      const dx = (on(15) ? 1 : 0) - (on(14) ? 1 : 0), dy = (on(13) ? 1 : 0) - (on(12) ? 1 : 0);
-      // straight up or down zigzags along a column
-      const way = push ? eighth(sx, sy) : dx && dy ? sixth(dx, dy * 1.7) : dx ? (dx > 0 ? "KeyD" : "KeyA") : dy ? (dy < 0 ? "ArrowUp" : "ArrowDown") : "";
+    if (walk) {
+      // no straight up or down on the stick: it always picks a slant. The d-pad (or a back button) sends whatever way it
+      // is bound to, and its up or down alone does nothing unless the player has bound them
+      const way = push ? slant(sx, sy) : read.way;
       // a push must settle before it counts, and longer when it rolls from one way to another
       if (way !== this.cross.way) this.cross = { way, at: performance.now(), settle: !push ? 55 : this.cross.way ? 90 : 25 };
       if (way && performance.now() - this.cross.at > this.cross.settle) map[way] = true;
-    } else Object.assign(map, { ArrowUp: on(12) || sy < -0.55, ArrowDown: on(13) || sy > 0.55, ArrowLeft: on(14) || sx < -0.55, ArrowRight: on(15) || sx > 0.55 });
+    } else {
+      if (sy < -0.55) map.ArrowUp = true;
+      if (sy > 0.55) map.ArrowDown = true;
+      if (sx < -0.55) map.ArrowLeft = true;
+      if (sx > 0.55) map.ArrowRight = true;
+    }
     const t = performance.now();
-    for (const code of Object.keys(map)) {
+    for (const code of new Set([...Object.keys(map), ...Object.keys(this.pad)])) {
       const down = !!map[code];
-      if (down && !this.pad[code]) { audio.init(); this.input = "pad"; this.scene?.key?.(code, false); this.padAt[code] = t + 260; }
-      else if (down && t > this.padAt[code] && !["Escape", "Enter", "KeyN", "TurnTablet", "KeyR"].includes(code)) { this.scene?.key?.(code, true); this.padAt[code] = t + 110; }
+      if (down && !this.pad[code]) {
+        audio.init(); this.input = "pad"; this.padAt[code] = t + 260;
+        if (code === "Fullscreen") this.fullscreen(); else this.scene?.key?.(code, false);
+      }
+      else if (down && t > this.padAt[code] && !["Escape", "Enter", "KeyN", "TurnTablet", "KeyR", "Clear", "Fullscreen"].includes(code)) { this.scene?.key?.(code, true); this.padAt[code] = t + 110; }
       else if (!down && this.pad[code]) this.scene?.keyUp?.(code);
       this.pad[code] = down;
     }
@@ -149,6 +239,8 @@ class App {
     this.last = t;
     this.now += dt;
     this.gamepad();
+    const cur = this.input === "pad" ? "none" : "";
+    if (this.canvas.style.cursor !== cur) this.canvas.style.cursor = cur;
     const c = this.c;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalAlpha = 1; c.globalCompositeOperation = "source-over";

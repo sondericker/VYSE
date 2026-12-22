@@ -7,12 +7,14 @@ import { TIERS, Tier, roomOpen, tierOpen } from "../levels";
 import { drawEnt } from "../render/sprites";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
+import { arrows, first } from "../input";
 import { C, Scene, body, clamp01, diamond, drawSky, ease, easeOut, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
+import { Notebook } from "./notebook";
 import { PlayScene } from "./play";
 import { TitleScene } from "./title";
 
 // All in world units: one tier is BH high, the capstone CAP; a hall runs from CEIL to FLOOR inside its band.
-const BH = 150, CAP = 190, SLOPE = 1.05;
+const BH = 150, CAP = 280, SLOPE = 1.05;
 const CEIL = 30, FLOOR = 129, HALL_MAX = 590;
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
@@ -101,10 +103,12 @@ export class MapScene implements Scene {
   private banner = "";
   private bannerAt = -1;
   private first = true;
-  private panFrom = -1;
   private selAt = -9;
   private selKey = "";
   private stone: { u: number; cv: HTMLCanvasElement } | null = null;
+  private left = -1;      // the chamber just solved: he steps out of its door, then runs to the next unlit one
+  private leftT = -1;     // ... and its floor, which is below when the floor was finished and he climbs
+  private holdUntil = 0;
 
   constructor(focus: string | null = null, private justSolved = false) {
     const id = focus ?? save.last;
@@ -114,31 +118,47 @@ export class MapScene implements Scene {
     }
     if (justSolved) {
       // step to the next unlit chamber on this floor
+      this.left = this.r;
+      this.leftT = this.t;
       const rooms = TIERS[this.t].rooms;
       for (let k = 1; k <= rooms.length; k++) {
         const j = (this.r + k) % rooms.length;
         if (!(rooms[j].id in save.solved)) { this.r = j; break; }
       }
+      // the floor is all lit: up the stairs, past any floor that is lit too, to the lowest unlit chamber
+      if (rooms.every((q) => q.id in save.solved)) {
+        for (let n = this.t + 1; n < TIERS.length; n++) {
+          if (!TIERS[n].rooms.length) continue;
+          if (!this.open(n)) break;
+          if (TIERS[n].rooms.some((q) => !(q.id in save.solved))) { this.t = n; this.r = this.landing(n); break; }
+        }
+      }
     }
   }
 
   enter() {
-    // a stair that has just opened
+    // a stair that has just opened. With every floor open (testing) the stairs were never shut, so there is nothing
+    // to announce. The climb itself belongs to finishing a floor (see the constructor), not to a stair opening
     for (const tier of TIERS) {
       if (tier.n > 0 && tierOpen(tier.n, save.solved) && !save.stairs.includes(tier.n)) {
         save.stairs.push(tier.n); storeSave();
+        if (save.openAll) continue;
         this.banner = `The stair to ${tier.name} is open`;
         this.bannerAt = app.now + 0.5;
         audio.sfx("stair");
-        // climb: the view pans up to the new floor
-        if (this.justSolved && tier.n === this.t + 1) { this.panFrom = this.t; this.t = tier.n; this.r = 0; }
       }
     }
   }
 
   private open(n: number) { return tierOpen(n, save.solved); }
 
-  key(code: string) {
+  /** The notebook can be read on the map too: it lies over the pyramid until it is closed. */
+  private book: Notebook | null = null;
+  typing(e: KeyboardEvent) { return !!this.book && this.book.typing(e); }
+
+  key(code: string, repeat = false) {
+    if (this.book) { if (!repeat) this.book.key(code); return; }
+    if (code === "KeyN") { if (!repeat) this.book = new Notebook(() => (this.book = null)); return; }
     const rooms = TIERS[this.t].rooms;
     // left and right go the way the doors stand, which on odd floors is against the numbering
     const back = flip(this.t) ? "ArrowRight" : "ArrowLeft", on = flip(this.t) ? "ArrowLeft" : "ArrowRight";
@@ -146,12 +166,25 @@ export class MapScene implements Scene {
     if (k === back) { if (this.r > 0) { this.r--; audio.sfx("move"); } }
     else if (k === on) { if (this.r < rooms.length - 1) { this.r++; audio.sfx("move"); } }
     else if (code === "ArrowUp" || code === "KeyW") {
-      if (this.t < TIERS.length - 1 && this.open(this.t + 1)) { this.t++; this.r = Math.min(this.r, TIERS[this.t].rooms.length - 1); audio.sfx("select"); }
+      // a floor still being built has no rooms: step over it
+      let up = this.t + 1;
+      while (up < TIERS.length && !TIERS[up].rooms.length) up++;
+      if (up < TIERS.length && this.open(up)) { this.t = up; this.r = this.landing(up); audio.sfx("select"); }
       else audio.sfx("locked");
     } else if (code === "ArrowDown" || code === "KeyS") {
-      if (this.t > 0) { this.t--; this.r = Math.min(this.r, TIERS[this.t].rooms.length - 1); audio.sfx("select"); }
+      let down = this.t - 1;
+      while (down > 0 && !TIERS[down].rooms.length) down--;
+      if (down >= 0) { this.t = down; this.r = this.landing(down); audio.sfx("select"); }
     } else if (code === "Enter" || code === "Space") this.play();
     else if (code === "Escape") { audio.sfx("back"); app.go(new TitleScene()); }
+  }
+
+  /** Where he stops on arriving at a floor: the lowest-numbered room not yet solved (one that is open, if any is),
+   *  or the middle of the hall when every room is done. */
+  private landing(n: number) {
+    const rooms = TIERS[n].rooms, left = rooms.map((q, i) => ({ q, i })).filter(({ q }) => !(q.id in save.solved));
+    const pick = left.find(({ q }) => roomOpen(q.id, save.solved)) ?? left[0];
+    return pick ? pick.i : Math.floor((rooms.length - 1) / 2);
   }
 
   private play() {
@@ -161,6 +194,7 @@ export class MapScene implements Scene {
   }
 
   click(x: number, y: number) {
+    if (this.book) { this.book.click(x, y); return; }
     if (x < app.u * 190 && y < app.safe.t + app.u * 70) { this.key("Escape"); return; }
     for (const d of this.doors) {
       if (x >= d.x - Math.max(d.w, app.u * 30) && x <= d.x + Math.max(d.w, app.u * 30) && y >= d.y - d.h * 1.3 && y <= d.y + d.h * 0.3) {
@@ -192,13 +226,22 @@ export class MapScene implements Scene {
   private walk(dt: number) {
     const key = `${this.t}/${this.r}`;
     if (this.first) {
-      if (this.panFrom >= 0) { const s = stair(this.panFrom); this.seek = { x: s.xBot + (flip(this.panFrom) ? 40 : -40), y: s.yBot, tier: this.panFrom }; }
+      if (this.left >= 0 && (this.left !== this.r || this.leftT !== this.t)) {
+        // out of the solved chamber's door: a breath on the threshold, then off to the next one (up the stairs if
+        // the floor is done), so it is plain he moved
+        this.seek = { x: doorX(this.leftT, this.left), y: floorY(this.leftT), tier: this.leftT };
+        this.goal = `${this.leftT}/${this.left}`;
+        this.holdUntil = app.now + 0.45;
+      }
       else { this.seek = { x: doorX(this.t, this.r), y: floorY(this.t), tier: this.t }; this.goal = key; }
     }
+    if (app.now < this.holdUntil) { this.walking = 0; return; }
     if (key !== this.goal) { this.goal = key; this.route(); }
     let left = 0, px = this.seek.x, py = this.seek.y;
     for (const p of this.path) { left += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; }
-    let go = Math.min(left, Math.max(430, left / 0.7, 0) * dt, left * Math.min(1, dt * 11) + 40 * dt);
+    // the run from a solved chamber is steady enough to watch; a chosen door is reached briskly
+    let go = this.left >= 0 ? Math.min(left, 340 * dt) : Math.min(left, Math.max(430, left / 0.7, 0) * dt, left * Math.min(1, dt * 11) + 40 * dt);
+    if (this.left >= 0 && left <= 1.5) this.left = -1;
     this.walking += ((left > 1.5 ? 1 : 0) - this.walking) * Math.min(1, dt * 12);
     this.stride += go / 30;
     while (go > 0 && this.path.length) {
@@ -421,6 +464,16 @@ export class MapScene implements Scene {
       c.fillStyle = "#4a3923";
       c.beginPath(); c.moveTo(tx - u * 22, yF); c.quadraticCurveTo(tx, yF - u * 16, tx + u * 22, yF); c.closePath(); c.fill();
     }
+    if (tier.alien > 0.45) {
+      // even sealed, the floors of the ship leak their light through the joints of the stone
+      c.globalCompositeOperation = "lighter"; const S = rng(700 + tier.n * 7);
+      for (let i = 0; i < 9; i++) {
+        const sx = x0 + (x1 - x0) * S(), sy = y0 + u * 20 + (yF - y0 - u * 40) * S(), l = u * (30 + S() * 90), b = 0.5 + 0.5 * Math.sin(now * 0.7 + i * 1.9);
+        c.strokeStyle = rgba(TEAL, (0.08 + 0.14 * b) * tier.alien); c.lineWidth = Math.max(1, u * 1.2);
+        c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + l * 0.6, sy); c.lineTo(sx + l * 0.75, sy - u * 8); c.lineTo(sx + l, sy - u * 8); c.stroke();
+      }
+      c.globalCompositeOperation = "source-over";
+    }
     const ag = c.createLinearGradient(0, y0, 0, y0 + u * 22);
     ag.addColorStop(0, "rgba(0,0,0,0.6)"); ag.addColorStop(1, "rgba(0,0,0,0)");
     c.fillStyle = ag; c.fillRect(x0, y0, x1 - x0, u * 22);
@@ -504,6 +557,10 @@ export class MapScene implements Scene {
       c.beginPath(); fills.forEach((f) => f()); c.fill();
     }
 
+    // above the Barque the signs run on as lines of light, the way a circuit runs; deeper up, more of them
+    const A = tier.alien;
+    if (A > 0.45) highWall(c, tier, x0, x1, frieze, yF, u, now);
+
     // the lintel band, with a border of small teeth under it
     const lg = c.createLinearGradient(0, y0, 0, frieze);
     lg.addColorStop(0, "rgba(10,7,4,0.75)"); lg.addColorStop(1, "rgba(10,7,4,0.35)");
@@ -524,7 +581,8 @@ export class MapScene implements Scene {
       const f = 0.82 + 0.1 * Math.sin(now * 9.1 + i * 2.1) + 0.08 * Math.sin(now * 15.7 + i * 5);
       const r = u * 150 * (0.94 + 0.06 * f);
       const g = c.createRadialGradient(tx, ty, 0, tx, ty, r);
-      g.addColorStop(0, `rgba(255,186,96,${0.5 * f})`); g.addColorStop(0.3, `rgba(255,150,60,${0.2 * f})`); g.addColorStop(1, "rgba(255,140,50,0)");
+      if (A >= 0.65) { g.addColorStop(0, `rgba(80,230,215,${0.42 * f})`); g.addColorStop(0.3, `rgba(60,200,200,${0.16 * f})`); g.addColorStop(1, "rgba(40,180,190,0)"); }
+      else { g.addColorStop(0, `rgba(255,186,96,${0.5 * f})`); g.addColorStop(0.3, `rgba(255,150,60,${0.2 * f})`); g.addColorStop(1, "rgba(255,140,50,0)"); }
       c.fillStyle = g; c.fillRect(tx - r, y0, r * 2, yF - y0);
     });
     c.globalCompositeOperation = "source-over";
@@ -554,6 +612,7 @@ export class MapScene implements Scene {
     // ---- pilasters between the doorways
     for (let k = 0; k <= n; k++) {
       const px = rowL + k * gap, pw = u * 6.5;
+      if (A > 0.45) { highPillar(c, A, px, frieze, yF, u, now, k); continue; }
       const pg = c.createLinearGradient(px - pw, 0, px + pw, 0);
       pg.addColorStop(0, pal.wallLight); pg.addColorStop(0.35, rgba(pal.floorEdge, 1)); pg.addColorStop(1, pal.mortar);
       c.fillStyle = pg; c.fillRect(px - pw, frieze + u * 5, pw * 2, yF - frieze - u * 5);
@@ -672,7 +731,8 @@ export class MapScene implements Scene {
     torches.forEach((tx, i) => {
       const f = 0.82 + 0.1 * Math.sin(now * 9.1 + i * 2.1) + 0.08 * Math.sin(now * 15.7 + i * 5);
       const g = c.createLinearGradient(tx - u * 120, 0, tx + u * 120, 0);
-      g.addColorStop(0, "rgba(255,170,80,0)"); g.addColorStop(0.5, `rgba(255,180,90,${0.3 * f})`); g.addColorStop(1, "rgba(255,170,80,0)");
+      if (A >= 0.65) { g.addColorStop(0, "rgba(60,220,210,0)"); g.addColorStop(0.5, `rgba(80,230,215,${0.26 * f})`); g.addColorStop(1, "rgba(60,220,210,0)"); }
+      else { g.addColorStop(0, "rgba(255,170,80,0)"); g.addColorStop(0.5, `rgba(255,180,90,${0.3 * f})`); g.addColorStop(1, "rgba(255,170,80,0)"); }
       c.fillStyle = g; c.fillRect(tx - u * 120, yF, u * 240, u * 4.4);
     });
     tier.rooms.forEach((def, j) => {
@@ -702,7 +762,8 @@ export class MapScene implements Scene {
       c.fillStyle = "#1a120a";
       c.beginPath(); c.moveTo(tx - u * 4.5, ty + u * 3); c.lineTo(tx + u * 4.5, ty + u * 3); c.lineTo(tx + u * 1.6, ty + u * 20); c.lineTo(tx - u * 1.6, ty + u * 20); c.closePath(); c.fill();
       c.fillStyle = rgba(GOLD, 0.55); c.fillRect(tx - u * 5.5, ty + u * 2, u * 11, lw(1.6));
-      this.flame(c, tx, ty + u * 2, u * 7, now, i * 3.7 + tier.n);
+      if (A >= 0.65) lamp(c, tx, ty + u * 2, u * 7, now, i * 3.7 + tier.n);
+      else this.flame(c, tx, ty + u * 2, u * 7, now, i * 3.7 + tier.n);
     });
     // dust in the torchlight
     c.globalCompositeOperation = "lighter";
@@ -713,7 +774,7 @@ export class MapScene implements Scene {
       let near = 0;
       for (const tx of torches) near = Math.max(near, 1 - Math.abs(mx - tx) / (u * 150));
       if (near <= 0) continue;
-      c.fillStyle = `rgba(255,214,150,${0.5 * near * (0.5 + 0.5 * Math.sin(now * m.f * 2 + m.p))})`;
+      c.fillStyle = A >= 0.65 ? `rgba(150,255,240,${0.5 * near * (0.5 + 0.5 * Math.sin(now * m.f * 2 + m.p))})` : `rgba(255,214,150,${0.5 * near * (0.5 + 0.5 * Math.sin(now * m.f * 2 + m.p))})`;
       c.fillRect(mx, my, lw(1.2), lw(1.2));
     }
     c.globalCompositeOperation = "source-over";
@@ -939,8 +1000,9 @@ export class MapScene implements Scene {
     const rx = w - u * 196;
     c.textAlign = "right"; body(c, u, 18, true); c.fillStyle = "rgba(226,212,184,0.6)";
     c.fillText(tier.blurb, rx, sy + u * 34);
-    keyHints(c, u, rx, sy + u * 80, app.input === "pad" ? [["STICK", "CHOOSE"], ["A", "GO IN"], ["B", "TITLE"]] : app.input === "touch" ? [["TAP A DOOR", "GO IN"]] : [["ARROWS", "CHOOSE"], ["ENTER", "GO IN"], ["ESC", "TITLE"]]);
+    keyHints(c, u, rx, sy + u * 80, (app.input === "pad" ? [["STICK", "CHOOSE"], [first("pad", "confirm"), "GO IN"], [first("pad", "notebook"), "NOTEBOOK"], [first("pad", "back"), "TITLE"]] : app.input === "touch" ? [["TAP A DOOR", "GO IN"]] : [[arrows(), "CHOOSE"], [first("keys", "confirm"), "GO IN"], [first("keys", "notebook"), "NOTEBOOK"], [first("keys", "back"), "TITLE"]]).filter(([k]) => k) as [string, string][]);
     this.herald(c, w, h, u, now);
+    this.book?.draw(c, w, h, now);
   }
 
   private herald(c: C, w: number, _h: number, u: number, now: number) {
@@ -979,4 +1041,85 @@ export class MapScene implements Scene {
       }
     }
   }
+}
+
+// ------------------------------------------------------------ the high floors on the map
+// Above the Barque each hall is its own place (design document, section 9): the Sanctum's quartz pillars and
+// signs that run on as circuit lines; the Sleepers' standing coffins and cold lamps; the Engine's ribbed lungs;
+// the bridge's lit consoles and star charts. Floors 0-4 never come here.
+
+/** Lines of light along the courses of the wall, from sign to sign, with a pulse running along each. */
+function highWall(c: C, tier: Tier, x0: number, x1: number, top: number, yF: number, u: number, now: number) {
+  const A = tier.alien, R = rng(5100 + tier.n * 11), rows = 3 + Math.round(A * 2), lw = Math.max(1, u * 1.1);
+  c.save(); c.lineCap = c.lineJoin = "round";
+  for (let r = 0; r < rows; r++) {
+    const y = top + u * 14 + ((yF - top - u * 22) * (r + 0.5)) / rows;
+    let x = x0 + u * (20 + R() * 60), yy = y;
+    const pts: [number, number][] = [[x, yy]];
+    while (x < x1 - u * 40) { x += u * (24 + R() * 70); pts.push([x, yy]); if (R() < 0.5) { const d = (R() < 0.5 ? -1 : 1) * u * 7; x += u * 7; yy = Math.max(top + u * 10, Math.min(yF - u * 8, yy + d)); pts.push([x, yy]); } }
+    const path = () => { c.beginPath(); pts.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))); };
+    c.strokeStyle = "rgba(0,0,0,0.35)"; c.lineWidth = lw * 2.4; path(); c.stroke();
+    c.strokeStyle = rgba(A < 0.6 ? "#e2b658" : TEAL, 0.35 + 0.3 * A); c.lineWidth = lw; path(); c.stroke();
+    c.fillStyle = rgba(TEAL, 0.7); for (const [a, b] of pts) if (R() < 0.3) { c.beginPath(); c.arc(a, b, u * 1.6, 0, 6.283); c.fill(); }
+    // a pulse, running the length of it
+    const k = ((now * 0.12 + r * 0.37) % 1.4), at = pts[Math.min(pts.length - 1, Math.floor(k * pts.length))];
+    if (k < 1) { c.globalCompositeOperation = "lighter"; const g = c.createRadialGradient(at[0], at[1], 0, at[0], at[1], u * 10); g.addColorStop(0, rgba(TEAL, 0.6)); g.addColorStop(1, rgba(TEAL, 0)); c.fillStyle = g; c.fillRect(at[0] - u * 10, at[1] - u * 10, u * 20, u * 20); c.globalCompositeOperation = "source-over"; }
+  }
+  // the bridge: a star chart across the wall
+  if (A > 0.9) {
+    const cx = (x0 + x1) / 2 + (x1 - x0) * 0.32, cy = (top + yF) / 2, rr = (yF - top) * 0.36;
+    c.strokeStyle = "rgba(242,214,140,0.3)"; c.lineWidth = lw; c.beginPath(); c.arc(cx, cy, rr, 0, 6.283); c.moveTo(cx + rr * 0.6, cy); c.arc(cx, cy, rr * 0.6, 0, 6.283); c.stroke();
+    const S = rng(77), st: [number, number][] = []; for (let i = 0; i < 7; i++) { const a = S() * 6.283, d = Math.sqrt(S()) * rr; st.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d]); }
+    c.strokeStyle = "rgba(242,214,140,0.45)"; c.beginPath(); st.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))); c.stroke();
+    for (const [a, b] of st) { c.fillStyle = `rgba(255,236,180,${0.6 + 0.4 * Math.sin(now * 2 + a)})`; c.beginPath(); c.arc(a, b, u * 1.5, 0, 6.283); c.fill(); }
+  }
+  c.restore();
+}
+
+/** What stands between the doors, floor by floor. */
+function highPillar(c: C, A: number, px: number, top: number, yF: number, u: number, now: number, k: number) {
+  const y0 = top + u * 5, h = yF - y0, pw = u * 7;
+  c.save(); c.lineJoin = "round";
+  if (A < 0.62) {
+    // the Sanctum: a column of quartz, six-sided, its point in the lintel
+    const g = c.createLinearGradient(px - pw, 0, px + pw, 0); g.addColorStop(0, "#f4f0fc"); g.addColorStop(0.45, "#cfc8e2"); g.addColorStop(0.5, "#9d94b8"); g.addColorStop(1, "#6c6488");
+    c.fillStyle = g; c.beginPath(); c.moveTo(px - pw, yF); c.lineTo(px - pw, y0 + u * 8); c.lineTo(px, y0); c.lineTo(px + pw, y0 + u * 8); c.lineTo(px + pw, yF); c.closePath(); c.fill();
+    c.strokeStyle = "rgba(30,24,44,0.7)"; c.lineWidth = Math.max(1, u); c.stroke();
+    c.strokeStyle = "rgba(255,255,255,0.7)"; c.beginPath(); c.moveTo(px - pw * 0.1, yF); c.lineTo(px - pw * 0.1, y0 + u * 7); c.lineTo(px, y0); c.stroke();
+    const tw = Math.pow(Math.max(0, Math.sin(now * 0.8 + k * 1.7)), 10);
+    c.globalCompositeOperation = "lighter"; const lg = c.createLinearGradient(0, yF, 0, y0); lg.addColorStop(0, rgba(TEAL, 0.3)); lg.addColorStop(1, rgba(TEAL, 0)); c.fillStyle = lg; c.fillRect(px - pw, y0, pw * 2, h);
+    c.strokeStyle = `rgba(255,255,255,${0.3 + 0.7 * tw})`; c.lineWidth = Math.max(1, u * 0.9); const gy = y0 + h * 0.3; c.beginPath(); c.moveTo(px - u * 5, gy); c.lineTo(px + u * 5, gy); c.moveTo(px, gy - u * 5); c.lineTo(px, gy + u * 5); c.stroke();
+  } else if (A < 0.78) {
+    // the Sleepers: a coffin stood on end, cold, its face to the hall
+    const cw = u * 9;
+    c.fillStyle = "#0a0f16"; c.fillRect(px - cw - u * 2, y0, (cw + u * 2) * 2, h);
+    const body = () => { c.beginPath(); c.moveTo(px - cw * 0.55, yF); c.lineTo(px - cw * 0.75, y0 + h * 0.45); c.quadraticCurveTo(px - cw * 1.05, y0 + h * 0.22, px - cw * 0.8, y0 + h * 0.1); c.quadraticCurveTo(px, y0 - u * 2, px + cw * 0.8, y0 + h * 0.1); c.quadraticCurveTo(px + cw * 1.05, y0 + h * 0.22, px + cw * 0.75, y0 + h * 0.45); c.lineTo(px + cw * 0.55, yF); c.closePath(); };
+    const g = c.createLinearGradient(px - cw, 0, px + cw, 0); g.addColorStop(0, "#d2cdb4"); g.addColorStop(0.6, "#8f9690"); g.addColorStop(1, "#4c5660"); c.fillStyle = g; body(); c.fill();
+    c.save(); body(); c.clip(); c.fillStyle = "rgba(42,79,130,0.8)"; for (let i = 0; i < 4; i++) c.fillRect(px - cw, y0 + h * 0.08 + i * u * 2.6, cw * 2, u * 1.3);
+    c.fillStyle = "rgba(214,176,92,0.85)"; c.fillRect(px - cw, y0 + h * 0.32, cw * 2, u * 2); for (let i = 0; i < 3; i++) c.fillRect(px - cw, y0 + h * (0.55 + i * 0.13), cw * 2, u * 1);
+    c.restore(); c.strokeStyle = "rgba(10,16,24,0.9)"; c.lineWidth = Math.max(1, u); body(); c.stroke();
+    const b = 0.5 + 0.5 * Math.sin(now * 0.6 + k * 2.1); c.fillStyle = `rgba(150,255,240,${0.3 + 0.5 * b * b})`; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(px + s * u * 2.2, y0 + h * 0.2, u * 1.2, u * 0.5, 0, 0, 6.283); c.fill(); }
+  } else if (A < 0.9) {
+    // the Engine: a lung behind a torn skin of plaster, filling and emptying
+    const b = 0.5 + 0.5 * Math.sin(now * 1.2 - k * 0.3), n = 7, gap = 0.2 + 0.5 * b;
+    c.fillStyle = `rgba(60,210,200,${0.25 + 0.4 * b})`; c.fillRect(px - pw, y0, pw * 2, h);
+    for (let i = 0; i < n; i++) { const yy = y0 + (h * (i + 0.5)) / n, fh = (h / n) * (1 - gap * 0.6); const g = c.createLinearGradient(0, yy - fh / 2, 0, yy + fh / 2); g.addColorStop(0, "#7a746c"); g.addColorStop(0.5, "#3c3833"); g.addColorStop(1, "#161412"); c.fillStyle = g; c.fillRect(px - pw * (1.1 - 0.15 * b), yy - fh / 2, pw * 2 * (1.1 - 0.15 * b), fh); }
+  } else {
+    // the bridge: a console standing between the doors, its screen alive
+    const g = c.createLinearGradient(px - pw, 0, px + pw, 0); g.addColorStop(0, "#7d8ca4"); g.addColorStop(0.5, "#39465a"); g.addColorStop(1, "#151b26");
+    c.fillStyle = g; c.fillRect(px - pw, y0, pw * 2, h); c.strokeStyle = rgba(TEAL, 0.5); c.lineWidth = Math.max(1, u); c.strokeRect(px - pw, y0, pw * 2, h);
+    c.fillStyle = "#04060a"; c.fillRect(px - pw * 0.7, y0 + h * 0.2, pw * 1.4, h * 0.35);
+    for (let i = 0; i < 4; i++) { const hh = h * 0.3 * (0.3 + 0.7 * (0.5 + 0.5 * Math.sin(now * 2.1 + i * 1.3 + k))); c.fillStyle = i === Math.floor(now * 1.5 + k) % 4 ? "rgba(255,176,70,0.85)" : rgba(TEAL, 0.8); c.fillRect(px - pw * 0.6 + i * pw * 0.32, y0 + h * 0.53 - hh, pw * 0.22, hh); }
+  }
+  c.restore();
+}
+
+/** A lamp of the builders' light where the torches were. */
+function lamp(c: C, x: number, y: number, r: number, now: number, seed: number) {
+  const f = 1 + 0.08 * Math.sin(now * 2.3 + seed);
+  c.save(); c.globalCompositeOperation = "lighter";
+  const g = c.createRadialGradient(x, y - r * 0.6, 0, x, y - r * 0.6, r * 3.4 * f); g.addColorStop(0, "rgba(110,250,235,0.6)"); g.addColorStop(1, "rgba(60,200,200,0)");
+  c.fillStyle = g; c.fillRect(x - r * 3.5, y - r * 4.2, r * 7, r * 7); c.restore();
+  c.fillStyle = "#dffef8"; c.beginPath(); c.arc(x, y - r * 0.6, r * 0.45 * f, 0, 6.283); c.fill();
+  c.strokeStyle = "rgba(120,240,230,0.8)"; c.lineWidth = Math.max(1, r * 0.12); c.beginPath(); c.ellipse(x, y - r * 0.6, r * 0.9, r * 0.3, now * 0.8 + seed, 0, 6.283); c.stroke();
 }

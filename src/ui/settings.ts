@@ -3,6 +3,9 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { resetSave, save, SaveData, storeSave } from "../save";
 import { bar, Menu, MenuItem } from "./common";
+import { gates } from "../levels";
+import { PADDLES, first, paddle, restoreDefaults } from "../input";
+import { BindPage } from "./controls";
 
 /** Hands the saved choices to the sound engine. */
 export function applyAudio() {
@@ -12,7 +15,7 @@ export function applyAudio() {
 }
 
 type Vol = "master" | "sfx" | "music" | "ambience";
-type Flag = "bgMute" | "shake" | "motes" | "hints" | "prompts" | "scribe";
+type Flag = "bgMute" | "shake" | "motes" | "hints" | "prompts" | "scribe" | "openAll";
 const PACE = ["Unhurried", "Steady", "Swift"];
 /** Milliseconds between steps while a key is held. */
 export const paceMs = () => [150, 105, 72][save.pace] ?? 105;
@@ -36,7 +39,6 @@ export function settingsMenu(back: () => void): Menu {
     value: () => (save[k] ? "On" : "Off"),
     adjust: () => { (save as SaveData)[k] = !save[k]; storeSave(); then?.(); audio.sfx(save[k] ? "on" : "off"); },
   });
-  const info = (label: string, keys: string): MenuItem => ({ label, value: () => keys });
 
   const top = (index = 0) => show("Settings", [
     { label: "Sound", select: sound },
@@ -55,7 +57,7 @@ export function settingsMenu(back: () => void): Menu {
     { label: "Back", select: () => top(0) },
   ]);
   const picture = () => show("Picture", [
-    { label: "Full screen", value: () => "F", select: () => app.fullscreen() },
+    { label: "Full screen", value: () => first(app.input === "pad" ? "pad" : "keys", "full"), select: () => app.fullscreen() },
     flag("Shudder on impact", "shake"),
     flag("Dust and embers", "motes"),
     { label: "Back", select: () => top(1) },
@@ -68,20 +70,29 @@ export function settingsMenu(back: () => void): Menu {
     flag("Words of advice", "hints"),
     flag("Key prompts", "prompts"),
     flag("The scribe's nudges", "scribe"),
+    flag("Every floor open", "openAll", () => { gates.open = !!save.openAll; }),
     { label: "Back", select: () => top(2) },
   ]);
-  const controls = () => show("Controls", [
-    info("Up-left  ·  Up-right", "Q  ·  E   or   7  ·  9"),
-    info("Left  ·  Right", "A  ·  D   or   4  ·  6"),
-    info("Down-left  ·  Down-right", "Z  ·  X   or   1  ·  3"),
-    info("Straight up, down", "W  ·  S   or   8  ·  2"),
-    info("Wait a turn", "Space   or   5"),
-    info("Undo  ·  Redo  ·  Restart", "U  ·  Y  ·  R"),
-    info("Notebook  ·  Turn a tablet", "N  ·  Click it"),
-    info("Read the light", "Hold Tab"),
-    info("Menu", "Esc"),
+  // every action can be rebound, on the keyboard and on a controller, on pages of their own (see controls.ts)
+  const bindings = (dev: "keys" | "pad", at: number, paddles = false) => { menu.page = new BindPage(dev, () => { menu.page = null; controls(at); }, paddles); };
+  const controls = (index = 0) => show("Controls", [
+    { label: "Keyboard", select: () => bindings("keys", 0) },
+    { label: "Controller", select: () => bindings("pad", 1) },
+    {
+      // the back buttons (a Steam Deck's L4 R4 L5 R5, an Elite pad's paddles) walking the four slants
+      label: "Back buttons", value: () => (save.backDiag ? "Diagonal" : "Off"),
+      adjust: () => {
+        save.backDiag = !save.backDiag; storeSave(); audio.sfx(save.backDiag ? "on" : "off");
+        // the first time, ask for each back button in turn
+        if (save.backDiag && !PADDLES.some((p) => paddle(p.id))) bindings("pad", 2, true);
+      },
+    },
+    { label: "Restore defaults", select: () => show("Restore the default controls?", [
+      { label: "Keep mine", select: () => controls(3) },
+      { label: "Restore", select: () => { restoreDefaults(); audio.sfx("erase"); controls(3); } },
+    ]) },
     { label: "Back", select: () => top(3) },
-  ], 9);
+  ], index);
   const erase = () => show("Erase all progress?", [
     { label: "Keep it", select: () => top(4) },
     {
@@ -92,5 +103,8 @@ export function settingsMenu(back: () => void): Menu {
     },
   ]);
   top();
+  // ?settings=3&controls=keys (or pad, or paddles) opens a Controls list directly: for screenshots and checks
+  const q = new URLSearchParams(location.search).get("controls");
+  if (q) { controls(); bindings(q === "keys" ? "keys" : "pad", q === "keys" ? 0 : 1, q === "paddles"); }
   return menu;
 }
