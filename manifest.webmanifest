@@ -1,11 +1,11 @@
 {
   "name": "Vyse",
   "short_name": "Vyse",
-  "description": "A puzzle game where the rules are made of light",
+  "description": "A puzzle game where the rules are sentences of light",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#05060c",
   "theme_color": "#0b1020",
   "icons": [
