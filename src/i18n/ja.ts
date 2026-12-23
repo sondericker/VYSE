@@ -292,6 +292,7 @@ const table: Table = {
   "Quiet when hidden": "背後では消音",
   "Shudder on impact": "衝突で揺れる",
   "Dust and embers": "塵と火の粉",
+  "No bugs": "虫を表示しない",
   "Colour-blind aid": "色覚補助",
   "Walking pace": "歩く速さ",
   "Words of advice": "助言",

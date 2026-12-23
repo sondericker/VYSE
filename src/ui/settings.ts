@@ -16,7 +16,7 @@ export function applyAudio() {
 }
 
 type Vol = "master" | "sfx" | "music" | "ambience";
-type Flag = "bgMute" | "shake" | "motes" | "hints" | "prompts" | "scribe" | "openAll";
+type Flag = "bgMute" | "shake" | "motes" | "noBugs" | "hints" | "prompts" | "scribe" | "openAll";
 // i18n: Settings, Play: how fast VYSE walks while a key is held
 const PACE = [tk("Unhurried"), tk("Steady"), tk("Swift")];
 /** Milliseconds between steps while a key is held. */
@@ -89,6 +89,8 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
     flag(tk("Shudder on impact"), "shake"),
     // i18n: Settings, Picture: drifting dust and sparks in the air
     flag(tk("Dust and embers"), "motes"),
+    // i18n: Settings, Picture: hides the insects, spiders and other crawling creatures that wander the rooms and the map, for players who can't bear them
+    flag(tk("No bugs"), "noBugs"),
     {
       label: tk("Colour-blind aid"), value: () => t(AID[save.colorAid ?? 0]),
       adjust: (d) => { save.colorAid = ((save.colorAid ?? 0) + d + AID.length) % AID.length; storeSave(); audio.sfx("move"); },

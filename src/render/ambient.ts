@@ -308,8 +308,8 @@ export class Ambient {
     for (const p of this.grains) { if (p.life < 0) continue; c.globalAlpha = 1 - Math.pow(p.life / p.max, 4); c.fillStyle = p.col; c.beginPath(); c.arc(X(p.x), Y(p.y), Math.max(0.7, p.r * T), 0, TAU); c.fill(); }
     c.globalAlpha = 1;
     if (save.motes) this.life.drawAir(c, T, ox, oy, now);
-    if (this.fly && !this.eats && this.pool.length) drawDragonfly(c, X(this.fly.p[0]), Y(this.fly.p[1]), T, this.fly.a, now, gap(this.fly.p, this.fly.to) > 0.1);
-    if (save.motes && this.lights.length) this.moths.forEach((m, i) => { if (i <= this.lights.length) drawMoth(c, X(m.x), Y(m.y), T, now + m.ph, Math.atan2(m.vy, m.vx), m.sit, tech); });
+    if (this.fly && !save.noBugs && !this.eats && this.pool.length) drawDragonfly(c, X(this.fly.p[0]), Y(this.fly.p[1]), T, this.fly.a, now, gap(this.fly.p, this.fly.to) > 0.1);
+    if (save.motes && !save.noBugs && this.lights.length) this.moths.forEach((m, i) => { if (i <= this.lights.length) drawMoth(c, X(m.x), Y(m.y), T, now + m.ph, Math.atan2(m.vy, m.vx), m.sit, tech); });
     if (save.motes && this.glyphs.length) {
       c.globalCompositeOperation = "lighter"; c.lineWidth = Math.max(0.8, T * 0.013);
       for (const f of this.glyphs) { const u = (now - f.at) / 5; if (u < 0 || u > 1) continue; c.strokeStyle = `rgba(110,236,220,${0.34 * Math.sin(u * Math.PI) * clamp(this.alien * 1.4)})`; c.beginPath(); sign(c, f.k, X(f.x + Math.sin(u * 5 + f.k) * 0.05), Y(f.y - u * 0.5), T * 0.06); c.stroke(); }

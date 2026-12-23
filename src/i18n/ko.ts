@@ -294,6 +294,7 @@ const table: Table = {
   "Quiet when hidden": "창이 가려지면 음소거",
   "Shudder on impact": "충돌 시 흔들림",
   "Dust and embers": "먼지와 불티",
+  "No bugs": "벌레 숨기기",
   "Colour-blind aid": "색각 보조",
   "Walking pace": "걷는 속도",
   "Words of advice": "조언",

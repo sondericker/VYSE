@@ -340,6 +340,7 @@ const table: Table = {
   "Quiet when hidden": "Stumm im Hintergrund",
   "Shudder on impact": "Beben beim Aufprall",
   "Dust and embers": "Staub und Funken",
+  "No bugs": "Keine Insekten",
   "Colour-blind aid": "Farbenblind-Hilfe",
   "Walking pace": "Schritttempo",
   "Words of advice": "Ratschläge",

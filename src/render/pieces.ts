@@ -66,6 +66,26 @@ const enum Act { None, Look, Watch, Hat, Brow, Whisker, Glare }
 const IDLE = [Act.Look, Act.Watch, Act.Look, Act.Hat, Act.Whisker, Act.Look, Act.Brow];
 
 /** Colonel Howard Vyse, 1837: top hat, frock coat, side whiskers, a scarf that lags behind him, a torch. */
+// the gaits: strut (most), prance, the high kick, a stiff march, a skip, a sneak, a torch flourish, a tip of the hat
+const gaitOf = (r: number) => r < 0.08 ? "kick" : r < 0.18 ? "march" : r < 0.28 ? "skip" : r < 0.36 ? "sneak" : r < 0.44 ? "flourish" : r < 0.5 ? "tip" : r > 0.78 ? "prance" : "strut";
+const GAITS = new Map<number, { at: string; roll: number; roll2: number; recent: string[] }>();
+/** The roll for the step he is on: new each time the hex he is heading for changes, kept while he is on the way. */
+function gaitFor(id: number, at: string) {
+  let g = GAITS.get(id);
+  if (!g) { g = { at, roll: 0.6, roll2: 0.9, recent: [] }; GAITS.set(id, g); return g; }
+  if (g.at === at) return g;
+  g.at = at;
+  let r = Math.random();
+  for (let k = 0; k < 8; k++) {
+    const name = gaitOf(r), last = g.recent[g.recent.length - 1];
+    if (name !== last && (name === "strut" || name === "prance" || !g.recent.includes(name))) break;
+    r = Math.random();
+  }
+  g.roll = r; g.roll2 = Math.random();
+  g.recent.push(gaitOf(r)); if (g.recent.length > 4) g.recent.shift();
+  return g;
+}
+
 export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const w = L.will ?? (has(e, Q.I) ? 1 : 0), t = L.t, m = L.moving ?? 0, push = ease(0, 1, L.push ?? 0), bump = Math.sin((L.bump ?? 0) * Math.PI), land = L.land ?? 0;
   const s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, back = e.dir >= 4, prof = e.dir === 0 || e.dir === 3, lw = line(T), lx = -s;
@@ -80,13 +100,12 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   }
   if ((L.glare ?? 0) > 0.05 && !push && !back) { act = Act.Glare; k = ease(0, 1, L.glare!); }
   const A = (a: Act) => (act === a ? k : 0);
-  // his gait: every step is his own. The hex he steps onto picks it, so a step looks the same each time it is
-  // replayed: mostly a jaunty strut, now and then a high prance, and once in a while a ministerial high kick
-  const hash = (k: number) => { const v = Math.sin((e.x * 73.1 + e.y * 151.7 + e.id * 17.3 + k) * 12.9898) * 43758.5453; return v - Math.floor(v); };
-  const roll = hash(0), roll2 = hash(5.3);
+  // his gait: every step is his own, drawn at random when he sets off for a new hex, and he tries not to repeat
+  // himself: no gait twice running, and the rarer ones not again within a few steps. Mostly a jaunty strut, now and
+  // then a high prance, once in a while a ministerial high kick
+  const { roll, roll2 } = gaitFor(e.id, e.x + "," + e.y);
   const walking = m > 0 && !push ? 1 : 0;
-  // the gaits: strut (most), prance, the high kick, a stiff march, a skip, a sneak, a torch flourish, a tip of the hat
-  const g = walking ? (roll < 0.08 ? "kick" : roll < 0.18 ? "march" : roll < 0.28 ? "skip" : roll < 0.36 ? "sneak" : roll < 0.44 ? "flourish" : roll < 0.5 ? "tip" : roll > 0.78 ? "prance" : "strut") : "";
+  const g = walking ? gaitOf(roll) : "";
   const silly = g === "kick" ? 1 : 0, march = g === "march" ? 1 : 0, skip = g === "skip" ? 1 : 0, sneak = g === "sneak" ? 1 : 0;
   const flourish = g === "flourish" ? Math.sin(m * Math.PI) : 0, tip = g === "tip" ? Math.sin(m * Math.PI) : 0;
   const prance = walking && !silly ? (g === "prance" ? 1.6 : march ? 0.35 : sneak ? 1.3 : 1) : 0;

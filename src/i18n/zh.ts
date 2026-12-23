@@ -295,6 +295,7 @@ const table: Table = {
   "Quiet when hidden": "后台静音",
   "Shudder on impact": "撞击震屏",
   "Dust and embers": "尘埃与火星",
+  "No bugs": "不显示虫子",
   "Colour-blind aid": "色盲辅助",
   "Walking pace": "步速",
   "Words of advice": "箴言",

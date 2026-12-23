@@ -289,6 +289,7 @@ const table: Table = {
   "Quiet when hidden": "Silencio en segundo plano",
   "Shudder on impact": "Temblor al chocar",
   "Dust and embers": "Polvo y ascuas",
+  "No bugs": "Sin bichos",
   "Colour-blind aid": "Ayuda para daltónicos",
   "Walking pace": "Paso al caminar",
   "Words of advice": "Consejos",

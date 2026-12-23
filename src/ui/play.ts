@@ -457,7 +457,10 @@ export class PlayScene implements Scene {
       const dpad = ["nw", "ne", "w", "e", "sw", "se"].some((id) => binds("pad", id).some((b) => /\bb1[2-5]\b/.test(b)));
       // i18n: the first room's prompt: WALK after the keys that walk; or, for a controller or touch screen, a short line on how to walk
       const how = { keys: `${k("nw")} ${k("up")} ${k("ne")}   ${k("w")} ${k("down")} ${k("e")}   ${k("sw")} ${k("se")}   ${upper(t("Walk"))}`, pad: upper(dpad ? t("Stick or d-pad walks") : t("The stick walks")), touch: upper(t("The pad walks six ways")) }[app.input];
-      spaced(c, how, w / 2, lawY - u * (touch ? 32 : 44), u * (narrow ? 2 : 4) * fit(c, how, w - u * 40, u * (narrow ? 2 : 4)));
+      // under the room and its carved stones, never across them, and above the corner notes
+      const v = this.view, foot = v.cy(s.h - 1 + (v.strip ? v.stripRows : 0)) + v.T * 0.75;
+      const hy = Math.min(Math.max(lawY - u * (touch ? 32 : 44), foot + u * 12), h - below - u * (touch ? 20 : 46));
+      spaced(c, how, w / 2, hy, u * (narrow ? 2 : 4) * fit(c, how, w - u * 40, u * (narrow ? 2 : 4)));
       c.globalAlpha = 1;
     }
 

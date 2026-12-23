@@ -629,6 +629,14 @@ export class Stone {
     for (const f of this.feats.splice(n0)) { f.top = true; if (!lip || f.y < cy / T + 0.02) this.feats.push(f); }
   }
 
+  /** One stone of the room's outer wall centred on (cx, cy), as the rim's own are painted, with nothing on it that
+   *  moves: for the rows of carved stones under the room, so that they are the same wall. */
+  rimStone(c: C, cx: number, cy: number, T: number, x: number, y: number) {
+    const n0 = this.feats.length, t0 = this.tops.length;
+    this.wallTop(c, cx - T / 2, cy - T * HALF, T, x, y, false, [false, false, false, false, false, false]);
+    this.feats.length = n0; this.tops.length = t0;
+  }
+
   /** A light rim where the top of a wall ends above a floor. */
   private lips(c: C, cx: number, cy: number, T: number, open: boolean[]) {
     const p = corners(cx, cy, T * 0.985), metal = this.metal > 0.5;

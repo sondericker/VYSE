@@ -11,6 +11,7 @@ export interface SaveData {
   bgMute: boolean;                // silent while the window is not in front
   shake: boolean;                 // the room shudders when you walk into something
   motes: boolean;                 // dust, embers and sparks in the air
+  noBugs?: boolean;               // no insects, spiders, scorpions or alien crawlers among the critters (puzzle pieces stay)
   hints: boolean;                 // the line of advice under a chamber's name
   prompts: boolean;               // the key caps along the bottom
   pace: number;                   // 0 slow, 1 steady, 2 quick: how fast a held key walks

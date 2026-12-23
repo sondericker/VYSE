@@ -131,8 +131,13 @@ export function paintedSentence(q: Clause, T: number, blank: boolean, pal?: Pale
   }, BEAM_RGB[q.color]), T * 1.45 - VW / 2, cy - VH / 2);
   put(q.noun, T * 2.4);
   // the years: chips off the edges and a crack or two
-  g.globalCompositeOperation = "destination-out";
-  for (let i = 0; i < 9; i++) { const e = R() < 0.5, x = e ? R() * W : (R() < 0.5 ? T * 0.04 : W - T * 0.04), y = e ? (R() < 0.5 ? T * 0.04 : H - T * 0.04) : R() * H; g.beginPath(); g.arc(x, y, T * (0.012 + R() * 0.03), 0, TAU); g.fill(); }
+  // a chip is a shallow scoop out of the edge in shadow, with its far lip catching the light (not a hole through the slab)
+  g.globalCompositeOperation = "source-atop";
+  for (let i = 0; i < 9; i++) {
+    const e = R() < 0.5, x = e ? R() * W : (R() < 0.5 ? T * 0.04 : W - T * 0.04), y = e ? (R() < 0.5 ? T * 0.04 : H - T * 0.04) : R() * H, cr = T * (0.012 + R() * 0.03);
+    g.fillStyle = "rgba(255,240,210,0.3)"; g.beginPath(); g.arc(x + cr * 0.25, y + cr * 0.25, cr, 0, TAU); g.fill();
+    g.fillStyle = "rgba(70,46,22,0.5)"; g.beginPath(); g.arc(x, y, cr, 0, TAU); g.fill();
+  }
   g.globalCompositeOperation = "source-over"; g.lineCap = "round";
   for (let i = 0; i < 2; i++) {
     let x = R() * W, y = R() < 0.5 ? T * 0.05 : H - T * 0.05; g.beginPath(); g.moveTo(x, y);
@@ -253,7 +258,7 @@ export class RoomView {
   /** Signs painted on this room's far wall. */
   murals: Sign[] = [];
   /** Sentences carved in a row of old stones along the foot of the room, three stones to a sentence. */
-  carvings: { q: Clause & { at?: [number, number] }; x: number; y: number; shown?: number; mx?: number; my?: number }[] = [];
+  carvings: { q: Clause & { at?: [number, number] }; x: number; y: number; off?: number; shown?: number; mx?: number; my?: number }[] = [];
   private stripPer = 1;
   /** The first row those stones lie in, below the room's last row; 0 when there are none. */
   strip = 0;
@@ -299,47 +304,64 @@ export class RoomView {
   }
   /** Rows of stones the readable carvings fill now. */
   private liveRows() { return Math.ceil(this.carvings.filter((k) => !this.buriedStone(k)).length / this.stripPer); }
-  private drawStrip(c: C) {
-    // the row of carved stones is cut from the floor's own stone, lighter than its walls, so on the dark upper floors
-    // it still reads as stones under the room and never as slabs hanging in the night
-    const { s, T } = this, pal = this.pal, up = Math.min(1, pal.seamGlow / 0.3);
-    const top = mixHex(pal.wallLight, mixHex(pal.floorA, "#ffffff", 0.06), 0.85 * up), foot = mixHex(pal.wall, mixHex(pal.floorEdge, pal.floorA, 0.45), 0.85 * up);
-    c.save();
-    // the rows the carvings stand on, and under them one row of plain stones, darker, that sets the room on its footing
-    const carved = this.strip + this.liveRows();
-    for (let y = this.strip; y < this.strip + Math.ceil(this.stripEase - 0.01); y++) for (let x = 0; x < s.w; x++) {
-      const cy = this.cy(y);
-      const cx = this.cx(x, y), base = y >= carved;
-      c.beginPath(); hexPath(c, cx, cy, T * 0.97);
-      const g = c.createLinearGradient(0, cy - T * 0.55, 0, cy + T * 0.55);
-      g.addColorStop(0, base ? mixHex(top, foot, 0.6) : top); g.addColorStop(1, base ? mixHex(foot, "#000000", 0.3) : foot);
-      c.fillStyle = g; c.fill();
-      // old stones: shaded toward the foot, a worn lip on top, dark joints
-      const sh = c.createLinearGradient(0, cy - T * 0.55, 0, cy + T * 0.55);
-      sh.addColorStop(0, "rgba(0,0,0,0.05)"); sh.addColorStop(1, "rgba(0,0,0,0.38)");
-      c.fillStyle = sh; c.fill();
-      c.strokeStyle = "rgba(20,12,6,0.32)"; c.lineWidth = Math.max(1, T * 0.014); c.stroke();
-      // up in the ship the joints carry its light, as the walls' seams do
-      if (pal.seamGlow > 0.45) { c.strokeStyle = rgba(pal.seam, 0.22 * pal.seamGlow); c.lineWidth = Math.max(1, T * 0.01); c.stroke(); }
+  private stripCv = [document.createElement("canvas"), document.createElement("canvas")];
+  private stripLit = document.createElement("canvas");
+  private stripKey = "";
+  /** The light the light map starts from this frame (before torches and beams), for the stones under the room. */
+  private lmBase = "rgb(158,146,156)";
+  /**
+   * The rows of carved stones are the room's own bottom edge: the rim's own wall stone, inside the same dark frame and
+   * shadow as the rest of the room, and in the same light as the room's stone. Two layers, painted once for a size: the
+   * frame (0), laid under the room so that the two frames are one, and the stones (1), laid over it.
+   */
+  private stripLayer(c: C, n: 0 | 1) {
+    const { s, T, ox } = this, rowsN = Math.ceil(this.stripEase - 0.01), pad = PAD * T, top = this.cy(this.strip) - T * 1.1;
+    if (rowsN <= 0 || !this.stone) return;
+    const W = Math.ceil((s.w + 0.5) * T + pad * 2), H = Math.ceil(((rowsN - 1) * ROW + 2.2) * T), key = `${T}|${rowsN}|${s.w}`;
+    if (key !== this.stripKey) {
+      this.stripKey = key;
+      for (const cv of this.stripCv) { cv.width = W; cv.height = H; }
+      const f = this.stripCv[0].getContext("2d")!, g = this.stripCv[1].getContext("2d")!;
+      f.translate(pad - ox, -top); g.translate(pad - ox, -top);
+      f.fillStyle = this.pal.frame; f.shadowColor = "rgba(0,0,0,0.6)"; f.shadowBlur = T * 0.35; f.shadowOffsetY = T * 0.08;
+      f.beginPath(); for (let y = this.strip; y < this.strip + rowsN; y++) for (let x = 0; x < s.w; x++) hexPath(f, this.cx(x, y), this.cy(y), T * 1.2);
+      f.fill();
+      for (let y = this.strip; y < this.strip + rowsN; y++) for (let x = 0; x < s.w; x++) this.stone.rimStone(g, this.cx(x, y), this.cy(y), T, x, y);
     }
+    // lit as the room's stone is: multiplied by the light the light map starts from
+    const cv = this.stripCv[n], lit = this.stripLit; if (lit.width !== W || lit.height !== H) { lit.width = W; lit.height = H; }
+    const l = lit.getContext("2d")!;
+    l.globalCompositeOperation = "source-over"; l.clearRect(0, 0, W, H); l.drawImage(cv, 0, 0);
+    l.globalCompositeOperation = "multiply"; l.fillStyle = this.lmBase; l.fillRect(0, 0, W, H);
+    l.globalCompositeOperation = "destination-in"; l.drawImage(cv, 0, 0);
+    c.drawImage(lit, ox - pad, top);
+  }
+  private drawStrip(c: C) {
+    const { s, T } = this;
+    c.save();
+    this.stripLayer(c, 1);
     // a buried inlay's stone is not there at all: the others close up, so no gap gives the sand away
     const buriedAt = (k: (typeof this.carvings)[number]) => this.buriedStone(k);
     const shown = this.carvings.filter((k) => !buriedAt(k)), per = this.stripPer, ease = Math.min(1, (this.dtLast || 0.016) * 7);
     shown.forEach((k, i) => {
       const r = Math.floor(i / per), inRow = Math.min(per, shown.length - r * per), start = Math.floor((s.w - (inRow * 4 - 1)) / 2);
-      k.x = start + (i % per) * 4; k.y = this.strip + r;
+      k.x = start + (i % per) * 4; k.y = this.strip + r; k.off = (i % per) - (inRow - 1) / 2;
     });
+    // each row of slabs stands on the middle of the room, four stones apart, whichever way its row of hexes is staggered
+    const mid = this.ox + ((s.w + 0.5) / 2) * T;
     for (const k of this.carvings) {
-      const gone = buriedAt(k), tx = this.cx(k.x + 1, k.y), ty = this.cy(k.y);
+      const gone = buriedAt(k), tx = k.off === undefined ? this.cx(k.x + 1, k.y) : mid + k.off * 4 * T, ty = this.cy(k.y);
       if (k.shown === undefined) { k.shown = gone ? 0 : 1; k.mx = tx; k.my = ty; }
       k.shown += ((gone ? 0 : 1) - k.shown) * ease;
       if (!gone) { k.mx! += (tx - k.mx!) * ease; k.my! += (ty - k.my!) * ease; }
       if (k.shown < 0.01) { if (gone) { k.mx = tx; k.my = ty; } continue; }
       c.globalAlpha = k.shown;
-      const im = paintedSentence(k.q, Math.round(T), this.blank, pal), mx = k.mx!, cy = k.my!;
-      // a little shadow under the slab, then the slab
-      c.fillStyle = "rgba(10,6,2,0.35)"; c.beginPath(); c.roundRect(mx - im.width / 2 + T * 0.04, cy - im.height / 2 + T * 0.06, im.width, im.height, T * 0.08); c.fill();
-      c.drawImage(im, mx - im.width / 2, cy - im.height / 2);
+      const im = paintedSentence(k.q, Math.round(T), this.blank, this.pal), mx = k.mx!, cy = k.my!;
+      // the bed cut in the stones for it, then the slab set in, its shadow cast by the slab itself (so a chip is a chip)
+      const e = T * 0.03 - T * 0.035;
+      c.fillStyle = "rgba(8,5,2,0.55)"; c.beginPath(); c.roundRect(mx - im.width / 2 + e, cy - im.height / 2 + e, im.width - e * 2, im.height - e * 2, T * 0.1); c.fill();
+      c.save(); c.shadowColor = "rgba(0,0,0,0.5)"; c.shadowBlur = T * 0.06; c.shadowOffsetX = T * 0.015; c.shadowOffsetY = T * 0.03;
+      c.drawImage(im, mx - im.width / 2, cy - im.height / 2); c.restore();
       // the colour-blind aid: the light's mark on the thin line between the sign and the crystal
       if (aid()) colorMark(c, k.q.color, mx - im.width / 2 + T * 1.02, cy, T * 0.12);
     }
@@ -389,14 +411,14 @@ export class RoomView {
 
   /** The hex size the room would have in a box this big (layout's sum, with nothing changed). */
   fitT(w: number, h: number) {
-    const cols = this.s.w + 0.5, rows = (this.s.h - 1 + (this.strip ? this.liveRows() + 1 : 0)) * ROW + HEX_H;
+    const cols = this.s.w + 0.5, rows = (this.s.h - 1 + (this.strip ? this.liveRows() : 0)) * ROW + HEX_H;
     return Math.max(12, Math.floor(Math.min(w / (cols + 0.4), h / (rows + 0.4), h / 6)));
   }
 
   /** Fit the room in this box. When that would make hexes smaller than `least`, the view moves in and follows him instead. */
   layout(x: number, y: number, w: number, h: number, least = 0, dt = 0) {
-    // the carvings' rows, and the plain row of stones under them
-    const need = this.liveRows() + (this.strip ? 1 : 0);
+    // the carvings' rows
+    const need = this.strip ? this.liveRows() : 0;
     this.stripEase = this.stripEase < 0 || !dt ? need : this.stripEase + (need - this.stripEase) * Math.min(1, dt * 6);
     if (Math.abs(this.stripEase - need) < 0.002) this.stripEase = need;
     const cols = this.s.w + 0.5, rows = (this.s.h - 1 + (this.strip ? this.stripEase : 0)) * ROW + HEX_H;
@@ -553,6 +575,7 @@ export class RoomView {
     this.lightMap(now, win);
     b.globalCompositeOperation = "multiply"; b.imageSmoothingEnabled = true; b.drawImage(this.lm, 0, 0, st.width, st.height);
     b.globalCompositeOperation = "destination-in"; b.drawImage(st, 0, 0);
+    if (this.strip) this.stripLayer(c, 0);
     c.drawImage(this.buf, ox - pad, oy - pad);
     // Vyse's torch: warm light spilling over the stone round him, breathing with the flame (the light map can only
     // take light away, so the torch adds its own)
@@ -829,6 +852,7 @@ export class RoomView {
       const [r, gg, bb] = this.air(now);
       c.fillStyle = `rgb(${r - 70 * g + 80 * win},${gg - 66 * g + 85 * win},${bb - 56 * g + 80 * win})`;
     } else c.fillStyle = `rgb(${158 - 70 * g + 80 * win},${146 - 66 * g + 85 * win},${156 - 56 * g + 80 * win})`;
+    this.lmBase = c.fillStyle as string;
     c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = "lighter";
     const o = PAD * LM;

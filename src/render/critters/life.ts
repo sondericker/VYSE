@@ -4,6 +4,11 @@
 import { ANT, agama, ants, centipede, cobra, cricket, fly, gecko, scarab, scorpion, spider, viper, viperTracks } from "./earth";
 import { blinker, drone, eelpede, floater, hexlizard, larva, larvaTrail, nanite, skitter, triskel } from "./alien";
 import { Bug, C, K, Kind, Layer, Pal, Spine, TAU, flickOf, pal } from "./kit";
+import { save } from "../../save";
+
+/** What the "No bugs" setting keeps out of sight: everything with six legs or more, or that crawls like it does. */
+const BUGS = new Set<Kind>(["scarab", "ants", "centipede", "scorpion", "spider", "cricket", "fly", "skitter", "triskel", "eelpede", "larva", "blinker", "nanites"]);
+const hidden = (k: Kind) => !!save.noBugs && BUGS.has(k);
 
 export { Layer };
 export type { Kind, Bug };
@@ -372,7 +377,7 @@ export class Colony {
 
   /** Tracks in the sand and trails of light: under everything. */
   drawMarks(c: C) {
-    for (const b of this.bugs) { if (b.kind === "viper") viperTracks(c, b); else if (b.kind === "larva") larvaTrail(c, b); }
+    for (const b of this.bugs) { if (b.kind === "viper") viperTracks(c, b); else if (b.kind === "larva" && !hidden("larva")) larvaTrail(c, b); }
   }
   /** The cracks people live in. */
   drawCracks(c: C, layer: Layer) {
@@ -389,7 +394,7 @@ export class Colony {
   private rimPal: Pal | null = null;
   draw(c: C, layer: Layer, rim?: { color: string; dx: number; dy: number }) {
     const list = this.order; list.length = 0;
-    for (const b of this.bugs) if (b.layer === layer && (b.alpha > 0.02 || b.kind === "ants" || b.kind === "nanites")) list.push(b);
+    for (const b of this.bugs) if (b.layer === layer && !hidden(b.kind) && (b.alpha > 0.02 || b.kind === "ants" || b.kind === "nanites")) list.push(b);
     list.sort(byY);
     if (rim) {
       // the light along their edges: the same shapes in the light's colour, a little off, under them
