@@ -365,13 +365,15 @@ function verbMark(c: C, col: Color, t: number, lw: number) {
 
 /**
  * The verb crystal. The flat end is cut square, set in a wide gold mount and shines like a window; the other
- * end runs out to a long hot point. Light slides from the flat to the point: the sign soaks in at the base and strikes from the tip.
+ * end runs out to a long hot point. Light slides from the flat to the point: from the thing named, at the base, toward
+ * the word, at the tip.
  */
 export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lw = line(T), asleep = !!e.asleep && !e.awake, own: Color = e.color ?? "red", col: Color = e.awake ?? own, dead = asleep || col === "clear", night = col === "night", t = L.t;
   const rgb: RGB = night ? [74, 56, 122] : col === "clear" ? [176, 206, 216] : BEAM_RGB[col] ?? [205, 235, 240], base = asleep ? mix(rgb, [128, 124, 122], 0.7) : rgb;
-  // its base looks the way it is laid (e.dir) and its tip strikes the other way; a night crystal only strikes
-  const a = ang(e.dir + (L.spin ?? 0)) + (night ? 0 : Math.PI), ca = Math.cos(a), sa = Math.sin(a), lx = -0.55 * ca - 0.83 * sa, ly = 0.55 * sa - 0.83 * ca; // the light, as the crystal sees it
+  // its point looks the way it is laid (e.dir), toward the word it reads, and its flat base toward the thing it names,
+  // so a sentence reads along it like an arrow: ROCK ▷ PUSH. A night crystal only strikes, also along e.dir
+  const a = ang(e.dir + (L.spin ?? 0)), ca = Math.cos(a), sa = Math.sin(a), lx = -0.55 * ca - 0.83 * sa, ly = 0.55 * sa - 0.83 * ca; // the light, as the crystal sees it
   const hum = L.speaks ? 1 : 0, flare = L.formed ?? 0, hx = hum ? Math.sin(t * 41 + e.id) * T * 0.003 : 0;
   const ck = cutK(), tk = traceK(), hk = hullK(), sk = ringK();
   if (e.socket) unit(c, x, y, T, 1, () => {

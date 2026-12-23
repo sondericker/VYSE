@@ -87,8 +87,8 @@ export function drawClause(c: C, q: Clause, x: number, y: number, h: number, t: 
 
 const PAINTS = new Map<string, HTMLCanvasElement>();
 /**
- * One carved sentence as the scribes painted it on three worn stones, read right to left: the sign,
- * a small crystal in the verb's colour with its flat base toward the sign and its tip toward the thing, and the thing.
+ * One carved sentence as the scribes painted it on three worn stones, read left to right: the thing,
+ * a small crystal in the verb's colour with its flat base toward the thing and its tip toward the sign, and the sign.
  * Painted once, then weathered: faded, chipped and cracked.
  */
 export function paintedSentence(q: Clause, T: number, blank: boolean, pal?: Palette): HTMLCanvasElement {
@@ -113,12 +113,12 @@ export function paintedSentence(q: Clause, T: number, blank: boolean, pal?: Pale
   g.beginPath(); g.roundRect(T * 0.13, T * 0.12, W - T * 0.26, H - T * 0.24, r * 0.6);
   g.strokeStyle = "rgba(255,240,205,0.45)"; g.lineWidth = Math.max(1, T * 0.012); g.save(); g.translate(T * 0.008, T * 0.008); g.stroke(); g.restore();
   g.strokeStyle = "rgba(70,45,22,0.55)"; g.stroke();
-  // the words, cut into the face, read right to left: the sign, the crystal and its light, the thing
+  // the words, cut into the face, read left to right: the thing, the crystal and its light, the sign
   const S = Math.round(T * 0.56);
   const put = (w: string, x: number) => g.drawImage(isSign(w)
     ? engrave(S, S, (h) => drawSign(h, w as Sign, S / 2, S / 2, S, "#000"))
     : relief(S, (h) => drawNoun(h, w, S / 2, S / 2, S * 1.02, 0, blank), 0.12), x - S / 2, cy - S / 2);
-  put(q.obj, T * 0.5);
+  put(q.noun, T * 0.5);
   const VW = Math.round(T * 1.2), VH = Math.round(T * 0.36);
   // the crystal and its light, cut last; when the stone takes the floor's colour the light's own colour is kept (inStone)
   const arrow = () => g.drawImage(engrave(VW, VH, (h) => {
@@ -126,10 +126,10 @@ export function paintedSentence(q: Clause, T: number, blank: boolean, pal?: Pale
     h.beginPath(); h.moveTo(-T * 0.17, -T * 0.1); h.lineTo(T * 0.05, -T * 0.1); h.lineTo(T * 0.19, 0); h.lineTo(T * 0.05, T * 0.1); h.lineTo(-T * 0.17, T * 0.1); h.closePath();
     h.globalAlpha = 0.55; h.fill(); h.globalAlpha = 1; h.lineWidth = Math.max(1.5, T * 0.03); h.stroke();
     h.lineCap = "round"; h.setLineDash([T * 0.05, T * 0.05]);
-    h.lineWidth = Math.max(1, T * 0.022); h.beginPath(); h.moveTo(-T * 0.23, 0); h.lineTo(-T * 0.55, 0); h.stroke();
-    h.lineWidth = Math.max(1.5, T * 0.05); h.beginPath(); h.moveTo(T * 0.25, 0); h.lineTo(T * 0.56, 0); h.stroke();
+    h.lineWidth = Math.max(1.5, T * 0.05); h.beginPath(); h.moveTo(-T * 0.23, 0); h.lineTo(-T * 0.55, 0); h.stroke();
+    h.lineWidth = Math.max(1, T * 0.022); h.beginPath(); h.moveTo(T * 0.25, 0); h.lineTo(T * 0.56, 0); h.stroke();
   }, BEAM_RGB[q.color]), T * 1.45 - VW / 2, cy - VH / 2);
-  put(q.noun, T * 2.4);
+  put(q.obj, T * 2.4);
   // the years: chips off the edges and a crack or two
   // a chip is a shallow scoop out of the edge in shadow, with its far lip catching the light (not a hole through the slab)
   g.globalCompositeOperation = "source-atop";
@@ -192,8 +192,8 @@ function inStone(cv: HTMLCanvasElement, pal: Palette) {
 }
 
 /**
- * The words of a floor inlay, as large as one hex allows: the sign on the left and the thing on the right, read right
- * to left as on the wall, and under them the little crystal in its light, its tip toward the thing.
+ * The words of a floor inlay, as large as one hex allows: the thing on the left and the sign on the right, read left
+ * to right as on the wall, and under them the little crystal in its light, its tip toward the sign.
  */
 export function paintedInlay(q: Clause, T: number, blank: boolean): HTMLCanvasElement {
   const key = `inlay|${q.noun}|${q.color}|${q.obj}|${T}|${blank}|${aid() >= 2}`;
@@ -205,15 +205,15 @@ export function paintedInlay(q: Clause, T: number, blank: boolean): HTMLCanvasEl
   const put = (w: string, x: number) => g.drawImage(isSign(w)
     ? engrave(S, S, (h) => drawSign(h, w as Sign, S / 2, S / 2, S, "#000"))
     : relief(S, (h) => drawNoun(h, w, S / 2, S / 2, S * 1.02, 0, blank), 0.12), x - S / 2, iy - S / 2);
-  put(q.obj, W * 0.27);
-  put(q.noun, W * 0.73);
+  put(q.noun, W * 0.27);
+  put(q.obj, W * 0.73);
   const VW = Math.round(T * 0.6), VH = Math.round(T * 0.2), k = 0.55;
   g.drawImage(engrave(VW, VH, (h) => {
     h.translate(VW / 2, VH / 2); h.scale(k, k); h.fillStyle = "#000"; h.strokeStyle = "#000";
     h.beginPath(); h.moveTo(-T * 0.17, -T * 0.1); h.lineTo(T * 0.05, -T * 0.1); h.lineTo(T * 0.19, 0); h.lineTo(T * 0.05, T * 0.1); h.lineTo(-T * 0.17, T * 0.1); h.closePath();
     h.globalAlpha = 0.55; h.fill(); h.globalAlpha = 1; h.lineWidth = Math.max(1.5, T * 0.04); h.stroke();
-    h.lineCap = "round"; h.lineWidth = Math.max(1, T * 0.03); h.beginPath(); h.moveTo(-T * 0.23, 0); h.lineTo(-T * 0.5, 0); h.stroke();
-    h.lineWidth = Math.max(1.5, T * 0.06); h.beginPath(); h.moveTo(T * 0.24, 0); h.lineTo(T * 0.5, 0); h.stroke();
+    h.lineCap = "round"; h.lineWidth = Math.max(1.5, T * 0.06); h.beginPath(); h.moveTo(-T * 0.23, 0); h.lineTo(-T * 0.5, 0); h.stroke();
+    h.lineWidth = Math.max(1, T * 0.03); h.beginPath(); h.moveTo(T * 0.24, 0); h.lineTo(T * 0.5, 0); h.stroke();
   }, BEAM_RGB[q.color]), W / 2 - VW / 2, H * 0.72 - VH / 2);
   if (PAINTS.size > 120) PAINTS.clear();
   PAINTS.set(key, cv);
@@ -961,11 +961,12 @@ export class RoomView {
       if (!q.formed && !plain && !fire) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = (q.half === "base" ? 1 : -1) * now * T * 0.2; }
       this.texture(c, q, [x0, y0, xm, ym, x1, y1], col, a, now, tip ? 0.1 : 0.055, path);
       c.setLineDash([]);
-      // motes run from the object, in at the crystal's base, and out of its tip to the subject
+      // motes run with the arrow: from the thing named, in at the crystal's base, and out of its point to the word
+      // (the engine's halves keep their old names: "tip" is the side toward the thing, "base" the side toward the word)
       if (!plain) {
         const len = [Math.hypot(xm - x0, ym - y0), Math.hypot(x1 - xm, y1 - ym)], tot = len[0] + len[1];
         for (let m = 0; m < 2 && tot > 1; m++) {
-          let u = (now * 0.8 + m * 0.5 + q.src * 0.3) % 1; if (q.half === "base") u = 1 - u;
+          let u = (now * 0.8 + m * 0.5 + q.src * 0.3) % 1; if (q.half === "tip") u = 1 - u;
           const d = u * tot, w = d < len[0] ? [x0 + ((xm - x0) * d) / (len[0] || 1), y0 + ((ym - y0) * d) / (len[0] || 1)] : [xm + ((x1 - xm) * (d - len[0])) / (len[1] || 1), ym + ((y1 - ym) * (d - len[0])) / (len[1] || 1)];
           c.fillStyle = `rgba(255,255,255,${0.85 * a})`; c.beginPath(); c.arc(w[0], w[1], T * (q.formed ? 0.032 : 0.02), 0, TAU); c.fill();
         }
