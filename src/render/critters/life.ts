@@ -382,7 +382,7 @@ export class Colony {
   /** The cracks people live in. */
   drawCracks(c: C, layer: Layer) {
     if (this.ink) return;
-    c.fillStyle = "rgba(14,8,4,0.75)"; c.strokeStyle = "rgba(255,232,190,0.14)"; c.lineWidth = Math.max(0.6, K.px * 0.8);
+    c.fillStyle = "rgba(14,8,4,0.75)"; c.strokeStyle = "rgba(255,232,190,0.14)"; c.lineWidth = K.px * 0.8; // a hair: this is drawn in tile units, where 0.6 would be most of a hex
     for (const k of this.cracks) {
       if (k.layer !== layer) continue;
       c.beginPath(); c.moveTo(k.x - 0.045, k.y + 0.004); c.quadraticCurveTo(k.x - 0.01, k.y - 0.03, k.x + 0.006, k.y - 0.012); c.quadraticCurveTo(k.x + 0.03, k.y - 0.022, k.x + 0.05, k.y + 0.002); c.quadraticCurveTo(k.x, k.y + 0.012, k.x - 0.045, k.y + 0.004); c.fill(); c.stroke();
