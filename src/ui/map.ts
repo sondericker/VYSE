@@ -118,6 +118,9 @@ export class MapScene implements Scene {
   private r = 0;
   private camY = 0;
   private camX = 0;
+  /** Held (RB, or Tab): the view draws back to show the whole pyramid; let go and it comes in again. back eases 0..1. */
+  private wide = false;
+  private back = 0;
   private seek: Way = { x: 0, y: 0, tier: 0 };
   private path: Way[] = [];
   private goal = "";
@@ -162,7 +165,7 @@ export class MapScene implements Scene {
   }
 
   enter() {
-    // ?book=journal (or a page, or turn, grammar, matter) opens the notebook there: for screenshots
+    // ?book=<page> (or rules, scrapbook) opens the notebook there: for screenshots
     const page = bookParam();
     if (page !== undefined && !this.book) this.book = new Notebook(() => (this.book = null), undefined, 0, page);
     // a stair that has just opened. With every floor open (testing) the stairs were never shut, so there is nothing
@@ -187,7 +190,8 @@ export class MapScene implements Scene {
 
   key(code: string, repeat = false) {
     if (this.book) { if (!repeat) this.book.key(code); return; }
-    if (code === "KeyN") { if (!repeat) this.book = new Notebook(() => (this.book = null)); return; }
+    if (code === "KeyN") { if (!repeat) { this.wide = false; this.book = new Notebook(() => (this.book = null)); } return; }
+    if (code === "PageDown") { this.wide = true; return; }
     const rooms = TIERS[this.t].rooms;
     // left and right go the way the doors stand, which on odd floors is against the numbering
     const back = flip(this.t) ? "ArrowRight" : "ArrowLeft", on = flip(this.t) ? "ArrowLeft" : "ArrowRight";
@@ -207,6 +211,8 @@ export class MapScene implements Scene {
     } else if (code === "Enter" || code === "Space") this.play();
     else if (code === "Escape") { audio.sfx("back"); app.go(new TitleScene()); }
   }
+
+  keyUp(code: string) { if (code === "PageDown") this.wide = false; }
 
   /** Where he stops on arriving at a floor: the lowest-numbered room not yet solved (one that is open, if any is),
    *  or the middle of the hall when every room is done. */
@@ -283,7 +289,12 @@ export class MapScene implements Scene {
   }
 
   draw(c: C, w: number, h: number, now: number, dt: number) {
-    const ui = app.u, u = ui * ZOOM;
+    const ui = app.u, near = ui * ZOOM;
+    // drawn back, the whole pyramid fits between the top of the screen and the panels at its foot
+    const room = h - ui * 200 - app.safe.b - app.safe.t, far = Math.min(near, room / (TOTAL + 40), w / (2 * TOTAL * SLOPE + 120));
+    this.back += ((this.wide && !this.book ? 1 : 0) - this.back) * Math.min(1, dt * 7);
+    if (Math.abs(this.back - (this.wide ? 1 : 0)) < 0.002) this.back = this.wide ? 1 : 0;
+    const k = ease(this.back), u = near * Math.pow(far / near, k);
     this.walk(dt);
     const selKey = `${this.t}/${this.r}`;
     if (selKey !== this.selKey) { this.selKey = selKey; if (!this.first) this.selAt = now; }
@@ -291,31 +302,35 @@ export class MapScene implements Scene {
     drawSky(c, w, h, now);
     // the view follows the Seeker up and down the stairs
     // ... but never so low that bare ground fills the screen: the base of the pyramid rests just above the foot band
-    let target = Math.min(this.seek.y - FLOOR + BH / 2, TOTAL - (h * 0.54 - ui * 176) / u);
+    let target = Math.min(this.seek.y - FLOOR + BH / 2, TOTAL - (h * 0.54 - ui * 176) / near);
     // ... and at the top it rises to show the capstone, as far as it can without the Apex's floor going under the
     // panels at the foot of the screen
     {
       const top = TIERS.length - 1, k = clamp01((floorY(top - 1) - this.seek.y) / BH);
-      const apex = Math.max(floorY(top) - (h * 0.54 - ui * 172) / u, Math.min(floorY(top) - FLOOR + BH / 2, (h * 0.46 - ui * 96) / u));
+      const apex = Math.max(floorY(top) - (h * 0.54 - ui * 172) / near, Math.min(floorY(top) - FLOOR + BH / 2, (h * 0.46 - ui * 96) / near));
       target += (apex - target) * k;
     }
     if (this.first) this.camY = target;
     this.camY += (target - this.camY) * Math.min(1, dt * 4.5);
     // a narrow screen shows part of a hall, and slides along it with him
-    const spare = Math.max(0, HALL_MAX + 30 - w / u / 2), aim = Math.max(-spare, Math.min(spare, this.seek.x));
+    const spare = Math.max(0, HALL_MAX + 30 - w / near / 2), aim = Math.max(-spare, Math.min(spare, this.seek.x));
     if (this.first) this.camX = aim;
     this.camX += (aim - this.camX) * Math.min(1, dt * 5);
-    const cx = w / 2 - this.camX * u;
+    // drawn back, the pyramid stands on the ground just above the panels
+    const base = app.safe.t + ui * 10 + room;
+    const camY = this.camY + (TOTAL - (base - h * 0.46) / u - this.camY) * k, camX = this.camX * (1 - k);
+    const cx = w / 2 - camX * u;
     const X = (wx: number) => cx + wx * u;
-    const Y = (wy: number) => h * 0.46 + (wy - this.camY) * u;
+    const Y = (wy: number) => h * 0.46 + (wy - camY) * u;
     const lw = (k: number) => Math.max(1, u * k);
 
     // ---- the mass of the pyramid
-    if (!this.stone || this.stone.u !== u) this.stone = { u, cv: buildStone(u) };
+    // the masonry is cut once at the near size and scaled while the view draws back
+    if (!this.stone || this.stone.u !== near) this.stone = { u: near, cv: buildStone(near) };
     const mass = () => { c.beginPath(); c.moveTo(cx, Y(0)); c.lineTo(X(TOTAL * SLOPE), Y(TOTAL)); c.lineTo(X(-TOTAL * SLOPE), Y(TOTAL)); c.closePath(); };
     c.save(); mass(); c.clip();
     const pat = c.createPattern(this.stone.cv, "repeat")!;
-    pat.setTransform(new DOMMatrix([1, 0, 0, 1, Math.round(cx), Math.round(Y(0))]));
+    pat.setTransform(new DOMMatrix([u / near, 0, 0, u / near, Math.round(cx), Math.round(Y(0))]));
     c.fillStyle = pat; c.fillRect(0, Math.max(0, Y(0)), w, h);
     const mg = c.createLinearGradient(0, Y(0), 0, Y(TOTAL));
     mg.addColorStop(0, "rgba(255,206,140,0.14)"); mg.addColorStop(0.3, "rgba(60,40,20,0.02)"); mg.addColorStop(1, "rgba(4,3,8,0.42)");
@@ -1159,8 +1174,8 @@ export class MapScene implements Scene {
     const rx = w - u * 196;
     c.textAlign = "right"; body(c, u, 18, true); c.fillStyle = "rgba(226,212,184,0.6)";
     fillFit(c, t(tier.blurb), rx, sy + u * 34, Math.max(u * 200, rx - w * 0.45));
-    // i18n: key hints on the map: a key cap, then what it does. STICK and TAP A DOOR are written on key caps (a controller stick; a touch screen); "Title" is the title screen
-    keyHints(c, u, rx, sy + u * 80, (app.input === "pad" ? [[t("STICK"), t("Choose")], [first("pad", "confirm"), t("Go in")], [first("pad", "notebook"), t("Notebook")], [first("pad", "back"), t("Title")]] : app.input === "touch" ? [[t("TAP A DOOR"), t("Go in")]] : [[arrows(), t("Choose")], [first("keys", "confirm"), t("Go in")], [first("keys", "notebook"), t("Notebook")], [first("keys", "back"), t("Title")]]).filter(([k]) => k) as [string, string][], 1, rx - w * 0.47);
+    // i18n: key hints on the map: a key cap, then what it does. STICK and TAP A DOOR are written on key caps (a controller stick; a touch screen); "Title" is the title screen; "Zoom out": held, the map draws back to show the whole pyramid
+    keyHints(c, u, rx, sy + u * 80, (app.input === "pad" ? [[t("STICK"), t("Choose")], [first("pad", "confirm"), t("Go in")], [first("pad", "notebook"), t("Notebook")], [first("pad", "page"), t("Zoom out")], [first("pad", "back"), t("Title")]] : app.input === "touch" ? [[t("TAP A DOOR"), t("Go in")]] : [[arrows(), t("Choose")], [first("keys", "confirm"), t("Go in")], [first("keys", "notebook"), t("Notebook")], [first("keys", "page"), t("Zoom out")], [first("keys", "back"), t("Title")]]).filter(([k]) => k) as [string, string][], 1, rx - w * 0.47);
     this.herald(c, w, h, u, now);
     this.book?.draw(c, w, h, now);
   }

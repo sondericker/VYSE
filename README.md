@@ -20,8 +20,8 @@ Linux PC (x64) and Raspberry Pi (arm64, 64-bit Raspberry Pi OS): get `VYSE-<vers
 `VYSE-<version>-linux-arm64.deb` and install it with `sudo apt install ./VYSE-<version>-linux-<arch>.deb`
 (or double-click it). VYSE appears under Games.
 
-Version 0.2.0 is the hex-floor game: nine floors and 70 chambers, then the Apex. At the back of the notebook,
-Vyse's copies of the temple murals show how the world works, with his notes beside them.
+Version 0.3.0 is the hex-floor game: nine floors and 70 chambers, then the Apex. The notebook's Rules pages are
+VYSE's own notes on the colours of light, which word wins, and what he has seen happen, filled in room by room.
 
 ## The design
 
@@ -43,9 +43,9 @@ npm run dist:mac   # macOS app (run this on a Mac), in release/
 ## Keys
 
 Q E, A D and Z X walk the six ways, as do 7 9, 4 6 and 1 3 on the number pad · W S, 8 2 or the up and down arrows zigzag straight up and down · Space or 5 waits · U or Backspace undoes · Y redoes · R restarts · Tab examines what VYSE faces (right-click any hex too) ·
-N opens the notebook · Esc menu · F full screen. In the notebook's murals, H shows or hides Vyse's notes, = and − or the wheel zoom, the arrows pan, Enter frames a panel.
+N opens the notebook (Tab and PgUp/PgDn turn its pages) · Esc menu · F full screen. On the Rules pages, = and −, the wheel or a click zoom and the arrows look round. On the map, hold Tab to see the whole pyramid.
 Controller: either stick or the d-pad walks, straight up and down included · B undoes · A redoes · Y restarts · X waits · RB examines what VYSE faces · LB opens the notebook ·
-Menu opens the menu. In the murals, RT and LT zoom, the left stick pans and the right stick shows or hides the notes. On phones and tablets there is a pad on the screen, and swipes work too.
+Menu opens the menu. In the notebook LB and RB turn the pages; on the Rules pages RT and LT zoom and the left stick looks round. On the map, hold RB to zoom out to the whole pyramid. On phones and tablets there is a pad on the screen, and swipes work too.
 
 ## Layout
 

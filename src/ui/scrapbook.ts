@@ -138,7 +138,7 @@ export class Scrapbook {
       K(336, 420, 196, 150, -0.025, 25, HEAD.book, DATE.book, BODY.book, "advert");
       N(388, 576, 150, 0, -0.12, NOTE.perring, 17);
       // the right page: the night of the gunpowder
-      N(500, 50, 300, 36, -0.01, NOTE.caviglia);
+      N(500, 76, 300, 36, -0.01, NOTE.caviglia);
       K(600, 104, 236, 196, -0.02, 13, HEAD.powder, DATE.powder, BODY.powder);
       sketch(c, u, X(870), Y(112));
       K(612, 330, 236, 170, 0.02, 14, HEAD.four, DATE.four, BODY.four);

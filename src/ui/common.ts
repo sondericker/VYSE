@@ -190,9 +190,10 @@ export function fillFit(c: C, text: string, x: number, y: number, max: number) {
 const NO_START = /^[、。，．！？：；）」』】〉》”’・ー…]/;
 /**
  * A line of text broken into lines no wider than `max`, with the canvas's current font. Words break at spaces;
- * Chinese and Japanese, which have none, may break between any two characters.
+ * Chinese and Japanese, which have none, may break between any two characters. The first line may be given a width
+ * of its own (`first`), for a line that starts after a lead.
  */
-export function wrapLines(c: C, text: string, max: number): string[] {
+export function wrapLines(c: C, text: string, max: number, first = max): string[] {
   // pieces, each with whether a space came before it
   const parts: { s: string; sp: boolean }[] = [];
   for (const m of text.matchAll(/([^\S\u00a0\u202f]*)((?:[^\s]|[\u00a0\u202f])+)/g)) {
@@ -210,7 +211,7 @@ export function wrapLines(c: C, text: string, max: number): string[] {
   let line = "";
   for (const p of parts) {
     const next = line ? line + (p.sp ? " " : "") + p.s : p.s;
-    if (line && c.measureText(next).width > max) { out.push(line); line = p.s; } else line = next;
+    if (line && c.measureText(next).width > (out.length ? max : first)) { out.push(line); line = p.s; } else line = next;
   }
   if (line) out.push(line);
   return out;

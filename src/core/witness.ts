@@ -1,6 +1,5 @@
 // What the player has just watched the world do: the rules of the order of things seen at work in one turn, for
-// the murals at the back of the notebook (src/ui/journal-order.ts). Pure: no drawing, no saving. The triggers are
-// those of scratch/agents/journal/SPEC.md section 3 (its detect.mts is the reference this was copied from).
+// tools/sentences-harvest.ts, which lists what each room shows for the notebook's Rules. Pure: no drawing, no saving.
 import type { State, Ent, Event, Input, Ref, Sentence } from "./sim";
 import { natureOf, isPush, isSolid, isTall, bodyTall, isFlat, landing, buried, entsAt, has, tileAt, GRILLE, LINTEL } from "./sim";
 import { Q, NOUN_KIND, isSign } from "./words";

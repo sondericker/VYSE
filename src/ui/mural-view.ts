@@ -1,11 +1,11 @@
-// A window onto a mural: zoom and pan over content of any size, eased, with the inputs that drive it (wheel, drag,
-// pinch, sticks, keys) and "frame this rect" for stepping from scene to scene. Today it looks at one spread of the
-// notebook's murals (src/ui/journal.ts); the same piece is meant for the big wall, a single mural many spreads wide.
+// A window onto a page: zoom and pan over content of any size, eased, with the inputs that drive it (wheel, drag,
+// pinch, sticks, keys) and "frame this rect". Today it looks at one spread of the notebook's Rules (src/ui/rules.ts),
+// so the writing can be brought close.
 //
 // It holds no pictures and draws nothing: the owner draws, using the transform (sx = vx + (x - ox) * s) and the
 // visible rect it hands out, so off-screen panels can be skipped. Content is in its own units (book units for the
 // notebook); the view is in screen pixels.
-import type { Rect } from "./journal-order";
+export interface Rect { x: number; y: number; w: number; h: number }
 
 export interface View { /** Screen pixels per content unit. */ s: number; /** Content point at the view's top-left. */ ox: number; oy: number }
 

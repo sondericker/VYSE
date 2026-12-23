@@ -2508,19 +2508,3 @@ export function stairGuardian(n: number, alien: number, wall: string, H: number,
   GUARDS.set(key, gd);
   return gd;
 }
-
-// ------------------------------------------------------------------------------------------------ lent out
-// The same painters, lent to the order-of-things murals at the back of the notebook (src/render/journal.ts), so its
-// people, beasts and borders are the halls' own. There they paint in book units on the notebook's plaster.
-export type MuralG = G;
-export type MuralWho = Who;
-/** A painter's kit on canvas `c`: `w` how strange (0, the bottom of the pyramid), `lw` the line in the canvas's units. */
-export function muralTools(c: C, o: { w?: number; lw?: number; seed?: number; wall?: string } = {}): G {
-  const w = o.w ?? 0;
-  return { c, gl: null, w, P: paints(w, o.wall ?? "#e4d1a6"), lw: o.lw ?? 0.7, R: rng(o.seed ?? 1), u: 1, skip: [] };
-}
-export const MURAL = {
-  person, boat, water, papyrus, bird, fish, wingedSun, kheker, blocks, groundLine, offeringTable, throne,
-  falcon, falconSpread, bastet, catSphinx, catWalk, catSleep, ibis, cobra, croc, scarab, vulture, baboon, hippo, recumbent,
-  ba, uraei, wedjats, fill, tube, frame, paints, column, sign,
-};

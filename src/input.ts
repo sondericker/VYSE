@@ -51,9 +51,8 @@ export const ACTIONS: Action[] = [
   { id: "page", label: tk("Next notebook page"), ctx: "menu", code: "PageDown", keys: ["Tab", "PageDown"], pad: ["b5"], group: tk("Menus"), once: true },
   { id: "pageback", label: tk("Previous notebook page"), ctx: "menu", code: "PageUp", keys: ["PageUp"], pad: ["b4"], group: tk("Menus"), once: true },
   { id: "clear", label: tk("Clear a binding"), ctx: "menu", code: "Clear", keys: ["Delete", "Backspace"], pad: ["b3"], group: tk("Menus"), once: true },
-  { id: "notes", label: tk("Notebook murals: notes on or off"), ctx: "menu", code: "Notes", keys: ["KeyH"], pad: ["b11"], group: tk("Menus"), once: true },
-  { id: "zoomin", label: tk("Notebook murals: zoom in"), ctx: "menu", code: "ZoomIn", keys: ["Equal", "NumpadAdd"], pad: ["b7"], group: tk("Menus") },
-  { id: "zoomout", label: tk("Notebook murals: zoom out"), ctx: "menu", code: "ZoomOut", keys: ["Minus", "NumpadSubtract"], pad: ["b6"], group: tk("Menus") },
+  { id: "zoomin", label: tk("Notebook: zoom in"), ctx: "menu", code: "ZoomIn", keys: ["Equal", "NumpadAdd"], pad: ["b7"], group: tk("Menus") },
+  { id: "zoomout", label: tk("Notebook: zoom out"), ctx: "menu", code: "ZoomOut", keys: ["Minus", "NumpadSubtract"], pad: ["b6"], group: tk("Menus") },
   { id: "full", label: tk("Full screen"), ctx: "both", code: "Fullscreen", keys: ["KeyF"], pad: [], group: tk("Menus"), once: true },
 ];
 export const ACTION: Record<string, Action> = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));

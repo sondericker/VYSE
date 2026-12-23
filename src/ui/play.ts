@@ -3,7 +3,7 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { LevelDef, buildState } from "../core/level";
 import { DIR_OF, Dir, stepX, stepY } from "../core/hex";
-import { Event, Input, State, clone, has, isFlat, stateKey, step, tileAt } from "../core/sim";
+import { Input, State, clone, has, isFlat, stateKey, step, tileAt } from "../core/sim";
 import { Color, Q, isSign } from "../core/words";
 import { Tier, tierOf } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
@@ -13,17 +13,11 @@ import { C, Menu, MenuItem, Scene, body, drawSky, fillFit, fit, ornament, spaced
 import { t, t as tl, tk, upper } from "../i18n";
 import { EndScene } from "./end";
 import { MapScene } from "./map";
-import { Notebook, bookParam, freshPage, meet } from "./notebook";
-import { standing, witness } from "../core/witness";
-import { fill } from "./journal-order";
+import { Notebook, bookParam, meet } from "./notebook";
+import { rulesFresh } from "./rules";
 import { Examine, ExamineTarget } from "./examine";
 import { TouchPad, icon } from "./touch";
 import { Device, binds, short } from "../input";
-
-/** The rules seen at work in a step, never letting a fault in the watching stop the game. */
-function witnessed(before: State, after: State, ev: Event[], input: Input, still: boolean): string[] {
-  try { return witness(before, after, ev, input, still); } catch (e) { console.warn("journal: witness", e); return []; }
-}
 
 /** Six ways: Q E, A D, Z X and the number pad. W and S, and the up and down arrows, zigzag straight up and down a column. */
 const MOVE: Record<string, Dir> = {
@@ -93,8 +87,6 @@ export class PlayScene implements Scene {
   private worker: Worker | null = null;
   private asked = 0;
   private freshSign = false;
-  /** A rule of the world has just been seen at work and painted into the notebook's murals, not yet looked at. */
-  private freshOrder = false;
   /** Six ways while he walks; plain up and down while a menu is open. */
   /** Walking controls only while nothing lies over the room: the notebook and the viewer take the menus' (B shuts them). */
   get hex() { return !this.menu && !this.book; }
@@ -164,11 +156,10 @@ export class PlayScene implements Scene {
   }
   enter() {
     this.startAt = this.bornAt = app.now; audio.setMood("room"); audio.sfx("enter");
-    this.witnessStanding();
     // ?examine=X,Y opens Examine on that hex at once: for screenshots and checks
     const q = new URLSearchParams(location.search).get("examine");
     if (q) { const [x, y] = q.split(",").map(Number); if (!Number.isNaN(x) && !Number.isNaN(y)) this.examineAt(x, y); }
-    // ?book=journal (or a page, or turn, grammar, matter) opens the notebook there
+    // ?book=<page> (or rules) opens the notebook there
     const page = bookParam();
     if (page !== undefined) this.openBook(page);
   }
@@ -184,9 +175,7 @@ export class PlayScene implements Scene {
     const k0 = stateKey(this.s);
     const doors = this.doorKey();
     const ev = step(this.s, input);
-    const still = input !== "wait" && stateKey(this.s) === k0 && !this.s.won;
-    this.witness(fill(witnessed(before, this.s, ev, input, still)), quiet);
-    if (still) {
+    if (input !== "wait" && stateKey(this.s) === k0 && !this.s.won) {
       // nothing gave way: no turn passes
       const bumps = ev.filter((e) => e.t === "bump");
       this.s = before; this.view.setState(this.s);
@@ -224,21 +213,6 @@ export class PlayScene implements Scene {
     }
   }
 
-  /** What the player has just watched the world do, painted into the notebook's murals: once seen is enough. */
-  private witness(fresh: string[], quiet: boolean) {
-    if (!fresh.length) return;
-    storeSave();
-    this.freshOrder = true;
-    if (!quiet) audio.sfx("inscribe");
-  }
-
-  /** What a room shows standing as he comes in: a carving in force is seen on entering. */
-  private witnessStanding() {
-    let ids: string[] = [];
-    try { ids = standing(this.s); } catch (e) { console.warn("journal: standing", e); }
-    this.witness(fill(ids), true);
-  }
-
   private finish() {
     const best = save.solved[this.def.id];
     if (best === undefined || this.moves < best) save.solved[this.def.id] = this.moves;
@@ -247,10 +221,10 @@ export class PlayScene implements Scene {
     storeSave();
   }
 
-  /** The notebook, open where there is something new: a new sign on its page, else fresh paint in the murals. */
+  /** The notebook, open at a page asked for, or at its first page. */
   private openBook(page?: number) {
-    const at = page ?? (this.freshSign ? 0 : this.freshOrder ? freshPage() ?? 0 : 0);
-    this.freshSign = this.freshOrder = false; this.inspect = false;
+    const at = page ?? 0;
+    this.freshSign = false; this.inspect = false;
     this.book = new Notebook(() => (this.book = null), { id: this.def.id, ents: this.s.ents }, this.view.alien, at);
   }
 
@@ -475,8 +449,9 @@ export class PlayScene implements Scene {
     // the pad on the glass has the rest
     if (!touch) for (const [i, [code, ic]] of ([["KeyR", "reset"], ["KeyU", "undo"], ["KeyN", "book"]] as const).entries()) this.buttons.push({ x: bx(i + 1), y: sa.t + u * 14 + br, r: br, code, icon: ic });
     for (const b of this.buttons) this.button(c, b, u);
-    if (this.glassUp) this.glass.draw(c, this.freshSign || this.freshOrder ? "KeyN" : undefined, now);
-    if ((this.freshSign || this.freshOrder) && !touch) { const b = this.buttons[3]; c.fillStyle = "#ff8a5a"; c.beginPath(); c.arc(b.x + b.r * 0.75, b.y - b.r * 0.75, u * (5 + Math.sin(now * 4)), 0, 6.283); c.fill(); }
+    const fresh = this.freshSign || rulesFresh();
+    if (this.glassUp) this.glass.draw(c, fresh ? "KeyN" : undefined, now);
+    if (fresh && !touch) { const b = this.buttons[3]; c.fillStyle = "#ff8a5a"; c.beginPath(); c.arc(b.x + b.r * 0.75, b.y - b.r * 0.75, u * (5 + Math.sin(now * 4)), 0, 6.283); c.fill(); }
     // ---- the scribe, if he has been asked for: after ten minutes, a ring on the hex to try next
     const me = s.ents.find((e) => !e.dead && has(e, Q.I));
     if (save.scribe && !s.won && me && this.nudge !== undefined && this.nudge !== "wait" && now - this.startAt > 600) {

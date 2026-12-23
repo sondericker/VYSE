@@ -76,8 +76,7 @@ const letter = (ch: string) => {
 };
 /** A line made strange but readable, about a third longer, with its placeholders left alone. */
 function pseudo(en: string): string {
-  // placeholders, and the murals' [colour VERB] and <NOUN> tokens (src/ui/journal-notes.ts), stay as they are
-  const out = en.split(/(\{[^{}]*\}|\[[a-z ]*[A-Z ]+\]|<[A-Z]+>)/).map((p, i) => (i % 2 ? p : [...p].map(letter).join(""))).join("");
+  const out = en.split(/(\{[^{}]*\})/).map((p, i) => (i % 2 ? p : [...p].map(letter).join(""))).join("");
   const pad = Math.max(1, Math.round(en.length * 0.35));
   const filler = PSEUDO === "xxr" ? "лорем ипсум долор сит амет " : PSEUDO === "xxj" ? "ロレムイプスムドロルシタメト" : "ŀöŕéɱ îþšüɱ đöŀöŕ šîŧ àɱéŧ ";
   const said = "⟦" + out + " " + filler.repeat(Math.ceil(pad / filler.length)).slice(0, pad).trim() + "⟧";

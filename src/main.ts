@@ -3,7 +3,6 @@ import "@fontsource/cinzel/600.css";
 import "@fontsource/cinzel/700.css";
 import "@fontsource/cormorant-garamond/500.css";
 import "@fontsource/cormorant-garamond/500-italic.css";
-// VYSE's hand on the journal murals: heavier, so it holds over painted plaster (src/ui/journal-notes.ts)
 import "@fontsource/cormorant-garamond/600-italic.css";
 import "@fontsource/cormorant-garamond/700-italic.css";
 import "@fontsource/cormorant-garamond/700.css";

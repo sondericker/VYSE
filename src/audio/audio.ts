@@ -399,8 +399,6 @@ export class AudioEngine {
       case "melt": this.burst(t, 0.45, 0.16, 3800, 1500, 0.6, "bandpass", S, 0.1); break;
       case "select": this.pluck(note(4, 1), t, 0.14, S, 0.55, 1800); this.pluck(note(7, 1), t + 0.05, 0.08, S, 0.6, 2200, "sine"); break;
       case "move": this.pluck(note(0, 2), t, 0.13, S, 0.16, 2400, "sine"); this.burst(t, 0.03, 0.02, 3000, 2000, 2); break;
-      // a rule of the world seen at work, painted into the notebook's murals: a soft brush stroke and a high bell, after the step's own sounds
-      case "inscribe": this.burst(t + 0.22, 0.32, 0.05, 2600, 1400, 0.7, "bandpass", S, 0.12); this.pluck(note(7, 2), t + 0.3, 0.05, S, 1.4, 3200, "sine"); this.pluck(note(11, 2), t + 0.42, 0.035, S, 1.6, 3600, "sine"); break;
       case "on": this.pluck(note(2, 1), t, 0.1, S, 0.3, 2000, "sine"); this.pluck(note(4, 1), t + 0.06, 0.11, S, 0.45, 2200, "sine"); break;
       case "off": this.pluck(note(4, 1), t, 0.1, S, 0.3, 1600, "sine"); this.pluck(note(1, 1), t + 0.06, 0.1, S, 0.45, 1300, "sine"); break;
       case "enter": {
