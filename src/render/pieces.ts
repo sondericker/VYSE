@@ -15,6 +15,13 @@ import { C, Look, OUT, RGB, TAU, drawFlame, glint, glow, hash, outline, rr, shad
 export const art = { alien: 0, apex: new Set<string>() };
 /** 0 below the Crystal Sanctum, rising to 1 there: how far a piece is made by the builders rather than the Egyptians. */
 const made = () => ease(0.45, 0.6, art.alien);
+/** The pieces go the way the walls go, by degrees. A crystal is cut and fitted in gold on the first floors; machined,
+ *  with fine traces etched along it, by the Barque; the builders' own, held in their hull metal, from the Sleepers up.
+ *  Bronze fittings (rings, clamps, frames, hoods) turn to hull metal with a seam of their light about the Sanctum. */
+const cutK = () => ease(0.04, 0.16, art.alien), traceK = () => ease(0.3, 0.52, art.alien), hullK = () => ease(0.6, 0.85, art.alien), ringK = () => ease(0.4, 0.62, art.alien);
+/** Bronze given way to the builders' metal, k of the way. */
+const metal = (bronze: string, hull: string, k: number) => (k <= 0 ? bronze : k >= 1 ? hull : rgba(mix(parse(bronze), parse(hull), k), 1));
+const SEAM: RGB = [80, 235, 220];
 
 /** A pointy-topped hexagon of width w. */
 export function hexPath(c: C, x: number, y: number, w: number) {
@@ -252,7 +259,9 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   if (up) glow(c, x, y - T * 0.1, T * 0.85, [255, 216, 120], 0.34 + 0.08 * pu);
   unit(c, x, y, T, 1, () => {
     // a kerb of dressed stone, then the dark of the shaft
-    shape(c, HEX(0.93), up ? grad(c, -0.4, -0.5, 0.4, 0.5, "#fff0bd", "#d9a852", "#94682c") : grad(c, -0.4, -0.5, 0.4, 0.5, "#cdb78c", "#97835f", "#66563c"), lw * 0.8);
+    const k = ringK();
+    shape(c, HEX(0.93), up ? grad(c, -0.4, -0.5, 0.4, 0.5, metal("#fff0bd", "#e6f2fa", k * 0.8), metal("#d9a852", "#9fb0c8", k * 0.8), metal("#94682c", "#3a4558", k * 0.8)) : grad(c, -0.4, -0.5, 0.4, 0.5, metal("#cdb78c", "#8e9fb6", k), metal("#97835f", "#4b586e", k), metal("#66563c", "#1a212d", k)), lw * 0.8, k > 0.5 ? "#06080d" : OUT);
+    if (k > 0) { c.strokeStyle = rgba(SEAM, k * (up ? 0.7 + 0.2 * pu : 0.45)); c.lineWidth = lw * 0.55; c.stroke(D(HEX(0.85))); }
     const well = D(HEX(0.76)); c.fillStyle = "#130b05"; c.fill(well);
     c.save(); c.clip(well);
     if (up) { c.fillStyle = grad(c, 0, -0.46, 0, 0.1, "#fffbe6", "#ffdc86", "#a8641e"); c.fillRect(-0.5, -0.5, 1, 0.6); }
@@ -332,6 +341,9 @@ const FACETS: { p: Pt[]; n: [number, number]; up: number }[] = [
   { p: [[0.035, -0.07], [0.46, 0], [0.035, 0.07]], n: [0.6, 0], up: 0.36 },
 ];
 const BODY = "M-.35 -.215L.07 -.185L.46 0L.07 .185L-.35 .215Z";
+/** The traces the builders etched in a crystal, and the pads at their ends: on its faces, never across its middle. */
+const TRACE = "M-.31 -.16H-.17L-.12 -.12H.02M-.31 .16H-.17L-.12 .12H.02M-.24 -.16V-.198M-.24 .16V.198M-.06 -.12L-.025 -.09M-.06 .12L-.025 .09";
+const PADS: Pt[] = [[0.02, -0.12], [0.02, 0.12], [-0.025, -0.09], [-0.025, 0.09]];
 
 /** A verb's own texture, so that no one needs to tell red from green: drawn along the crystal's top. */
 function verbMark(c: C, col: Color, t: number, lw: number) {
@@ -361,11 +373,13 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   // its base looks the way it is laid (e.dir) and its tip strikes the other way; a night crystal only strikes
   const a = ang(e.dir + (L.spin ?? 0)) + (night ? 0 : Math.PI), ca = Math.cos(a), sa = Math.sin(a), lx = -0.55 * ca - 0.83 * sa, ly = 0.55 * sa - 0.83 * ca; // the light, as the crystal sees it
   const hum = L.speaks ? 1 : 0, flare = L.formed ?? 0, hx = hum ? Math.sin(t * 41 + e.id) * T * 0.003 : 0;
+  const ck = cutK(), tk = traceK(), hk = hullK(), sk = ringK();
   if (e.socket) unit(c, x, y, T, 1, () => {
-    // held: a bronze ring let into the floor
-    shape(c, HEX(0.94), grad(c, -0.4, -0.5, 0.4, 0.5, "#f1cb78", "#a9762f", "#6b4719"), lw * 0.8);
-    c.fillStyle = "#3a2a18"; c.fill(D(HEX(0.78))); c.strokeStyle = OUT; c.lineWidth = lw * 0.7; c.stroke(D(HEX(0.78))); c.strokeStyle = "rgba(255,244,210,0.65)"; c.lineWidth = lw * 0.45; c.stroke(D("M-.44 .23V-.254L0 -.508L.44 -.254"));
-    for (let k = 0; k < 6; k++) { const q = ang(k) + Math.PI / 6; dot(c, Math.cos(q) * 0.495, Math.sin(q) * 0.495, 0.026, "#6b4719"); dot(c, Math.cos(q) * 0.495 - 0.004, Math.sin(q) * 0.495 - 0.005, 0.018, "#ffe3a0"); }
+    // held: a bronze ring let into the floor; higher up, the builders' ring of hull metal with a seam of their light
+    shape(c, HEX(0.94), grad(c, -0.4, -0.5, 0.4, 0.5, metal("#f1cb78", "#a9b8cc", sk), metal("#a9762f", "#55657c", sk), metal("#6b4719", "#232c3b", sk)), lw * 0.8, sk > 0.5 ? "#06080d" : OUT);
+    c.fillStyle = metal("#3a2a18", "#0b1018", sk); c.fill(D(HEX(0.78))); c.strokeStyle = OUT; c.lineWidth = lw * 0.7; c.stroke(D(HEX(0.78))); c.strokeStyle = sk > 0.5 ? "rgba(214,232,246,0.5)" : "rgba(255,244,210,0.65)"; c.lineWidth = lw * 0.45; c.stroke(D("M-.44 .23V-.254L0 -.508L.44 -.254"));
+    if (sk > 0) { c.strokeStyle = rgba(SEAM, sk * (0.5 + 0.2 * Math.sin(t * 1.4 + e.id))); c.lineWidth = lw * 0.5; c.stroke(D(HEX(0.86))); }
+    for (let k = 0; k < 6; k++) { const q = ang(k) + Math.PI / 6, px = Math.cos(q) * 0.495, py = Math.sin(q) * 0.495; dot(c, px, py, 0.026, metal("#6b4719", "#0b0f17", sk)); dot(c, px - 0.004 * (1 - sk), py - 0.005 * (1 - sk), 0.018, sk > 0.5 ? rgba(SEAM, 0.55 + 0.35 * sk) : "#ffe3a0"); }
   });
   // its colour lies on the floor about it, wide at the flat end and narrow at the point
   if (!dead) {
@@ -386,6 +400,18 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   // depth: the body is clearer in the middle, and flaws hang in it
   c.fillStyle = grad(c, -0.35, 0, 0.46, 0, rgba(WHITE, dead ? 0.12 : 0.24), rgba(WHITE, 0), rgba(WHITE, 0), rgba(WHITE, dead ? 0.15 : 0.55)); c.fillRect(-0.4, -0.25, 0.9, 0.5);
   c.strokeStyle = "rgba(255,255,255,0.32)"; c.lineWidth = lw * 0.35; c.beginPath(); for (let i = 0; i < 3; i++) { const q = -0.26 + hash(e.id * 1.3 + i) * 0.34, r = (hash(e.id * 2.7 + i) - 0.5) * 0.24; c.moveTo(q, r); c.lineTo(q + 0.05, r + 0.05 * (i % 2 ? 1 : -1)); } c.stroke();
+  if (tk > 0) {
+    // machined: fine traces etched along its upper and lower faces, lit faintly in its own colour, clear of the
+    // verb's mark down its middle; while it is awake a pulse runs along them from the flat end toward the point
+    const tc: RGB = asleep ? [206, 204, 198] : night ? [240, 204, 110] : col === "clear" || col === "white" ? [150, 226, 236] : mix(rgb, WHITE, 0.6);
+    c.lineWidth = lw * 0.6; c.strokeStyle = rgba(mix(base, [0, 0, 0], 0.6), 0.6 * tk); c.save(); c.translate(0.007, 0.009); c.stroke(D(TRACE)); c.restore();
+    c.strokeStyle = rgba(tc, (asleep ? 0.32 : dead ? 0.5 : 0.62 + 0.18 * Math.sin(t * 1.7 + e.id)) * tk); c.stroke(D(TRACE));
+    for (const [px, py] of PADS) dot(c, px, py, 0.017, rgba(tc, 0.85 * tk));
+    if (!dead) {
+      const f = (t * 0.42 + hash(e.id * 1.7)) % 1, px = lerp(-0.31, 0.02, f), py = px < -0.17 ? 0.16 : px < -0.12 ? 0.16 - (px + 0.17) * 0.8 : 0.12;
+      for (const sg of [-1, 1]) dot(c, px, sg * py, 0.022, rgba(mix(tc, WHITE, 0.7), tk * Math.sin(f * Math.PI)));
+    }
+  }
   // light sliding along the facets, from the flat to the point
   const sp = hum ? 0.75 : 0.26, ph = (t * sp + hash(e.id) * 3) % (hum ? 1 : 1.7), sx = -0.45 + ph * 1.05, sA = dead ? (asleep ? 0.12 : 0.4) : 0.62;
   if (ph < 1) { c.fillStyle = grad(c, sx - 0.09, 0, sx + 0.09, 0, "rgba(255,255,255,0)", `rgba(255,255,255,${sA})`, "rgba(255,255,255,0)"); c.beginPath(); c.moveTo(sx - 0.05, -0.25); c.lineTo(sx + 0.05, -0.25); c.lineTo(sx + 0.1, 0); c.lineTo(sx + 0.05, 0.25); c.lineTo(sx - 0.05, 0.25); c.lineTo(sx, 0); c.fill(); }
@@ -410,15 +436,43 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   c.strokeStyle = asleep ? rgba(mix(rgb, WHITE, 0.2), 0.35 + 0.3 * Math.sin(t * 1.1 + e.id) ** 2) : night ? "#f0cc6e" : col === "white" ? "rgba(120,96,40,0.9)" : rgba(mix(rgb, [20, 0, 20], 0.62), 0.85);
   verbMark(c, asleep ? own : col, t, lw * 0.95);
   if (night) { c.strokeStyle = "#e2b85c"; c.lineWidth = lw * 0.6; c.stroke(D(BODY)); }
-  // the flat end: a gold mount, wider than the stone, and the bright window in it
-  const gm = (q: number) => rgba(mix([122, 78, 24], [255, 226, 146], clamp(0.5 + 0.5 * q * (ly > 0 ? 1 : -1))), 1);
-  shape(c, "M-.445 -.235Q-.45 -.262 -.42 -.262H-.36Q-.335 -.262 -.335 -.235V.235Q-.335 .262 -.36 .262H-.42Q-.45 .262 -.445 .235Z", asleep ? "#7d705a" : grad(c, 0, -0.26, 0, 0.26, gm(-1), "#dca548", gm(1)), lw * 0.9);
+  if (ck > 0) {
+    // cut and fitted: a band at the shoulder, where the point begins, gold, and hull metal once the builders hold it
+    const band = D("M.07 -.185L.035 -.07V.07L.07 .185");
+    c.strokeStyle = OUT; c.lineWidth = lw * 2.2 * ck; c.stroke(band);
+    c.strokeStyle = asleep ? "#8d8270" : metal("#efc66a", "#8e9fb6", hk); c.lineWidth = lw * 1.2 * ck; c.stroke(band);
+    for (const sg of [-1, 1]) { dot(c, 0.07, sg * 0.185, 0.024 * ck, OUT); dot(c, 0.07, sg * 0.185, 0.016 * ck, hk > 0.5 && !asleep ? rgba(SEAM, 0.95) : "#ffe9b0"); }
+  }
+  if (hk > 0) {
+    c.save(); c.globalAlpha *= Math.min(1, hk * 2.5);
+    // the builders' cradle: a hull-metal rail along each side from the mount to the waist, a seam of their light in it
+    for (const sg of [-1, 1]) {
+      c.save(); c.scale(1, sg);
+      shape(c, "M-.36 -.265L-.03 -.232L-.055 -.2L-.34 -.224Z", grad(c, 0, -0.27, 0, -0.2, "#b6c6dc", "#56647a", "#202836"), lw * 0.7, "#06080d");
+      c.strokeStyle = rgba(SEAM, asleep ? 0.3 : 0.55 + 0.3 * Math.sin(t * 2 + e.id + sg)); c.lineWidth = lw * 0.5; c.stroke(D("M-.32 -.243L-.07 -.219"));
+      c.restore();
+    }
+    // and, highest up, two loose facets that hang off its point, held there by nothing
+    c.restore(); c.save(); c.globalAlpha *= ease(0.72, 0.88, art.alien);
+    if (art.alien > 0.72) for (const sg of [-1, 1]) {
+      const bob = Math.sin(t * 1.3 + e.id * 1.7 + sg) * 0.012;
+      c.save(); c.scale(1, sg); c.translate(0, -bob);
+      shape(c, "M.12 -.232L.29 -.15L.18 -.282Z", rgba(mix(base, WHITE, dead ? 0.12 : 0.3), 0.95), lw * 0.6, night ? "#1b1030" : OUT);
+      c.strokeStyle = rgba(SEAM, asleep ? 0.25 : 0.6); c.lineWidth = lw * 0.4; c.stroke(D("M.14 -.236L.27 -.163"));
+      c.restore();
+    }
+    c.restore();
+  }
+  // the flat end: a gold mount, wider than the stone, and the bright window in it (the builders' is of hull metal)
+  const gm = (q: number) => { const u = clamp(0.5 + 0.5 * q * (ly > 0 ? 1 : -1)); return rgba(mix(mix([122, 78, 24], [255, 226, 146], u), mix([32, 40, 54], [182, 198, 220], u), hk), 1); };
+  shape(c, "M-.445 -.235Q-.45 -.262 -.42 -.262H-.36Q-.335 -.262 -.335 -.235V.235Q-.335 .262 -.36 .262H-.42Q-.45 .262 -.445 .235Z", asleep ? metal("#7d705a", "#5a6270", hk) : grad(c, 0, -0.26, 0, 0.26, gm(-1), metal("#dca548", "#56647a", hk), gm(1)), lw * 0.9, hk > 0.5 ? "#06080d" : OUT);
+  if (hk > 0) { c.strokeStyle = rgba(SEAM, hk * (asleep ? 0.3 : 0.75)); c.lineWidth = lw * 0.5; c.stroke(D("M-.35 -.245V.245")); }
   c.fillStyle = dead ? (asleep ? "#a9a294" : "#e9f6fa") : night ? "#2a1b4d" : "#fffef6"; c.fillRect(-0.424, -0.205, 0.05, 0.41);
 if (!dead && !night) glow(c, -0.42, 0, 0.2, mix(rgb, WHITE, 0.4), 0.5 + 0.4 * flare);
   if (night) glint(c, -0.4, Math.sin(t) * 0.1, 0.03, 0.8, "240,204,110");
   c.restore();
   if (e.socket) for (const q of [-1, 1]) { // two claws hold it by the waist
-    c.save(); c.translate(x, y); c.rotate(a); c.scale(T, T * q); c.lineJoin = "round"; shape(c, "M-.17 .42L-.115 .16Q-.075 .115 -.035 .16L.02 .42Z", "#c8923f", lw * 0.7); c.strokeStyle = "rgba(255,240,196,0.8)"; c.lineWidth = lw * 0.45; c.stroke(D("M-.12 .34L-.08 .17")); c.restore();
+    c.save(); c.translate(x, y); c.rotate(a); c.scale(T, T * q); c.lineJoin = "round"; shape(c, "M-.17 .42L-.115 .16Q-.075 .115 -.035 .16L.02 .42Z", metal("#c8923f", "#6b7a92", sk), lw * 0.7, sk > 0.5 ? "#06080d" : OUT); c.strokeStyle = sk > 0.5 ? rgba(SEAM, 0.75) : "rgba(255,240,196,0.8)"; c.lineWidth = lw * 0.45; c.stroke(D("M-.12 .34L-.08 .17")); c.restore();
   }
   // the point is where the word leaves it
   const tx = x + ca * T * 0.45 + hx, ty = y + sa * T * 0.45;
@@ -616,17 +670,18 @@ export function tablet(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   if (u < 0.9 && !L.icon) for (let i = 0; i < 4; i++) { const gx = x + (hash(n + e.id * 2.3) - 0.5) * T * 0.5 + (hash(i + n) - 0.5) * T * 0.08; c.fillStyle = `rgba(222,196,142,${0.9 * (1 - u)})`; c.beginPath(); c.arc(gx, y + T * (0.36 + 0.13 * u * u * (0.6 + 0.4 * hash(i * 3))), T * 0.011, 0, TAU); c.fill(); }
 }
 export function face(c: C, word: string, x: number, y: number, T: number, t: number, o: { lit?: Color; socket?: boolean; blank?: boolean; id?: number; flat?: boolean; roll?: number } = {}) {
-  const lw = outline(T), sign = isSign(word), w = T * 0.74, h = T * 0.8, r = sign ? T * 0.085 : T * 0.31, x0 = x - w / 2, y0 = y - h / 2, rgb = o.lit ? BEAM_RGB[o.lit] ?? WHITE : WHITE, th = T * 0.07;
+  const k = ringK(), lw = outline(T), sign = isSign(word), w = T * 0.74, h = T * 0.8, r = sign ? T * 0.085 : T * 0.31, x0 = x - w / 2, y0 = y - h / 2, rgb = o.lit ? BEAM_RGB[o.lit] ?? WHITE : WHITE, th = T * 0.07;
   if (!o.flat) shadow(c, x, y + T * 0.1, T, 0.39, 0.36);
   if (o.lit) glow(c, x, y, T * 0.72, rgb, 0.5 + 0.08 * Math.sin(t * 3));
   c.lineJoin = c.lineCap = "round";
   if (o.socket) for (const s of [-1, 1]) for (const q of [-1, 1]) { // bronze clamps at its corners pin it to the floor
-    c.fillStyle = "#a9762f"; c.strokeStyle = OUT; c.lineWidth = lw * 0.8; rr(c, x + s * w * 0.5 - T * 0.06, y + q * h * 0.32 - T * 0.045, T * 0.12, T * 0.1, T * 0.025); c.fill(); c.stroke();
-    c.fillStyle = "#ffe3a0"; c.beginPath(); c.arc(x + s * (w * 0.5 + T * 0.03), y + q * h * 0.32, T * 0.018, 0, TAU); c.fill();
+    c.fillStyle = metal("#a9762f", "#55657c", k); c.strokeStyle = k > 0.5 ? "#06080d" : OUT; c.lineWidth = lw * 0.8; rr(c, x + s * w * 0.5 - T * 0.06, y + q * h * 0.32 - T * 0.045, T * 0.12, T * 0.1, T * 0.025); c.fill(); c.stroke();
+    c.fillStyle = k > 0.5 ? rgba(SEAM, 0.9) : "#ffe3a0"; c.beginPath(); c.arc(x + s * (w * 0.5 + T * 0.03), y + q * h * 0.32, T * 0.018, 0, TAU); c.fill();
   }
   if (!o.flat) { // the thickness of the slab
     c.fillStyle = "rgba(40,24,10,0.6)"; rr(c, x0 - lw * 0.45, y0 - lw * 0.45, w + lw * 0.9, h + th + lw * 0.9, r + lw * 0.45); c.fill();
-    const s = c.createLinearGradient(x0, 0, x0 + w, 0); s.addColorStop(0, "#a88a5e"); s.addColorStop(0.5, "#8c6f48"); s.addColorStop(1, "#6a5034"); c.fillStyle = s; rr(c, x0, y0 + th, w, h, r); c.fill();
+    const s = c.createLinearGradient(x0, 0, x0 + w, 0); s.addColorStop(0, metal("#a88a5e", "#7d8ca4", k)); s.addColorStop(0.5, metal("#8c6f48", "#4b586e", k)); s.addColorStop(1, metal("#6a5034", "#232c3b", k)); c.fillStyle = s; rr(c, x0, y0 + th, w, h, r); c.fill();
+    if (k > 0) { c.strokeStyle = rgba(SEAM, 0.55 * k); c.lineWidth = Math.max(0.8, T * 0.012); c.beginPath(); c.moveTo(x0 + r * 0.6, y0 + h + th * 0.55); c.lineTo(x0 + w - r * 0.6, y0 + h + th * 0.55); c.stroke(); }
   }
   const g = c.createLinearGradient(x0, y0, x0 + w * 0.6, y0 + h);
   g.addColorStop(0, "#eedfba"); g.addColorStop(0.5, "#d9c294"); g.addColorStop(1, "#b99a6b");
@@ -635,6 +690,13 @@ export function face(c: C, word: string, x: number, y: number, T: number, t: num
   // sandstone: grain and pits
   { const id0 = o.id ?? word.length * 5; c.save(); rr(c, x0, y0, w, h, r); c.clip(); c.lineWidth = Math.max(0.6, T * 0.006);
     for (let i = 0; i < 3; i++) { const yy = y0 + h * hash(id0 * 1.3 + i * 4.1); c.strokeStyle = "rgba(120,86,46,0.14)"; c.beginPath(); c.moveTo(x0, yy); c.quadraticCurveTo(x, yy + (hash(i + id0) - 0.5) * T * 0.12, x0 + w, yy + (hash(i * 7 + id0) - 0.5) * T * 0.06); c.stroke(); }
+    if (k > 0) {
+      // up here the stone was cut by the builders: their traces run in from its edges, faint, and stop well short of the words
+      c.strokeStyle = rgba(SEAM, 0.4 * k); c.fillStyle = rgba(SEAM, 0.6 * k); c.lineWidth = Math.max(0.7, T * 0.008); c.beginPath();
+      for (const sx of [-1, 1]) { const ex = x + sx * (w / 2 - T * 0.025); c.moveTo(ex, y - h * 0.28); c.lineTo(ex, y - h * 0.08); c.lineTo(ex - sx * T * 0.02, y - h * 0.04); c.moveTo(ex, y + h * 0.3); c.lineTo(ex, y + h * 0.12); }
+      c.stroke();
+      for (const sx of [-1, 1]) { const ex = x + sx * (w / 2 - T * 0.025); for (const py of [-h * 0.28, h * 0.3]) { c.beginPath(); c.arc(ex, y + py, T * 0.012, 0, TAU); c.fill(); } }
+    }
     c.restore(); }
   // speckle, the same on every visit, and the lit edge
   const id = o.id ?? word.length * 3; c.fillStyle = "rgba(120,84,34,0.22)"; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(x + (hash(id * 3.7 + i) - 0.5) * w * 0.84, y + (hash(id * 1.9 + i * 2.1) - 0.5) * h * 0.84, T * (0.005 + 0.008 * hash(i + id)), 0, TAU); c.fill(); }
@@ -662,29 +724,34 @@ export function face(c: C, word: string, x: number, y: number, T: number, t: num
 
 /** A two-sided bronze mirror, standing on edge. dir is its line, in steps of 30 degrees. In its glass there are stars that aren't in the room. */
 export function mirror(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = line(T), a = ((e.dir + (L.spin ?? 0)) * Math.PI) / 6, ca = Math.cos(a), sa = Math.sin(a), len = 0.4, up = 0.15;
+  const lw = line(T), a = ((e.dir + (L.spin ?? 0)) * Math.PI) / 6, ca = Math.cos(a), sa = Math.sin(a), len = 0.4, up = 0.15, k = ringK();
   unit(c, x, y, T, 1, () => {
     if (e.rail !== undefined) {
       const q = ang(e.rail); c.save(); c.beginPath(); hexPath(c, 0, 0, 1); c.clip(); c.rotate(q); c.lineCap = "butt";
-      c.fillStyle = "rgba(20,12,4,0.55)"; c.fillRect(-0.55, -0.085, 1.1, 0.17); for (let i = -3; i <= 3; i++) { c.fillStyle = "#5a3c1a"; c.fillRect(i * 0.17 - 0.03, -0.085, 0.05, 0.17); }
-      for (const s of [-1, 1]) { c.fillStyle = "#4a3010"; c.fillRect(-0.55, s * 0.062 - 0.024, 1.1, 0.048); c.fillStyle = "#e0b562"; c.fillRect(-0.55, s * 0.062 - 0.018, 1.1, 0.022); } c.restore();
+      c.fillStyle = "rgba(20,12,4,0.55)"; c.fillRect(-0.55, -0.085, 1.1, 0.17); for (let i = -3; i <= 3; i++) { c.fillStyle = metal("#5a3c1a", "#1a212d", k); c.fillRect(i * 0.17 - 0.03, -0.085, 0.05, 0.17); }
+      for (const s of [-1, 1]) { c.fillStyle = metal("#4a3010", "#0b0f17", k); c.fillRect(-0.55, s * 0.062 - 0.024, 1.1, 0.048); c.fillStyle = metal("#e0b562", "#7d8da4", k); c.fillRect(-0.55, s * 0.062 - 0.018, 1.1, 0.022); if (k > 0) { c.fillStyle = rgba(SEAM, 0.6 * k); c.fillRect(-0.55, s * 0.062 - 0.004, 1.1, 0.008); } } c.restore();
     }
     if (e.pivot) {
-      shape(c, "M.3 0A.3 .3 0 1 1 -.3 0A.3 .3 0 1 1 .3 0Z", grad(c, -0.25, -0.25, 0.25, 0.25, "#f1cb78", "#a9762f", "#6b4719"), lw * 0.9); dot(c, 0, 0, 0.225, "#5b3d18");
-      c.strokeStyle = "#ffe3a0"; c.lineWidth = lw * 0.6; c.beginPath(); for (let k = 0; k < 12; k++) { const q = (k * Math.PI) / 6, r = k % 2 ? 0.255 : 0.245; c.moveTo(Math.cos(q) * r, Math.sin(q) * r); c.lineTo(Math.cos(q) * 0.285, Math.sin(q) * 0.285); } c.stroke();
+      shape(c, "M.3 0A.3 .3 0 1 1 -.3 0A.3 .3 0 1 1 .3 0Z", grad(c, -0.25, -0.25, 0.25, 0.25, metal("#f1cb78", "#a9b8cc", k), metal("#a9762f", "#55657c", k), metal("#6b4719", "#232c3b", k)), lw * 0.9, k > 0.5 ? "#06080d" : OUT); dot(c, 0, 0, 0.225, metal("#5b3d18", "#0b1018", k));
+      c.strokeStyle = k > 0.5 ? rgba(SEAM, 0.5 + 0.4 * k) : "#ffe3a0"; c.lineWidth = lw * 0.6; c.beginPath(); for (let k = 0; k < 12; k++) { const q = (k * Math.PI) / 6, r = k % 2 ? 0.255 : 0.245; c.moveTo(Math.cos(q) * r, Math.sin(q) * r); c.lineTo(Math.cos(q) * 0.285, Math.sin(q) * 0.285); } c.stroke();
     }
     // its shadow, its lifted face, its top edge
     const P = (k: number, h: number): Pt => [ca * len * k, sa * len * k - h];
     c.strokeStyle = "rgba(24,12,0,0.3)"; c.lineWidth = 0.13; c.beginPath(); c.moveTo(P(-1, 0)[0] + 0.03, P(-1, 0)[1] + 0.07); c.lineTo(P(1, 0)[0] + 0.03, P(1, 0)[1] + 0.07); c.stroke();
     const [ax, ay] = P(-1, -0.03), [bx, by] = P(1, -0.03), pane = new Path2D(`M${ax} ${ay}L${bx} ${by}L${bx} ${by - up}L${ax} ${ay - up}Z`);
-    c.strokeStyle = OUT; c.lineWidth = 0.085 + lw * 2; c.stroke(pane); c.strokeStyle = grad(c, ax, ay - up, bx, by, "#ffe09a", "#c78f3e", "#7c5320"); c.lineWidth = 0.085; c.stroke(pane);
+    c.strokeStyle = OUT; c.lineWidth = 0.085 + lw * 2; c.stroke(pane); c.strokeStyle = grad(c, ax, ay - up, bx, by, metal("#ffe09a", "#b6c6dc", k), metal("#c78f3e", "#56647a", k), metal("#7c5320", "#202836", k)); c.lineWidth = 0.085; c.stroke(pane);
     c.fillStyle = grad(c, ax, ay - up, bx, by, "#16264a", "#3d6d8f", "#cdeef2", "#2f5b80", "#0f1c3a"); c.fill(pane); c.strokeStyle = "rgba(20,12,4,0.8)"; c.lineWidth = lw * 0.5; c.stroke(pane);
     c.save(); c.clip(pane);
     for (let i = 0; i < 7; i++) { const u = (hash(i * 2.7 + e.id) + L.t * 0.02) % 1, q = P(u * 2 - 1, 0.1 * hash(i * 5.1) - 0.01); dot(c, q[0], q[1], 0.007 + 0.006 * hash(i), `rgba(255,255,255,${0.5 + 0.5 * Math.sin(L.t * 2 + i * 2)})`); }
+    if (k > 0) {
+      // the builders' glass: a fine grid in it, and a line of their light that scans across now and then
+      c.strokeStyle = rgba(SEAM, 0.22 * k); c.lineWidth = lw * 0.35; c.beginPath(); for (let i = 1; i < 6; i++) { const q0 = P(i / 3 - 1, -0.03), q1 = P(i / 3 - 1, up - 0.03); c.moveTo(q0[0], q0[1]); c.lineTo(q1[0], q1[1]); } c.stroke();
+      const sc = (L.t * 0.3 + hash(e.id * 2.1)) % 1.6; if (sc < 1) { const q0 = P(sc * 2 - 1, -0.03), q1 = P(sc * 2 - 1, up - 0.03); c.strokeStyle = rgba(SEAM, 0.6 * k * Math.sin(sc * Math.PI)); c.lineWidth = lw * 0.7; c.beginPath(); c.moveTo(q0[0], q0[1]); c.lineTo(q1[0], q1[1]); c.stroke(); }
+    }
     const sh = ((L.t * 0.16 + hash(e.id)) % 1) * 3 - 1.5, g0 = P(sh, 0.06); c.fillStyle = "rgba(255,255,255,0.55)"; c.beginPath(); c.moveTo(g0[0] - 0.03, g0[1] + 0.2); c.lineTo(g0[0] + 0.02, g0[1] + 0.2); c.lineTo(g0[0] + 0.07, g0[1] - 0.2); c.lineTo(g0[0] + 0.02, g0[1] - 0.2); c.fill(); c.restore();
     // the line itself: what the light turns on, plain at any size
-    c.strokeStyle = OUT; c.lineWidth = 0.075 + lw; c.beginPath(); c.moveTo(ax, ay - up); c.lineTo(bx, by - up); c.stroke(); c.strokeStyle = grad(c, ax, ay - up, bx, by - up, "#ffe9ae", "#e0ae55", "#a8742c"); c.lineWidth = 0.068; c.stroke(); c.strokeStyle = "rgba(255,252,232,0.9)"; c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(ax, ay - up - 0.014); c.lineTo(bx, by - up - 0.014); c.stroke();
-    for (const [qx, qy] of [[ax, ay - up], [bx, by - up]]) { dot(c, qx, qy, 0.056 + lw * 0.6, OUT); dot(c, qx, qy, 0.05, "#cf9640"); dot(c, qx - 0.013, qy - 0.015, 0.021, "#fff0c0"); }
+    c.strokeStyle = OUT; c.lineWidth = 0.075 + lw; c.beginPath(); c.moveTo(ax, ay - up); c.lineTo(bx, by - up); c.stroke(); c.strokeStyle = grad(c, ax, ay - up, bx, by - up, metal("#ffe9ae", "#d4e2f2", k), metal("#e0ae55", "#8e9fb6", k), metal("#a8742c", "#3a4558", k)); c.lineWidth = 0.068; c.stroke(); c.strokeStyle = rgba(mix([255, 252, 232], [170, 255, 246], k), 0.9); c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(ax, ay - up - 0.014); c.lineTo(bx, by - up - 0.014); c.stroke();
+    for (const [qx, qy] of [[ax, ay - up], [bx, by - up]]) { dot(c, qx, qy, 0.056 + lw * 0.6, OUT); dot(c, qx, qy, 0.05, metal("#cf9640", "#3a4558", k)); dot(c, qx - 0.013 * (1 - k), qy - 0.015 * (1 - k), 0.021, k > 0.5 ? rgba(SEAM, 0.9) : "#fff0c0"); }
   });
 }
 
@@ -737,11 +804,14 @@ export function glassware(c: C, e: Ent, x: number, y: number, T: number, L: Look
 /** A lamp on a stand: a flame in a gold hood, open on the side its light goes. */
 export function torch(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lw = line(T), rgb = BEAM_RGB[e.color ?? "white"], a = ang(e.dir + (L.spin ?? 0)), ux = Math.cos(a), uy = Math.sin(a), fl = 0.9 + 0.1 * Math.sin(L.t * 14 + e.id), away = uy < -0.1; shadow(c, x, y, T, 0.34, 0.36);
+  const k = ringK();
   unit(c, x, y, T, 1, () => {
-    c.save(); c.translate(0, 0.13); c.scale(1, 0.86); plinth(c, T, 0.66, e.dir + (L.spin ?? 0), ["#e2c48a", "#a88652", "#6a4f2a"], "#ffd977"); c.restore();
-    shape(c, "M-.06 .16L-.035 -.05H.035L.06 .16Z", grad(c, -0.06, 0, 0.06, 0, "#f1cb78", "#a9762f", "#6b4719"), lw * 0.8);
+    c.save(); c.translate(0, 0.13); c.scale(1, 0.86); plinth(c, T, 0.66, e.dir + (L.spin ?? 0), [metal("#e2c48a", "#9fb0c8", k), metal("#a88652", "#4b586e", k), metal("#6a4f2a", "#1a212d", k)], "#ffd977");
+    if (k > 0) { c.strokeStyle = rgba(SEAM, 0.5 * k); c.lineWidth = lw * 0.5; c.stroke(D(HEX(0.56))); }
+    c.restore();
+    shape(c, "M-.06 .16L-.035 -.05H.035L.06 .16Z", grad(c, -0.06, 0, 0.06, 0, metal("#f1cb78", "#a9b8cc", k), metal("#a9762f", "#55657c", k), metal("#6b4719", "#232c3b", k)), lw * 0.8);
     c.translate(0, -0.12);
-    c.save(); c.rotate(a); shape(c, "M.2 -.225Q-.02 -.26 -.18 -.13Q-.24 0 -.18 .13Q-.02 .26 .2 .225Q.13 0 .2 -.225Z", grad(c, ux * -0.1 - 0.12, -0.2, 0.12, 0.2, "#ffe09a", "#c78f3e", "#7c5320"), lw); c.strokeStyle = "rgba(255,248,214,0.8)"; c.lineWidth = lw * 0.55; c.stroke(D("M.16 -.2Q-.02 -.225 -.15 -.115")); dot(c, 0.17, 0, 0.055, rgba(mix(rgb, [40, 20, 0], 0.45), 1), 0.2); c.restore();
+    c.save(); c.rotate(a); shape(c, "M.2 -.225Q-.02 -.26 -.18 -.13Q-.24 0 -.18 .13Q-.02 .26 .2 .225Q.13 0 .2 -.225Z", grad(c, ux * -0.1 - 0.12, -0.2, 0.12, 0.2, metal("#ffe09a", "#b6c6dc", k), metal("#c78f3e", "#56647a", k), metal("#7c5320", "#202836", k)), lw, k > 0.5 ? "#06080d" : OUT); c.strokeStyle = k > 0.5 ? rgba(SEAM, 0.75) : "rgba(255,248,214,0.8)"; c.lineWidth = lw * 0.55; c.stroke(D("M.16 -.2Q-.02 -.225 -.15 -.115")); dot(c, 0.17, 0, 0.055, rgba(mix(rgb, [40, 20, 0], 0.45), 1), 0.2); c.restore();
     glow(c, ux * 0.18, uy * 0.18, 0.46 * fl, rgb, 0.75); dot(c, ux * 0.19, uy * 0.19, 0.075, rgba(mix(rgb, WHITE, 0.75), 1)); if (!away) drawFlame(c, ux * 0.14, uy * 0.14 + 0.03, 0.085, L.t, e.id);
   });
   glint(c, x + ux * T * 0.2, y - T * 0.12 + uy * T * 0.2, T * 0.14 * fl, 0.75, rgb.join(","));
@@ -895,10 +965,11 @@ function automaton(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 /** The Eye: a lens that kills. It looks along its beam, and it blinks. */
 export function eye(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lw = line(T), on = has(e, Q.I) || has(e, Q.DEADLY) || !!L.speaks, t = L.t, q = (t * 0.17 + hash(e.id)) % 1, bl = q > 0.97 ? Math.sin(((q - 0.97) / 0.03) * Math.PI) : 0, op = 1 - 0.92 * bl; shadow(c, x, y, T, 0.38, 0.38); if (on) glow(c, x + VX[e.dir] * T * 0.12, y + VY[e.dir] * T * 0.12, T * 0.72, [255, 96, 30], 0.5 + 0.12 * Math.sin(t * 9));
+  const k = ringK();
   unit(c, x, y, T, 1, () => {
-    plinth(c, T, 0.8, e.dir + (L.spin ?? 0), ["#5b4a44", "#362a28", "#1a1210"], on ? "#ff8a3a" : "#c9973a"); c.strokeStyle = "#d9a94a"; c.lineWidth = lw * 0.6; c.stroke(D(HEX(0.68)));
+    plinth(c, T, 0.8, e.dir + (L.spin ?? 0), [metal("#5b4a44", "#4b586e", k), metal("#362a28", "#232c3b", k), metal("#1a1210", "#0b0f17", k)], on ? "#ff8a3a" : "#c9973a"); c.strokeStyle = metal("#d9a94a", "#5fe0d2", k); c.lineWidth = lw * 0.6; c.stroke(D(HEX(0.68)));
     // the eye as the old painters drew it, whichever way it looks
-    const s = VX[e.dir] < 0 ? -1 : 1, gx = 0.075, gy = VY[e.dir] * 0.05; c.scale(s, 1); c.strokeStyle = "#e9bd5c"; c.lineWidth = 0.034; c.stroke(D("M-.24 -.155Q0 -.27 .27 -.13M-.02 .13Q-.02 .24 -.12 .26Q-.2 .26 -.18 .19M.06 .13L.07 .26"));
+    const s = VX[e.dir] < 0 ? -1 : 1, gx = 0.075, gy = VY[e.dir] * 0.05; c.scale(s, 1); c.strokeStyle = metal("#e9bd5c", "#6fe8d8", k * 0.85); c.lineWidth = 0.034; c.stroke(D("M-.24 -.155Q0 -.27 .27 -.13M-.02 .13Q-.02 .24 -.12 .26Q-.2 .26 -.18 .19M.06 .13L.07 .26"));
     const lid = new Path2D(`M-.29 0Q0 ${-0.27 * op} .3 0Q0 ${0.25 * op} -.29 0Z`); shape(c, lid, "#fff3d2", lw * 0.9); c.save(); c.clip(lid);
     const g = c.createRadialGradient(gx, gy, 0, gx, gy, 0.13); g.addColorStop(0, on ? "#fff2b0" : "#9a7a52"); g.addColorStop(0.5, on ? "#ff7a22" : "#6a4d30"); g.addColorStop(1, on ? "#b81f0c" : "#352417"); dot(c, gx, gy, 0.125, g); c.strokeStyle = OUT; c.lineWidth = lw * 0.6; c.beginPath(); c.arc(gx, gy, 0.125, 0, TAU); c.stroke(); dot(c, gx, gy, on ? 0.022 : 0.045, "#120806", on ? 0.09 : 0.045); dot(c, gx - 0.045 * s, gy - 0.05, 0.02, "rgba(255,255,255,0.9)"); c.restore();
   });

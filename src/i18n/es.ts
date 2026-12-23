@@ -492,6 +492,11 @@ const table: Table = {
   "Dawn comes more than once.": "El alba llega más de una vez.",
   // ---- the scrapbook at the back of the notebook
   "Scrapbook": "Álbum",
+  "The Orrery": "El planetario",
+  "The far mirror turns only as the sign steps onto the stair and off it, and nothing says the sign may call only once.": "El espejo lejano solo gira cuando el signo sube a la escalera y baja de ella, y nada dice que el signo solo pueda venir una vez.",
+  "The turn": "El turno",
+  "The grammar": "La gramática",
+  "Matter": "Materia",
   "Member for Honiton returned unopposed": "El diputado por Honiton, elegido sin oposición",
   "A new name by royal sign-manual": "Un nuevo nombre por real cédula",
   "Col. VYSE opens the Great Pyramid with gunpowder": "El coronel VYSE abre la Gran Pirámide con pólvora",

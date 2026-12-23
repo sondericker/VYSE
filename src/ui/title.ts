@@ -8,7 +8,6 @@ import { SlotsPage } from "./slots";
 import { first } from "../input";
 import { C, Menu, Scene, body, clamp01, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, vignette } from "./common";
 import { t as tl, tk, upper } from "../i18n";
-import { EndScene } from "./end";
 import { IntroScene } from "./intro";
 import { MapScene } from "./map";
 import { PlayScene, settingsMenu } from "./play";
@@ -295,8 +294,6 @@ export class TitleScene implements Scene {
     this.menu.key(code);
   }
   click(x: number, y: number) {
-    const tb = this.menu.page ? undefined : this.testButtons(app.u).find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
-    if (tb) { audio.sfx("select"); tb.go(); return; }
     if (this.credits) { this.credits = false; return; }
     this.menu.click(x, y, app.w);
   }
@@ -538,21 +535,6 @@ export class TitleScene implements Scene {
     }
 
     if (this.credits) this.drawCredits(c, w, h, u, now);
-    if (!this.menu.page) this.drawTestButtons(c, u);
-  }
-
-  // TEMPORARY (owner's request, 2026-12-21): buttons along the top to replay the opening and the ending. Remove before release.
-  private testButtons(u: number) {
-    const bw = u * 150, bh = u * 34, y = u * 14 + app.safe.t, x0 = app.w / 2 - bw - u * 8;
-    return [{ label: "PLAY INTRO", x: x0, y, w: bw, h: bh, go: () => app.go(new IntroScene()) }, { label: "PLAY ENDING", x: x0 + bw + u * 16, y, w: bw, h: bh, go: () => app.go(new EndScene()) }];
-  }
-  private drawTestButtons(c: C, u: number) {
-    for (const b of this.testButtons(u)) {
-      c.fillStyle = "rgba(10,12,22,0.75)"; c.strokeStyle = rgba(GOLD, 0.7); c.lineWidth = Math.max(1, u * 1.2);
-      c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, u * 6); c.fill(); c.stroke();
-      c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = "#e6d8bc"; c.textAlign = "center"; c.textBaseline = "middle";
-      spaced(c, b.label, b.x + b.w / 2, b.y + b.h / 2, u * 2);
-    }
   }
 
   private drawCredits(c: C, w: number, h: number, u: number, now: number) {

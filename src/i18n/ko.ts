@@ -497,6 +497,11 @@ const table: Table = {
   "Dawn comes more than once.": "새벽은 한 번만 오지 않는다.",
   // ---- the scrapbook at the back of the notebook
   "Scrapbook": "스크랩북",
+  "The Orrery": "천체 모형",
+  "The far mirror turns only as the sign steps onto the stair and off it, and nothing says the sign may call only once.": "먼 거울은 표지가 계단에 오르고 내릴 때만 돈다. 표지가 한 번만 와야 한다는 말은 어디에도 없다.",
+  "The turn": "턴",
+  "The grammar": "문법",
+  "Matter": "물질",
   "Member for Honiton returned unopposed": "호니턴 선출 의원, 무투표 당선",
   "A new name by royal sign-manual": "국왕 칙허로 새 이름",
   "Col. VYSE opens the Great Pyramid with gunpowder": "VYSE 대령, 화약으로 대피라미드를 열다",

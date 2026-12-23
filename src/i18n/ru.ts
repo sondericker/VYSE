@@ -543,6 +543,11 @@ const table: Table = {
   "Dawn comes more than once.": "Рассвет приходит не однажды.",
   // ---- the scrapbook at the back of the notebook
   "Scrapbook": "Альбом",
+  "The Orrery": "Оррери",
+  "The far mirror turns only as the sign steps onto the stair and off it, and nothing says the sign may call only once.": "Дальнее зеркало поворачивается, лишь когда знак ступает на лестницу и сходит с неё, и нигде не сказано, что знак может прийти лишь однажды.",
+  "The turn": "Ход",
+  "The grammar": "Грамматика",
+  "Matter": "Вещество",
   "Member for Honiton returned unopposed": "Депутат от Хонитона избран без соперников",
   "A new name by royal sign-manual": "Новое имя королевским указом",
   "Col. VYSE opens the Great Pyramid with gunpowder": "Полковник VYSE вскрывает Великую пирамиду порохом",

@@ -20,6 +20,8 @@ export interface SaveData {
   seen: string[];                 // signs met so far, in order
   used: string[];                 // signs that have done something in a solved room: VYSE writes his reading
   names: Record<string, string>;  // the player's own names for them
+  order: string[];                // the journal's mural slots: each rule of the world, once it has been seen to happen (src/ui/journal-order.ts)
+  orderShown: string[];           // of those, the ones already looked at in the notebook: the rest still show their fresh paint
   law: Record<string, string[]>;  // room id -> white sentences left standing there, which hold on its whole floor
   scribe: boolean;                // wordless nudges when a room has gone on too long
   openAll?: boolean;              // every floor and room open, for testing
@@ -27,6 +29,7 @@ export interface SaveData {
   keys?: Record<string, string[]>; // action id -> keyboard codes, where the player has changed them (see src/input.ts)
   pad?: Record<string, string[]>;  // action id -> controller buttons, as "b0" or "b12+b14"
   backDiag?: boolean;              // the back buttons walk the four slants
+  notes?: boolean;                 // VYSE's handwritten notes on the journal murals (missing = on)
   colorAid?: number;               // 0 off, 1 symbols on every coloured light, 2 symbols and a colour-blind-safe palette
   lang?: string;                   // language code ("en", "es" ...); missing = follow the browser
   paddles?: Record<string, string>; // nw ne sw se -> the button ("b17") or key ("KeyQ") each back button sends
@@ -38,14 +41,14 @@ export interface SaveData {
 /** How many save slots there are. */
 export const SLOTS = 3;
 /** The parts of a save that belong to one slot; everything else (sound, controls, language ...) is shared. */
-const PROGRESS = ["solved", "last", "stairs", "ended", "seen", "used", "names", "law", "marks", "time", "savedAt"] as const;
+const PROGRESS = ["solved", "last", "stairs", "ended", "seen", "used", "order", "orderShown", "names", "law", "marks", "time", "savedAt"] as const;
 /** What says the slot has moved on: not the clock, nor the room marks a new build of the game rewrites. */
-const MOVED = PROGRESS.filter((k) => k !== "time" && k !== "savedAt" && k !== "marks");
+const MOVED = PROGRESS.filter((k) => k !== "time" && k !== "savedAt" && k !== "marks" && k !== "orderShown");
 const slotKey = (i: number) => `vyse.slot.${i}`;
 
 const KEY = "vyse.save.v2"; // the square-floor game kept its progress under another name
 const fresh = (): SaveData => ({
-  solved: {}, last: null, stairs: [], ended: false, seen: [], used: [], names: {}, law: {}, scribe: false, openAll: true,
+  solved: {}, last: null, stairs: [], ended: false, seen: [], used: [], order: [], orderShown: [], names: {}, law: {}, scribe: false, openAll: false,
   master: 0.8, sfx: 0.8, music: 0.6, ambience: 0.7, bgMute: true,
   shake: true, motes: true, hints: true, prompts: true, pace: 1, backDiag: false,
 });

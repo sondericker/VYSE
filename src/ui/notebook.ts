@@ -17,6 +17,11 @@ import { lower, t, tk, upper } from "../i18n";
 import { short } from "../input";
 import { Scrapbook } from "./scrapbook";
 import { Examine } from "./examine";
+import { Journal } from "./journal";
+import { Chapter, SLOTS, SPREADS, chapterStart, debugOn, isFilled, overridden, refresh, setDebug } from "./journal-order";
+import { drawAccount, drawFront, drawKey, finishWriting, notesOn, placePage, setNotes } from "./journal-notes";
+import { Gestures, MuralView, PointerOwner, claimPointer, releasePointer } from "./mural-view";
+import { PAINT } from "../render/journal";
 
 /** His own reading, written only after the sign has helped him out of a room. */
 // i18n-all: VYSE's notebook (1837; a Victorian gentleman explorer, dry and wry): his reading of an Egyptian hieroglyph once he has seen it work. "I" is the sign for the self (the player)
@@ -85,6 +90,43 @@ const SHORT: Partial<Record<Kind, string>> = { stair: tk("Stair"), eye: tk("Eye"
 // i18n: a verb of the light (the colour's meaning), in capitals; the notebook shows it in lower case beside its colour
 const VERB_WORDS = [tk("IS"), tk("IS NOT"), tk("BECOMES"), tk("GIVES"), tk("PULSES"), tk("TAKES"), tk("MUST")];
 const ICOLS = 6;
+/** The pages before the order-of-things spreads: glyphs, things met with, and the scrapbook's two spreads. Then VYSE's
+ *  front page, "How the world works" (FRONT), his key to the plates (KEY), then the murals, one spread to a page
+ *  (MURALS on). */
+const JOURNAL = 4, FRONT = JOURNAL, KEY = JOURNAL + 1, MURALS = JOURNAL + 2;
+/** ?book=<n> numbers the spreads as they were before the front page came in (5 the first), so old links still work. */
+const OLD_MURALS = 5;
+/** The pages from MURALS on: each spread, and after a spread with an account, the leaf VYSE wrote it up on. */
+// (only a spread whose account does not all fit on it has a leaf: what is painted decides, so the pages are counted afresh)
+const leaves = () => SPREADS.flatMap((_, spread) => (placePage(spread).leaf.length ? [{ spread, leaf: false }, { spread, leaf: true }] : [{ spread, leaf: false }]));
+/** The notebook page that shows a spread. */
+const pageOf = (spread: number) => MURALS + leaves().findIndex((l) => l.spread === spread && !l.leaf);
+/** The Apex: once it is cleared, the switch that shows the whole wall painted is there to use. */
+const APEX = "F-1";
+/** The order-of-things spreads keep their pictures between openings of the book. */
+const journal = new Journal();
+/** The switch that shows the whole wall painted, or this save's own progress: for a player who has climbed to the
+ *  top, and for testing (every floor open). */
+const showAllOffered = () => save.solved[APEX] !== undefined || !!save.openAll;
+/** What the murals' window sees: the book below its headings, down to its foot (the switches hang below the book). */
+const MURAL_AREA = { x: 0, y: 56, w: 940, h: 554 };
+/** ?book=<page> | leaf<spread> | journal | turn | grammar | matter opens the notebook at once at that page: for screenshots. */
+export function bookParam(): number | undefined {
+  const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("book") : null;
+  if (q === null) return undefined;
+  // a number past the key is a spread (5 the first), as before the account leaves came in; leaf<n> is spread n's leaf
+  if (/^\d+$/.test(q)) return +q >= OLD_MURALS ? pageOf(+q - OLD_MURALS) : +q;
+  if (/^leaf\d+$/.test(q)) return pageOf(+q.slice(4)) + 1;
+  if (q === "journal" || q === "front") return FRONT;
+  if (q === "key") return KEY;
+  const ch = chapterStart(q as Chapter);
+  return ch >= 0 ? pageOf(ch) : 0;
+}
+/** The first spread holding fresh paint not yet looked at, as a page of the notebook, if there is one. */
+export function freshPage(): number | undefined {
+  const s = overridden() ? undefined : SLOTS.find((q) => isFilled(q.id) && !save.orderShown.includes(q.id));
+  return s ? pageOf(s.spread) : undefined;
+}
 
 /** The things he has met: everything standing in a room he has solved, or in the room he stands in now. */
 const metCache = { key: "", kinds: new Map<Kind, { e: Ent; room: string }>() };
@@ -123,7 +165,7 @@ export class Notebook {
   private edit = false;
   private hits: { x: number; y: number; w: number; h: number; f: () => void }[] = [];
   private field: HTMLInputElement | null = null;
-  /** 0 the glyphs, 1 the things met with, 2 and 3 the two spreads of the scrapbook at the back. */
+  /** 0 the glyphs, 1 the things met with, 2 and 3 the two spreads of the scrapbook, then the order of things. */
   private page = 0;
   private scrap = new Scrapbook();
   private j = 0;
@@ -132,13 +174,38 @@ export class Notebook {
   /** A glyph or a thing taken out of the book and turned in the hands (A or Enter); B or Escape puts it back. */
   private viewer: Examine | null = null;
   private last = -1;
+  /** The murals' zoom and pan (src/ui/mural-view.ts), and the hand on them. */
+  private view = new MuralView(MURAL_AREA);
+  private hand = new Gestures(this.view, { click: (x, y) => this.muralClick(x, y), swipe: (dx) => this.turnTo(Math.max(0, Math.min(this.pages - 1, this.page + (dx < 0 ? 1 : -1)))) });
+  /** Takes the pointer, the wheel and the sticks while a mural is open (the app asks it first). */
+  private owner: PointerOwner = {
+    pointer: (kind, x, y, id, touch) => {
+      if (kind !== "down") return this.hand.pointer(kind, x, y, id, touch);
+      if (!this.mural || this.viewer) return false;
+      const v = this.view.vp;
+      if (x < v.x || x > v.x + v.w || y < v.y || y > v.y + v.h) return false;
+      // a button over the murals' window (the turned-up corner) keeps its click
+      if (this.hits.some((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h)) return false;
+      return this.hand.pointer(kind, x, y, id, touch);
+    },
+    wheel: (dy, x, y) => { if (!this.mural || this.viewer) return false; this.hand.wheel(dy, x, y); return true; },
+    stick: (lx, ly, rx, ry, dt) => (!this.mural || this.viewer ? { left: false, right: false } : this.hand.stick(lx, ly, rx, ry, dt)),
+  };
 
-  constructor(private close: () => void, here?: { id: string; ents: Ent[] }, private alien = 0) {
+  constructor(private close: () => void, here?: { id: string; ents: Ent[] }, private alien = 0, page = 0) {
     this.i = Math.max(0, save.seen.length - 1); audio.sfx("page");
     this.items = metItems(here); this.j = Math.max(0, this.items.length - 1);
+    this.page = Math.max(0, Math.min(this.pages - 1, page));
+    refresh(); journal.opened();
   }
+  /** How many pages (spreads) the book has. */
+  private get pages() { return MURALS + leaves().length; }
+  /** The spread a mural page shows, or whose account leaf it is. */
+  private get sheet() { return this.page >= MURALS ? leaves()[this.page - MURALS] : undefined; }
+  /** Is a zoomable mural open (not the key, not an account leaf)? */
+  private get mural() { const l = this.sheet; return !!l && !l.leaf; }
   private get sign(): Sign | undefined { return this.page === 0 ? (save.seen[this.i] as Sign | undefined) : undefined; }
-  private turnTo(p: number) { if (p === this.page) return; this.done(); this.scrap.unzoom(); this.page = p; audio.sfx("page"); }
+  private turnTo(p: number) { if (p === this.page) return; this.done(); this.scrap.unzoom(); this.page = p; this.view.home(true); this.stop = -1; finishWriting(); audio.sfx("page"); }
 
   private write() {
     if (!this.sign) return;
@@ -163,7 +230,7 @@ export class Notebook {
     this.viewer = new Examine({ kind: "ent", e }, { s: room, alien: this.alien, blank: !save.used.includes("VYSE") }, () => (this.viewer = null));
   }
   /** Put away without a sound: the scene is being left. */
-  dispose() { this.viewer?.dispose(); this.viewer = null; this.done(); }
+  dispose() { this.viewer?.dispose(); this.viewer = null; this.done(); releasePointer(this.owner); }
 
   private done() { this.edit = false; storeSave(); const f = this.field; this.field = null; f?.remove(); }
 
@@ -180,10 +247,11 @@ export class Notebook {
     if (this.viewer) { if (code !== "KeyN") this.viewer.key(code); return; }
     // a picture opened large from the scrapbook: any key puts it back
     if (this.scrap.zoomed) { this.scrap.unzoom(); return; }
+    if (this.page >= FRONT && this.muralKey(code)) return;
     if (this.page >= 2) {
-      // the scrapbook's spreads: left and right step between them, and back into the things met with
-      if (code === "ArrowLeft" || code === "KeyA") { if (this.page === 2) { this.turnTo(1); this.j = Math.max(0, this.items.length - 1); } else this.turnTo(2); return; }
-      if (code === "ArrowRight" || code === "KeyD") { if (this.page === 2) this.turnTo(3); return; }
+      // the scrapbook's spreads and the order of things: left and right step between them, and back into the things met with
+      if (code === "ArrowLeft" || code === "KeyA") { if (this.page === 2) { this.turnTo(1); this.j = Math.max(0, this.items.length - 1); } else this.turnTo(this.page - 1); return; }
+      if (code === "ArrowRight" || code === "KeyD") { if (this.page < this.pages - 1) this.turnTo(this.page + 1); return; }
     }
     const n = this.page === 0 ? save.seen.length : this.items.length, row = this.page === 0 ? 4 : ICOLS;
     const go = (d: number) => {
@@ -196,9 +264,9 @@ export class Notebook {
       else if (d === 1 && this.page === 1) this.turnTo(2);
     };
     // a controller's LB opens the book and then turns back through it, so only the keyboard's N shuts it again: B does
-    if (code === "Escape" || code === "KeyU" || (code === "KeyN" && app.input !== "pad")) { this.done(); audio.sfx("back"); this.close(); }
-    else if (code === "Tab" || code === "Examine" || code === "PageDown") this.turnTo((this.page + 1) % 4);
-    else if (code === "PageUp") this.turnTo((this.page + 3) % 4);
+    if (code === "Escape" || code === "KeyU" || (code === "KeyN" && app.input !== "pad")) { this.done(); audio.sfx("back"); releasePointer(this.owner); this.close(); }
+    else if (code === "Tab" || code === "Examine" || code === "PageDown") this.turnTo((this.page + 1) % this.pages);
+    else if (code === "PageUp") this.turnTo((this.page + this.pages - 1) % this.pages);
     else if (this.page >= 2) return;
     else if (code === "ArrowLeft" || code === "KeyA") go(-1);
     else if (code === "ArrowRight" || code === "KeyD") go(1);
@@ -210,7 +278,8 @@ export class Notebook {
     if (this.viewer) { this.viewer.click(x, y); return; }
     if (this.scrap.zoomed) { this.scrap.unzoom(); return; }
     for (const h of this.hits) if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) { h.f(); return; }
-    if (this.page >= 2 && this.scrap.click(x, y)) return;
+    if (this.page >= 2 && this.page < JOURNAL && this.scrap.click(x, y)) return;
+    if (this.page >= MURALS && finishWriting()) return;
     if (this.edit) this.done();
   }
 
@@ -233,15 +302,21 @@ export class Notebook {
     // the three parts of the book, each headed in capitals: the one open is inked and ruled under, the others faint
     // i18n: the notebook's three sections, as headings in capitals: the hieroglyphs met, the things met, and the scrapbook kept at the back
     ([[upper(t("Glyphs")), x0 + W * 0.08, W * 0.12, 0], [upper(t("Items met with")), x0 + W * 0.255, W * 0.15, 1], [upper(t("Scrapbook")), x0 + W * 0.43, W * 0.12, 2]] as const).forEach(([title, tx, mw, p]) => {
-      const on = p === Math.min(2, this.page);
+      const on = this.page < JOURNAL && p === Math.min(2, this.page);
       c.textBaseline = "middle"; c.textAlign = "center"; c.font = `600 ${u * 17}px ${FONT_DISPLAY}`; c.fillStyle = on ? INK : inkA(0.5);
       const tw = spaced(c, title, tx, y0 + u * 38, u * 3 * fit(c, title, mw, u * 3));
       if (on) { c.strokeStyle = "rgba(184,69,47,0.75)"; c.lineWidth = u * 1.6; c.beginPath(); c.moveTo(tx - tw / 2, y0 + u * 52); c.lineTo(tx + tw / 2, y0 + u * 52); c.stroke(); }
       this.hits.push({ x: tx - tw / 2 - u * 12, y: y0 + u * 14, w: tw + u * 24, h: u * 48, f: () => this.turnTo(p) });
     });
     c.fillStyle = inkA(0.3);
-    for (const dx of [0.163, 0.347]) { c.beginPath(); c.arc(x0 + W * dx, y0 + u * 38, u * 2.4, 0, 6.283); c.fill(); }
-    if (this.page >= 2) this.scrap.draw(c, u, x0, y0, W, H, now, this.page - 2);
+    for (const dx of [0.163, 0.347, 0.527]) { c.beginPath(); c.arc(x0 + W * dx, y0 + u * 38, u * 2.4, 0, 6.283); c.fill(); }
+    this.tabs(c, u, x0, y0, W, now);
+    if (this.mural) this.drawMural(c, u, x0, y0, now);
+    else if (this.sheet) drawAccount(c, u, x0, y0, this.sheet.spread, now, debugOn() || overridden());
+    else if (this.page === KEY) drawKey(c, u, x0, y0, debugOn() || overridden());
+    else if (this.page === FRONT) drawFront(c, u, x0, y0);
+    if (this.page >= FRONT) this.switches(c, u, x0, y0, W, H);
+    else if (this.page >= 2 && this.page < JOURNAL) this.scrap.draw(c, u, x0, y0, W, H, now, this.page - 2);
     else if (this.page === 1) this.drawItems(c, u, x0, y0, W, H, now, text);
     else this.drawGlyphs(c, u, x0, y0, W, H, now, text);
     this.corner(c, u, x0, y0, W, H, now);
@@ -252,10 +327,100 @@ export class Notebook {
     this.viewer?.draw(c, w, h, now, dt);
   }
 
+  /** One mural spread through its window: zoomed and panned (src/ui/mural-view.ts), drawn at the zoomed size. */
+  private drawMural(c: C, u: number, x0: number, y0: number, now: number) {
+    const spread = this.sheet!.spread, dt = this.last < 0 ? 0.016 : Math.min(0.05, Math.max(0, now - this.last));
+    this.view.setViewport({ x: x0 + MURAL_AREA.x * u, y: y0 + MURAL_AREA.y * u, w: MURAL_AREA.w * u, h: MURAL_AREA.h * u });
+    this.view.update(dt);
+    claimPointer(this.owner);
+    const v = this.view.view(), vp = this.view.vp, S = v.s, X0 = vp.x - v.ox * S, Y0 = vp.y - v.oy * S;
+    const zoomed = this.view.zoomed;
+    c.save();
+    if (zoomed) { c.beginPath(); c.rect(vp.x, vp.y, vp.w, vp.h); c.clip(); c.fillStyle = "#e9dcbc"; c.fillRect(vp.x, vp.y, vp.w, vp.h); }
+    journal.draw(c, zoomed ? S : u, zoomed ? X0 : x0, zoomed ? Y0 : y0, now, spread, { base: u, clip: vp, settled: !this.view.moving });
+    c.restore();
+    if (zoomed) { c.strokeStyle = "rgba(90,60,25,0.35)"; c.lineWidth = Math.max(1, u); c.strokeRect(vp.x, vp.y, vp.w, vp.h); }
+  }
+  /** Which stop of the spread is framed (journal.frames), or -1 at the whole spread. Stepping counts from it, so it
+   *  goes through every panel in reading order whatever is nearest the middle. */
+  private stop = -1;
+  private frame(i: number) {
+    const fs = journal.frames(this.sheet!.spread);
+    if (i < 0 || i >= fs.length) { this.stop = -1; this.view.home(); audio.sfx("back"); return; }
+    this.stop = i; this.view.frameRect(fs[i].rect, this.view.vp.h * 0.04); audio.sfx("page");
+  }
+  /** A click (not a drag) on the murals: on a panel or on its notes, frame it; on the one already framed, or on
+   *  nothing, back to the whole spread. */
+  private muralClick(x: number, y: number) {
+    if (finishWriting()) return;
+    const [bx, by] = this.view.toContent(x, y), i = journal.frameAt(this.sheet!.spread, bx, by);
+    this.frame(i < 0 || (this.view.zoomed && i === this.stop) ? -1 : i);
+  }
+  /** The murals' own keys: zoom, pan, step from panel to panel, the notes and show-all switches. True if it was one.
+   *  Escape (or B) comes back to the whole spread first; only from there does it shut the book. */
+  private muralKey(code: string): boolean {
+    const mural = this.mural, zoomed = mural && this.view.zoomed, vp = this.view.vp;
+    if (mural && finishWriting() && !["Escape", "Tab", "PageDown", "PageUp", "KeyN", "Examine"].includes(code)) return true;
+    if (code === "Notes") { setNotes(!notesOn()); journal.reset(); storeSave(); audio.sfx(notesOn() ? "on" : "off"); return true; }
+    if (code === "Clear") { if (showAllOffered()) this.toggleDebug(); return true; }
+    if (!mural) return false;
+    if (code === "ZoomIn") { this.view.zoomBy(1.5); return true; }
+    if (code === "ZoomOut") { this.view.zoomBy(1 / 1.5); if (!this.view.zoomed) this.stop = -1; return true; }
+    // A or Enter at the whole spread: in to its first panel
+    if (!zoomed) { this.stop = -1; if (code === "Enter" || code === "Space") { this.frame(0); return true; } return false; }
+    if (code === "Escape" || code === "KeyU") { this.frame(-1); return true; }
+    if (code === "Tab" || code === "PageDown" || code === "Examine" || code === "Enter" || code === "Space") { this.frame(this.stop + 1); return true; }
+    if (code === "PageUp") { this.frame(this.stop - 1); return true; }
+    const pan: Record<string, [number, number]> = { ArrowLeft: [1, 0], KeyA: [1, 0], ArrowRight: [-1, 0], KeyD: [-1, 0], ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1] };
+    if (pan[code]) { this.view.panBy(pan[code][0] * vp.w * 0.22, pan[code][1] * vp.h * 0.22, true); return true; }
+    return false;
+  }
+
+  /** The switches, in a row below the book so the pages' feet stay free for VYSE's writing, each with its key:
+   *  show all (once the Apex is cleared, or with every floor open), his notes on or off, how to zoom and pan the
+   *  murals, and the way on to the next page. All in one size: none is shrunk to fit. */
+  private switches(c: C, u: number, x0: number, y0: number, W: number, H: number) {
+    const dev = app.input === "touch" ? null : (app.input as "pad" | "keys");
+    const key = (id: string) => (dev ? short(dev, id) : "");
+    const lead = (id: string) => (key(id) ? key(id) + "  " : "");
+    const chips: { label: string; on: boolean; f: () => void }[] = [];
+    // i18n: a switch under the notebook's murals: show every mural painted, whatever has been seen; and, while on, the way back
+    if (showAllOffered()) chips.push({ label: lead("clear") + (debugOn() ? upper(t("Showing all  ·  back to my progress")) : upper(t("Show all"))), on: debugOn(), f: () => this.toggleDebug() });
+    // i18n: a switch under the notebook's murals: VYSE's handwritten notes shown on them, or the bare paintings
+    chips.push({ label: lead("notes") + upper(notesOn() ? t("Notes on") : t("Notes off")), on: notesOn(), f: () => this.muralKey("Notes") });
+    if (this.mural) {
+      // how to zoom and pan, for the device in hand: a hint, and itself a way in or back out
+      const zk = dev ? `${key("zoomin")} ${key("zoomout")}` : "";
+      const z = this.view.zoomed;
+      // i18n: a hint under the notebook's murals, after the keys that do it: zoom in and out; while zoomed, also pan with the stick or arrows, step to the next panel, and go back
+      const hint = !dev ? upper(t(z ? "Pinch to zoom  ·  drag to look round" : "Pinch or tap a panel to zoom"))
+        : dev === "pad" ? (z ? `${zk}  ${upper(t("Zoom"))}  ·  ${upper(t("LS look round"))}  ·  ${key("page")}  ${upper(t("Next panel"))}` : `${zk}  ${upper(t("Zoom"))}  ·  ${key("confirm")}  ${upper(t("Look closer"))}`)
+        : (z ? `${zk}  ${upper(t("Zoom"))}  ·  ${upper(t("Arrows look round"))}  ·  ${key("page")}  ${upper(t("Next panel"))}` : `${zk}  ${upper(t("Zoom"))}  ·  ${upper(t("Wheel or click a panel"))}`);
+      chips.push({ label: hint, on: false, f: () => this.frame(z ? -1 : 0) });
+    }
+    // the way on, which the turned-up corner says on the other pages (here the page's foot is VYSE's)
+    if (this.page < this.pages - 1) chips.push({ label: (dev ? key("page") + "  " : "") + "▸", on: false, f: () => this.turnTo(this.page + 1) });
+    // in a clean row under the book, clear of its cover (which runs 14 units past the page)
+    const y = y0 + H + u * 17.5, h = u * 15, gap = u * 8;
+    c.save();
+    c.textBaseline = "middle"; c.textAlign = "center"; c.font = `600 ${u * 10}px ${FONT_DISPLAY}`;
+    const ws = chips.map((q) => c.measureText(q.label).width + u * 22);
+    let x = x0 + W / 2 - (ws.reduce((a, b) => a + b, 0) + gap * (chips.length - 1)) / 2;
+    chips.forEach((q, i) => {
+      c.fillStyle = q.on ? "#e7cf8e" : "#e9d8b0"; c.beginPath(); c.roundRect(x, y, ws[i], h, u * 5); c.fill();
+      c.strokeStyle = "rgba(120,85,30,0.6)"; c.lineWidth = Math.max(1, u * 0.8); c.stroke();
+      c.fillStyle = INK; c.fillText(q.label, x + ws[i] / 2, y + h / 2);
+      this.hits.push({ x, y: y - u * 2, w: ws[i], h: h + u * 4, f: q.f });
+      x += ws[i] + gap;
+    });
+    c.restore();
+  }
+  private toggleDebug() { setDebug(!debugOn()); journal.reset(); audio.sfx(debugOn() ? "on" : "off"); }
+
   /** A turned-up corner says the book goes on: on the right while there are pages to come, on the left at the back of the book.
    *  It can be clicked, and the key that turns the page is written beside it. */
   private corner(c: C, u: number, x0: number, y0: number, W: number, H: number, now: number) {
-    const fwd = this.page < 3, sx = fwd ? -1 : 1, cx = fwd ? x0 + W : x0, cy = y0 + H;
+    const fwd = this.page < this.pages - 1, sx = fwd ? -1 : 1, cx = fwd ? x0 + W : x0, cy = y0 + H;
     const cs = u * (40 + 4 * Math.sin(now * 2.4));
     // the corner folded back: the cover shows where it was, the back of the paper lies over the page
     c.fillStyle = "#3a2013"; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + sx * cs, cy); c.lineTo(cx, cy - cs); c.closePath(); c.fill();
@@ -267,21 +432,56 @@ export class Notebook {
     // the menus' own page key (RB on a controller), in a chamber as on the map
     const ids = ["page"];
     const key = app.input === "touch" ? "" : ids.map((id) => short(app.input as "pad" | "keys", id)).filter(Boolean).join(" / ") || (app.input === "keys" ? t("PG DN") : "");
-    const label = fwd ? upper(t(this.page === 0 ? "Items met with" : "Scrapbook")) + "  ▸" : "◂  " + upper(t("Glyphs"));
+    // past the scrapbook the book has no words: only the way on
+    const label = fwd ? (this.page < 3 ? upper(t(this.page === 0 ? "Items met with" : "Scrapbook")) + "  ▸" : "▸") : "◂  " + upper(t("Glyphs"));
     c.textBaseline = "middle"; c.font = `600 ${u * 12}px ${FONT_DISPLAY}`;
     const lw = c.measureText(label).width + label.length * u * 1.6;
     c.font = `700 ${u * 11}px ${FONT_DISPLAY}`;
     const kw = key ? c.measureText(key).width + key.length * u * 1.2 + u * 14 : 0;
     const y = cy - u * 22, gap = u * 10, total = lw + (kw ? kw + gap : 0);
     let x = fwd ? cx - u * 58 - total : cx + u * 58;
-    this.hits.push({ x: Math.min(x, cx) - u * 6, y: cy - u * 58, w: total + u * 64, h: u * 58, f: () => this.turnTo((this.page + 1) % 4) });
+    this.hits.push({ x: Math.min(x, cx) - u * 6, y: cy - u * 58, w: total + u * 64, h: u * 58, f: () => this.turnTo((this.page + 1) % this.pages) });
     const draw = (s: string, size: number, weight: number, sp: number) => { c.font = `${weight} ${u * size}px ${FONT_DISPLAY}`; c.textAlign = "left"; c.fillStyle = inkA(0.78); spaced(c, s, x + (c.measureText(s).width + s.length * u * sp) / 2, y + u * 0.5, u * sp); };
     const chip = () => {
       c.strokeStyle = inkA(0.5); c.lineWidth = Math.max(1, u * 1); c.beginPath(); c.roundRect(x, y - u * 10, kw, u * 20, u * 3.5); c.stroke();
       c.save(); x += u * 7; draw(key, 11, 700, 1.2); c.restore(); x += kw - u * 7 + gap;
     };
-    if (fwd) { if (kw) chip(); draw(label, 12, 600, 1.6); }
+    // on the plates the foot of the page is VYSE's: the way on is a tab below the book (switches())
+    if (this.page >= FRONT) return;
+    // the wordless way on is a larger arrowhead
+    const size = label === "▸" ? 22 : 12;
+    if (fwd) { if (kw) chip(); draw(label, size, 600, 1.6); }
     else { draw(label, 12, 600, 1.6); x += lw + gap; if (kw) chip(); }
+  }
+
+  /** The order of things in the headings: no word, three small painted signs, one for each part (the turn, the
+   *  grammar, matter); the one open is ruled under in red, and a dot of fresh paint shows on a part not yet looked at. */
+  private tabs(c: C, u: number, x0: number, y0: number, W: number, now: number) {
+    // the murals at the back, each by name, set like the book's other headings
+    // i18n: the notebook's mural chapters, as headings in capitals: the order of a turn, who wins among the coloured sentences, and how things react to heat and cold
+    const parts: [Chapter, string][] = [["turn", upper(t("The turn"))], ["grammar", upper(t("The grammar"))], ["matter", upper(t("Matter"))]];
+    const open = this.sheet ? SPREADS[this.sheet.spread].chapter : this.page === KEY || this.page === FRONT ? "turn" : null;
+    // one size for all three, as large as fits between the scrapbook's heading and the close button
+    const x1 = x0 + W - u * 56, xs = x0 + W * 0.535, gapW = u * 26, cy = y0 + u * 38;
+    const width = (k: number) => { c.font = `600 ${u * 15 * k}px ${FONT_DISPLAY}`; return parts.map(([, s]) => c.measureText(s).width + [...s].length * u * 2.4 * k); };
+    const k = Math.min(1, (x1 - xs - gapW * (parts.length - 1)) / width(1).reduce((a, b) => a + b, 0));
+    const ws = width(k);
+    let at = xs + (x1 - xs - ws.reduce((a, b) => a + b, 0) - gapW * (parts.length - 1)) / 2;
+    parts.forEach(([ch, title], i) => {
+      const start = chapterStart(ch);
+      const cx = at + ws[i] / 2, span = ws[i] + gapW;
+      at += ws[i] + gapW;
+      if (start < 0) return;
+      const on = open === ch;
+      c.textBaseline = "middle"; c.textAlign = "center"; c.font = `600 ${u * 15 * k}px ${FONT_DISPLAY}`; c.fillStyle = on ? INK : inkA(0.5);
+      const tw = spaced(c, title, cx, cy, u * 2.4 * k);
+      if (on) { c.strokeStyle = "rgba(184,69,47,0.75)"; c.lineWidth = u * 1.6; c.beginPath(); c.moveTo(cx - tw / 2, y0 + u * 52); c.lineTo(cx + tw / 2, y0 + u * 52); c.stroke(); }
+      if (!overridden() && SLOTS.some((s) => s.chapter === ch && isFilled(s.id) && !save.orderShown.includes(s.id))) {
+        c.fillStyle = "#ff8a5a"; c.beginPath(); c.arc(cx + tw / 2 + u * 6, cy - u * 9, u * (3 + 0.6 * Math.sin(now * 4)), 0, 6.283); c.fill();
+      }
+      if (i) { c.fillStyle = inkA(0.3); c.beginPath(); c.arc(cx - ws[i] / 2 - gapW / 2, cy, u * 2.4, 0, 6.283); c.fill(); }
+      this.hits.push({ x: cx - span / 2, y: y0 + u * 14, w: span, h: u * 48, f: () => this.turnTo(pageOf(start)) });
+    });
   }
 
   private drawGlyphs(c: C, u: number, x0: number, y0: number, W: number, H: number, now: number, text: (s: string, x: number, y: number, size: number, col: string) => void) {
@@ -361,6 +561,23 @@ export class Notebook {
     text(met, px, y0 + u * 370, 17 * fit(c, met, W * 0.44), inkA(0.6));
     c.fillStyle = INK; c.font = `italic 500 ${u * 21}px ${FONT_TEXT}`; wrap(c, t(note), px, y0 + u * 430, W * 0.4, u * 26);
   }
+}
+
+/** The small painted sign for each part of the order of things: a procession of three striding toward an
+ *  arrowhead (the turn), a stack of courses with a white one on top (the grammar), a flame over water (matter). */
+function emblem(c: C, ch: Chapter, x: number, y: number, u: number) {
+  c.save(); c.lineWidth = Math.max(1, u * 1.1); c.strokeStyle = PAINT.black; c.lineJoin = "round";
+  if (ch === "turn") {
+    for (let i = 0; i < 3; i++) { c.fillStyle = [PAINT.red, PAINT.ochre, PAINT.blue][i]; c.fillRect(x - u * 15 + i * u * 8, y - u * 7, u * 5, u * 14); c.strokeRect(x - u * 15 + i * u * 8, y - u * 7, u * 5, u * 14); }
+    c.fillStyle = PAINT.red; c.beginPath(); c.moveTo(x + u * 9, y - u * 7); c.lineTo(x + u * 17, y); c.lineTo(x + u * 9, y + u * 7); c.closePath(); c.fill(); c.stroke();
+  } else if (ch === "grammar") {
+    const cols = [PAINT.ochre, "#d84a3a", "#4caa48", "#f4ecd8"];
+    cols.forEach((col, i) => { const w = u * (30 - i * 5), yy = y + u * 8 - (i + 1) * u * 4.6; c.fillStyle = col; c.fillRect(x - w / 2, yy, w, u * 4.6); c.strokeRect(x - w / 2, yy, w, u * 4.6); });
+  } else {
+    c.fillStyle = PAINT.blue; c.beginPath(); c.moveTo(x - u * 14, y + u * 3); for (let i = 0; i <= 4; i++) c.quadraticCurveTo(x - u * 14 + (i + 0.5) * u * 7, y + u * (i % 2 ? 6 : 0), x - u * 14 + (i + 1) * u * 7, y + u * 3); c.lineTo(x + u * 21, y + u * 9); c.lineTo(x - u * 14, y + u * 9); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = "#e8742a"; c.beginPath(); c.moveTo(x, y - u * 12); c.quadraticCurveTo(x + u * 8, y - u * 3, x, y + u * 1); c.quadraticCurveTo(x - u * 8, y - u * 3, x, y - u * 12); c.fill(); c.stroke();
+  }
+  c.restore();
 }
 
 function wrap(c: C, text: string, x: number, y: number, w: number, lh: number) {

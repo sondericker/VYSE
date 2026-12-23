@@ -495,6 +495,11 @@ const table: Table = {
   "Dawn comes more than once.": "夜明けは一度きりではない。",
   // ---- the scrapbook at the back of the notebook
   "Scrapbook": "スクラップブック",
+  "The Orrery": "太陽系儀",
+  "The far mirror turns only as the sign steps onto the stair and off it, and nothing says the sign may call only once.": "遠い鏡が回るのは、記号が階段に上るときと下りるときだけ。記号が一度しか来てはいけないとは、どこにも書いていない。",
+  "The turn": "ターン",
+  "The grammar": "文法",
+  "Matter": "物質",
   "Member for Honiton returned unopposed": "ホニトン選出議員、無投票で当選",
   "A new name by royal sign-manual": "勅許により新たな名",
   "Col. VYSE opens the Great Pyramid with gunpowder": "VYSE大佐、火薬で大ピラミッドを開く",

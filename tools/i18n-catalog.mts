@@ -43,7 +43,8 @@ for (const f of files) {
     const lead = src.slice(src.lastIndexOf("\n", m.index) + 1, m.index);
     const kind = /label:\s*$/.test(lead) ? "a line of a menu, shown in capitals" : /(volume|flag)\(\s*$/.test(lead) ? "a setting in a menu, shown in capitals; its value (On / Off, or a bar) sits beside it"
       : /(show\(|new Menu\(\[\],\s*|\],\s*)$/.test(lead) ? "the heading of a menu page, shown in capitals" : undefined;
-    const said = [/\/\/\s*i18n:\s*(.*)$/.exec(here)?.[1] ?? /^\s*\/\/\s*i18n:\s*(.*)$/.exec(before)?.[1] ?? region[line], kind].filter(Boolean).join("; ") || undefined;
+    // a line's own note adds to its declaration's "i18n-all" note rather than replacing it
+    const said = [/\/\/\s*i18n:\s*(.*)$/.exec(here)?.[1] ?? /^\s*\/\/\s*i18n:\s*(.*)$/.exec(before)?.[1], region[line], kind].filter(Boolean).join("; ") || undefined;
     add(unq(q, q === '"' ? m[2].replace(/\\'/g, "'") : m[2]), `${relative(".", f).replace(/\\/g, "/")}:${line}` + (said ? ` (${said.trim()})` : ""));
   }
 }

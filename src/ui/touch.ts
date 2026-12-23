@@ -45,7 +45,8 @@ export class TouchPad {
   }
   clear() { this.held.clear(); }
 
-  draw(c: C) {
+  /** dot: the code of a button with something new behind it (the notebook), marked with a beating dot. */
+  draw(c: C, dot?: string, now = 0) {
     const down = new Set([...this.held.values()].map((p) => p.b));
     c.save(); c.lineCap = c.lineJoin = "round";
     for (const b of this.btns) {
@@ -59,6 +60,7 @@ export class TouchPad {
         // an arrow with a shaft: a plain triangle turned by sixty degrees looks like one pointing elsewhere
         c.lineWidth = b.r * 0.14; c.beginPath(); c.moveTo(...at(-1.1, 0)); c.lineTo(...at(1.1, 0)); c.moveTo(...at(0.35, -0.75)); c.lineTo(...at(1.1, 0)); c.lineTo(...at(0.35, 0.75)); c.stroke();
       } else icon(c, b.icon, b.x, b.y, b.r * 0.45);
+      if (b.code === dot) { c.fillStyle = "#ff8a5a"; c.beginPath(); c.arc(b.x + b.r * 0.72, b.y - b.r * 0.72, b.r * (0.16 + 0.03 * Math.sin(now * 4)), 0, 6.283); c.fill(); }
     }
     c.restore();
   }

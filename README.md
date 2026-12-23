@@ -16,17 +16,17 @@ In your browser: **https://sondericker.github.io/VYSE/** (no install; after the 
 Windows: get `Vyse-<version>-setup.exe` from the [Releases](../../releases) page. The installer is not
 code-signed yet, so Windows SmartScreen may warn you first: choose *More info*, then *Run anyway*.
 
-Linux (x64): get `Vyse-<version>-linux-x64.tar.gz`, unpack it and run `./vyse` inside. If it stops with
-a sandbox error (some distributions, such as Ubuntu 24.04, restrict it), either run
-`sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox` once, or start it with `./vyse --no-sandbox`.
+Linux PC (x64) and Raspberry Pi (arm64, 64-bit Raspberry Pi OS): get `VYSE-<version>-linux-x64.deb` or
+`VYSE-<version>-linux-arm64.deb` and install it with `sudo apt install ./VYSE-<version>-linux-<arch>.deb`
+(or double-click it). VYSE appears under Games.
 
-Version 0.1.0 has six floors and 40 chambers. The climb continues in later versions.
+Version 0.2.0 is the hex-floor game: nine floors and 70 chambers, then the Apex. At the back of the notebook,
+Vyse's copies of the temple murals show how the world works, with his notes beside them.
 
 ## The design
 
 [VYSE Design Document](docs/VYSE%20Design%20Document.html) ([PDF](docs/VYSE%20Design%20Document.pdf)) is the single source for the rules,
-the story, the rooms and the art direction. The hex-floor rewrite it describes is being built now; the
-downloads above are still version 0.1.0, the earlier square-floor game.
+the story, the rooms and the art direction. Version 0.1.0 was the earlier square-floor game.
 
 ## Run it
 
@@ -42,10 +42,10 @@ npm run dist:mac   # macOS app (run this on a Mac), in release/
 
 ## Keys
 
-Q E, A D and Z X walk the six ways, as do 7 9, 4 6 and 1 3 on the number pad · W S, 8 2 or the up and down arrows zigzag straight up and down · Space or 5 waits · U or Backspace undoes · Y redoes · R restarts · Tab reads the light ·
-N opens the notebook · click a tablet to turn it over · Esc menu · F full screen. 
-Controller: either stick or the d-pad walks, straight up and down included · B undoes · A redoes · Y restarts · X waits · LB reads the light · RB turns the nearest tablet ·
-RT opens the notebook · Menu opens the menu. On phones and tablets there is a pad on the screen, and swipes work too.
+Q E, A D and Z X walk the six ways, as do 7 9, 4 6 and 1 3 on the number pad · W S, 8 2 or the up and down arrows zigzag straight up and down · Space or 5 waits · U or Backspace undoes · Y redoes · R restarts · Tab examines what VYSE faces (right-click any hex too) ·
+N opens the notebook · Esc menu · F full screen. In the notebook's murals, H shows or hides Vyse's notes, = and − or the wheel zoom, the arrows pan, Enter frames a panel.
+Controller: either stick or the d-pad walks, straight up and down included · B undoes · A redoes · Y restarts · X waits · RB examines what VYSE faces · LB opens the notebook ·
+Menu opens the menu. In the murals, RT and LT zoom, the left stick pans and the right stick shows or hides the notes. On phones and tablets there is a pad on the screen, and swipes work too.
 
 ## Layout
 

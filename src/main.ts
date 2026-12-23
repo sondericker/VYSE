@@ -3,6 +3,10 @@ import "@fontsource/cinzel/600.css";
 import "@fontsource/cinzel/700.css";
 import "@fontsource/cormorant-garamond/500.css";
 import "@fontsource/cormorant-garamond/500-italic.css";
+// VYSE's hand on the journal murals: heavier, so it holds over painted plaster (src/ui/journal-notes.ts)
+import "@fontsource/cormorant-garamond/600-italic.css";
+import "@fontsource/cormorant-garamond/700-italic.css";
+import "@fontsource/cormorant-garamond/700.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "@fontsource/jetbrains-mono/800.css";
 import "@fontsource/space-grotesk/300.css";
@@ -27,6 +31,7 @@ applyAudio();
 const fonts = [
   '700 20px "Cinzel"', '600 20px "Cinzel"', '500 20px "Cinzel"',
   '500 20px "Cormorant Garamond"', 'italic 500 20px "Cormorant Garamond"',
+  'italic 600 20px "Cormorant Garamond"', 'italic 700 20px "Cormorant Garamond"', '700 20px "Cormorant Garamond"',
   '800 20px "JetBrains Mono"', '700 20px "JetBrains Mono"',
   '300 20px "Space Grotesk"', '500 20px "Space Grotesk"', '600 20px "Space Grotesk"',
 ];

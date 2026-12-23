@@ -3,6 +3,7 @@ import { audio } from "./audio/audio";
 import { keyCode, padInfo, readPad } from "./input";
 import { C, Scene } from "./ui/common";
 import { save, storeSave } from "./save";
+import { pointerOwner } from "./ui/mural-view";
 
 /** Keys for the six ways, clockwise from east. */
 const SIX = ["KeyD", "KeyX", "KeyZ", "KeyA", "KeyQ", "KeyE"];
@@ -112,12 +113,25 @@ class App {
     });
     // keep the time played when the window closes
     window.addEventListener("pagehide", () => storeSave());
-    window.addEventListener("wheel", (e) => this.scene?.wheel?.(e.deltaY), { passive: true });
+    window.addEventListener("wheel", (e) => { if (!pointerOwner()?.wheel(e.deltaY, e.clientX * this.dpr, e.clientY * this.dpr)) this.scene?.wheel?.(e.deltaY); }, { passive: true });
     // a right click examines the hex under it
     canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); this.scene?.examineClick?.(e.clientX * this.dpr, e.clientY * this.dpr); });
-    canvas.addEventListener("pointermove", (e) => this.scene?.hover?.(e.clientX * this.dpr, e.clientY * this.dpr));
+    // a mural on show (src/ui/mural-view.ts) takes the pointer first: drag pans it, pinch and wheel zoom it
+    const owned = new Set<number>();
+    const own = (kind: "down" | "move" | "up" | "cancel", e: PointerEvent) => {
+      const o = pointerOwner();
+      if (kind !== "down" && !owned.has(e.pointerId)) return false;
+      if (kind === "up" || kind === "cancel") owned.delete(e.pointerId);
+      if (!o) return kind !== "down";
+      const took = o.pointer(kind, e.clientX * this.dpr, e.clientY * this.dpr, e.pointerId, e.pointerType === "touch");
+      if (kind === "down" && took) { owned.add(e.pointerId); canvas.setPointerCapture?.(e.pointerId); }
+      return took || kind !== "down";
+    };
+    canvas.addEventListener("pointermove", (e) => { if (!own("move", e)) this.scene?.hover?.(e.clientX * this.dpr, e.clientY * this.dpr); });
     canvas.addEventListener("pointerdown", (e) => {
       audio.init(); this.stirred = this.now;
+      if (e.pointerType === "touch") this.input = "touch";
+      if (e.button !== 2 && own("down", e)) return;
       if (e.pointerType === "touch") {
         this.input = "touch";
         if (this.scene?.press?.(e.clientX * this.dpr, e.clientY * this.dpr, e.pointerId)) { this.taken.add(e.pointerId); return; }
@@ -131,6 +145,7 @@ class App {
     });
     canvas.addEventListener("pointerup", (e) => {
       audio.init(); // a touch only counts as permission to make sound once the finger lifts
+      if (own("up", e)) return;
       if (this.taken.delete(e.pointerId)) { this.scene?.release?.(e.pointerId); return; }
       if (e.pointerType !== "touch" || !this.touch) return;
       const dx = e.clientX - this.touch.x, dy = e.clientY - this.touch.y;
@@ -142,7 +157,7 @@ class App {
       if (Math.hypot(dx, dy) < 24) { this.scene?.tap ? this.scene.tap(px, py, held) : this.scene?.click?.(px, py); return; }
       this.scene?.key?.(this.scene.hex ? eighth(dx, dy) : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "ArrowRight" : "ArrowLeft") : dy > 0 ? "ArrowDown" : "ArrowUp", false);
     });
-    canvas.addEventListener("pointercancel", (e) => { this.touch = null; if (this.taken.delete(e.pointerId)) this.scene?.release?.(e.pointerId); });
+    canvas.addEventListener("pointercancel", (e) => { if (own("cancel", e)) return; this.touch = null; if (this.taken.delete(e.pointerId)) this.scene?.release?.(e.pointerId); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
     this.scene.enter?.();
@@ -204,6 +219,7 @@ class App {
    *  alone carries the back buttons, so follow whichever one the player is using rather than the first. */
   private padIndex = -1;
   private padWalk = false;
+  private stickAt = 0;
   private gamepad() {
     const pads = [...(navigator.getGamepads?.() ?? [])].filter((g): g is Gamepad => !!g);
     const used = pads.find((p) => p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.5));
@@ -212,7 +228,15 @@ class App {
     if (gp) padInfo.standard = gp.mapping === "standard";
     if (this.capture) { this.captureFrom(gp); return; }
     if (!gp) return;
-    const ax = gp.axes, on = (k: number) => !!gp.buttons[k]?.pressed;
+    const ax = [...gp.axes], on = (k: number) => !!gp.buttons[k]?.pressed;
+    // a mural on show takes the sticks it uses (pan, zoom), so they do not also turn its pages
+    const o = pointerOwner();
+    if (o) {
+      const used = o.stick(ax[0] ?? 0, ax[1] ?? 0, ax[2] ?? 0, ax[3] ?? 0, Math.min(0.05, Math.max(0, this.now - this.stickAt)));
+      if (used.left) ax[0] = ax[1] = 0;
+      if (used.right) ax[2] = ax[3] = 0;
+    }
+    this.stickAt = this.now;
     const walk = !!this.scene?.hex;
     // what the player's bindings say is held (see src/input.ts)
     const read = readPad(on, walk);

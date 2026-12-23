@@ -12,7 +12,7 @@ import { save, storeSave } from "../save";
 import { arrows, first } from "../input";
 import { C, Scene, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
 import { andList, t, upper } from "../i18n";
-import { Notebook } from "./notebook";
+import { Notebook, bookParam } from "./notebook";
 import { PlayScene } from "./play";
 import { TitleScene } from "./title";
 
@@ -31,15 +31,23 @@ const bandTop = (n: number) => CAP + (TIERS.length - 1 - n) * BH;
 const floorY = (n: number) => bandTop(n) + FLOOR;
 const TOTAL = CAP + TIERS.length * BH + BASE;
 const hallHalf = (n: number) => Math.min(HALL_MAX, (bandTop(n) + CEIL) * SLOPE - 46);
+/** The Apex's walls lean out with the faces of the pyramid, so its floor is wider than its ceiling; every other hall is square. */
+const slanted = (n: number) => n === TIERS.length - 1;
+/** Half the width of a hall at its floor. */
+const floorHalf = (n: number) => (slanted(n) ? Math.min(HALL_MAX, (floorY(n) + 10) * SLOPE - 46) : hallHalf(n));
+/** The upper floors (6 to 8), where the pyramid narrows: smaller doorways set closer, so a hall has room for more rooms. */
+const upper3 = (n: number) => n >= TIERS.length - 4 && n <= TIERS.length - 2;
+/** How much larger the doorways are than they once were: a little less on the upper floors. */
+const doorK = (n: number) => (upper3(n) ? 1.12 : DOOR);
 function doorX(n: number, j: number) {
   const cnt = TIERS[n].rooms.length;
-  const dx = Math.min(88, (hallHalf(n) * 2 - 110) / Math.max(1, cnt));
+  const dx = Math.min(upper3(n) ? 76 : 88, (hallHalf(n) * 2 - 110) / Math.max(1, cnt));
   // the floors zig-zag: odd floors are walked right to left, so chamber I is always where the stair comes in
   let x = (n % 2 ? (cnt - 1) / 2 - j : j - (cnt - 1) / 2) * dx;
   // where the hall above is much narrower (the Apex), the stair up stands inside this hall: the doors move along
   // the hall to keep clear of its foot
   if (n < TIERS.length - 1) {
-    const foot = hallHalf(n + 1) - 30 - BH - 40, last = ((cnt - 1) / 2) * dx + 14;
+    const foot = floorHalf(n + 1) - 30 - BH - 40, last = ((cnt - 1) / 2) * dx + 14;
     if (last > foot) x += (flip(n) ? 1 : -1) * (last - foot);
   }
   return x;
@@ -48,7 +56,7 @@ function doorX(n: number, j: number) {
 const flip = (n: number) => n % 2 === 1;
 /** The stair from tier n to the one above, as it would stand on the right. */
 function stairRight(n: number) {
-  const xTop = hallHalf(Math.min(TIERS.length - 1, n + 1)) - 30;
+  const xTop = floorHalf(Math.min(TIERS.length - 1, n + 1)) - 30;
   return { xBot: xTop - BH, xTop, yBot: floorY(n), yTop: floorY(n) - BH };
 }
 /** The stair from tier n to the one above: it climbs at 45 degrees, to the right from even floors, to the left from odd. */
@@ -154,6 +162,9 @@ export class MapScene implements Scene {
   }
 
   enter() {
+    // ?book=journal (or a page, or turn, grammar, matter) opens the notebook there: for screenshots
+    const page = bookParam();
+    if (page !== undefined && !this.book) this.book = new Notebook(() => (this.book = null), undefined, 0, page);
     // a stair that has just opened. With every floor open (testing) the stairs were never shut, so there is nothing
     // to announce. The climb itself belongs to finishing a floor (see the constructor), not to a stair opening
     for (const tier of TIERS) {
@@ -343,7 +354,7 @@ export class MapScene implements Scene {
     this.capstone(c, cx, Y, u, now);
 
     // ---- the floors
-    this.doors = [];
+    this.doors = []; this.numerals = [];
     for (const tier of TIERS) {
       const y0 = Y(bandTop(tier.n) + CEIL), yF = Y(floorY(tier.n));
       if (yF < -u * 80 || y0 > h + u * 80) continue;
@@ -358,6 +369,7 @@ export class MapScene implements Scene {
       if (yF < -u * 200 || yF - BH * u > h + u * 80) continue;
       this.stairs(c, tier, X, Y, u, now);
     }
+    this.drawNumerals(c, u);
 
     // ---- the Seeker
     {
@@ -464,7 +476,7 @@ export class MapScene implements Scene {
     // the doorways wait in the dark
     const n = tier.rooms.length;
     for (let j = 0; j < n; j++) {
-      const x = X(doorX(tier.n, j)), big = (tier.rooms[j].exam ? 1.22 : 1) * DOOR, dw = u * 15 * big, dh = u * 48 * big;
+      const x = X(doorX(tier.n, j)), big = (tier.rooms[j].exam ? 1.22 : 1) * doorK(tier.n), dw = u * 15 * big, dh = u * 48 * big;
       c.beginPath(); c.moveTo(x - dw, yF); c.lineTo(x - dw, yF - dh + dw); c.arc(x, yF - dh + dw, dw, Math.PI, 0); c.lineTo(x + dw, yF); c.closePath();
       c.fillStyle = "rgba(0,0,0,0.5)"; c.fill();
       c.strokeStyle = "rgba(255,226,180,0.08)"; c.lineWidth = Math.max(1, u); c.stroke();
@@ -534,6 +546,14 @@ export class MapScene implements Scene {
   private hall(c: C, tier: Tier, X: (x: number) => number, Y: (y: number) => number, u: number, now: number) {
     const half = hallHalf(tier.n);
     const x0 = X(-half), x1 = X(half), y0 = Y(bandTop(tier.n) + CEIL), yF = Y(floorY(tier.n));
+    // the floor's own width: wider than the ceiling where the walls lean out (the Apex), and everything is filled that wide
+    const bh = floorHalf(tier.n), bx0 = X(-bh), bx1 = X(bh), lean = bh !== half;
+    /** The hall's outline, grown by d on every side: square with rounded corners, or leaning out with the pyramid. */
+    const outline = (d: number, r: number, extra = 10) => {
+      c.beginPath();
+      if (!lean) { c.roundRect(x0 - d, y0 - d, x1 - x0 + d * 2, yF - y0 + u * extra + d * 2, r); return; }
+      c.moveTo(x0 - d, y0 - d); c.lineTo(x1 + d, y0 - d); c.lineTo(bx1 + d, yF + u * extra + d); c.lineTo(bx0 - d, yF + u * extra + d); c.closePath();
+    };
     const pal: Palette = palette(tier.alien);
     const here = tier.n === this.t;
     const lw = (k: number) => Math.max(1, u * k);
@@ -545,21 +565,21 @@ export class MapScene implements Scene {
 
     // the cut in the stone, a little deeper than the wall
     c.fillStyle = "#0b0806";
-    c.beginPath(); c.roundRect(x0 - u * 3, y0 - u * 3, x1 - x0 + u * 6, yF - y0 + u * 15, u * 5); c.fill();
+    outline(u * 3, u * 5, 9); c.fill();
     c.save();
-    c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 10, u * 3); c.clip();
+    outline(0, u * 3); c.clip();
     const wg = c.createLinearGradient(0, y0, 0, yF);
     wg.addColorStop(0, pal.mortar); wg.addColorStop(0.3, pal.wall); wg.addColorStop(1, pal.wallLight);
-    c.fillStyle = wg; c.fillRect(x0, y0, x1 - x0, yF - y0);
+    c.fillStyle = wg; c.fillRect(bx0, y0, bx1 - bx0, yF - y0 + u * 10);
 
     // the courses of the wall
     c.strokeStyle = rgba(pal.mortar, 0.55); c.lineWidth = lw(1);
     c.beginPath();
     const ch = (yF - frieze) / 4;
-    for (let i = 1; i < 4; i++) { c.moveTo(x0, frieze + i * ch); c.lineTo(x1, frieze + i * ch); }
+    for (let i = 1; i < 4; i++) { c.moveTo(bx0, frieze + i * ch); c.lineTo(bx1, frieze + i * ch); }
     const bwid = u * 46;
     for (let i = 0; i < 4; i++) {
-      for (let x = x0 + ((i % 2) * bwid) / 2 + (X(0) - x0) % bwid; x < x1; x += bwid) { c.moveTo(x, frieze + i * ch); c.lineTo(x, frieze + (i + 1) * ch); }
+      for (let x = bx0 + ((i % 2) * bwid) / 2 + (X(0) - bx0) % bwid; x < bx1; x += bwid) { c.moveTo(x, frieze + i * ch); c.lineTo(x, frieze + (i + 1) * ch); }
     }
     c.stroke();
 
@@ -569,9 +589,9 @@ export class MapScene implements Scene {
       const st = tier.n < TIERS.length - 1 ? stair(tier.n) : null;
       const m = hallMural({
         n: tier.n, alien: A, half, doors: tier.rooms.map((_, j) => doorX(tier.n, j)), exam: tier.rooms.map((q) => !!q.exam),
-        gap: gap / u, stair: st ? st.xBot : 0, wall: pal.wall, mortar: pal.mortar,
+        gap: gap / u, stair: st ? st.xBot : 0, wall: pal.wall, mortar: pal.mortar, door: doorK(tier.n), wide: lean ? bh : undefined,
       }, u);
-      const mx = Math.round(x0), my = Math.round(frieze);
+      const mx = Math.round(lean ? bx0 : x0), my = Math.round(frieze);
       c.globalAlpha = here ? 0.92 : 0.8;
       c.drawImage(m.base, mx, my);
       c.globalAlpha = 1;
@@ -592,7 +612,7 @@ export class MapScene implements Scene {
     // the lintel band over the painted frieze
     const lg = c.createLinearGradient(0, y0, 0, frieze);
     lg.addColorStop(0, "rgba(10,7,4,0.75)"); lg.addColorStop(1, "rgba(10,7,4,0.35)");
-    c.fillStyle = lg; c.fillRect(x0, y0, x1 - x0, frieze - y0);
+    c.fillStyle = lg; c.fillRect(bx0, y0, bx1 - bx0, frieze - y0);
     c.fillStyle = rgba(GOLD, here ? 0.5 : 0.25); c.fillRect(x0, frieze - lw(1), x1 - x0, lw(1));
 
     // ---- torches: the light first, the brackets later
@@ -656,7 +676,7 @@ export class MapScene implements Scene {
     // ---- the doorways
     tier.rooms.forEach((def, j) => {
       const x = dxs[j];
-      const big = (def.exam ? 1.22 : 1) * DOOR;
+      const big = (def.exam ? 1.22 : 1) * doorK(tier.n);
       const dw = u * 15 * big, dh = u * 48 * big;
       const solved = def.id in save.solved;
       const on = here && j === this.r;
@@ -765,7 +785,7 @@ export class MapScene implements Scene {
     tier.rooms.forEach((def, j) => {
       const on = here && j === this.r;
       if (!(def.id in save.solved) && !on) return;
-      const x = dxs[j], s = (def.exam ? 1.22 : 1) * DOOR, lit = def.id in save.solved;
+      const x = dxs[j], s = (def.exam ? 1.22 : 1) * doorK(tier.n), lit = def.id in save.solved;
       const a = lit ? 0.62 + 0.1 * Math.sin(now * 1.7 + j * 1.3) : 0.2;
       const g = c.createLinearGradient(x - u * 42 * s, 0, x + u * 42 * s, 0);
       g.addColorStop(0, "rgba(255,206,110,0)"); g.addColorStop(0.5, `rgba(255,214,130,${a})`); g.addColorStop(1, "rgba(255,206,110,0)");
@@ -805,13 +825,13 @@ export class MapScene implements Scene {
       c.fillRect(mx, my, lw(1.2), lw(1.2));
     }
     c.globalCompositeOperation = "source-over";
-    hallLife(c, tier.n, A, x0, x1, y0, frieze, yF, u, now, dxs, here ? X(this.seek.x) : NaN);
-    if (!here) { c.fillStyle = "rgba(6,5,10,0.34)"; c.fillRect(x0, y0, x1 - x0, yF - y0 + u * 10); }
+    hallLife(c, tier.n, A, bx0, bx1, y0, frieze, yF, u, now, dxs, here ? X(this.seek.x) : NaN);
+    if (!here) { c.fillStyle = "rgba(6,5,10,0.34)"; c.fillRect(bx0, y0, bx1 - bx0, yF - y0 + u * 10); }
     c.restore();
 
     // the gold line around the hall you stand in
     c.strokeStyle = rgba(GOLD, here ? 0.5 : 0.16); c.lineWidth = lw(1.2);
-    c.beginPath(); c.roundRect(x0, y0, x1 - x0, yF - y0 + u * 10, u * 3); c.stroke();
+    outline(0, u * 3); c.stroke();
 
     // its name, cut into the lintel
     c.textBaseline = "middle"; c.textAlign = "left";
@@ -827,13 +847,23 @@ export class MapScene implements Scene {
     const hall = upper(t(tier.name));
     spacedLeft(c, hall, nx + tw + u * 22, y0 + u * 14.5, u * 2.2 * fit(c, hall, x1 - nx - tw - u * 60, u * 2.2));
 
-    // numerals under the doors
-    c.textAlign = "center"; c.font = `600 ${u * 8.5}px ${FONT_DISPLAY}`;
-    tier.rooms.forEach((_, j) => {
-      const on = here && j === this.r;
-      c.fillStyle = on ? rgba(GOLD, 0.95) : "rgba(214,200,172,0.3)";
-      c.fillText(ROMAN[j] ?? String(j + 1), dxs[j], yF + u * 20);
-    });
+    // numerals under the doors: drawn after the stairs, which would otherwise cover one where a flight comes up
+    tier.rooms.forEach((_, j) => this.numerals.push({ x: dxs[j], y: yF + u * 20, n: ROMAN[j] ?? String(j + 1), on: here && j === this.r }));
+  }
+  /** The doors' numerals, gathered as the halls are drawn and put on last. */
+  private numerals: { x: number; y: number; n: string; on: boolean }[] = [];
+  private drawNumerals(c: C, u: number) {
+    c.save();
+    c.textAlign = "center"; c.textBaseline = "alphabetic"; c.font = `600 ${u * 8.5}px ${FONT_DISPLAY}`;
+    c.shadowColor = "rgba(0,0,0,0.85)"; c.shadowBlur = u * 3;
+    for (const m of this.numerals) {
+      // a small dark plate, so a numeral still reads where a lit flight of stairs runs behind it
+      const w = c.measureText(m.n).width + u * 8;
+      c.shadowBlur = 0; c.fillStyle = "rgba(12,10,8,0.55)"; c.beginPath(); c.roundRect(m.x - w / 2, m.y - u * 9, w, u * 12, u * 3); c.fill();
+      c.shadowBlur = u * 3; c.fillStyle = m.on ? rgba(GOLD, 0.95) : "rgba(214,200,172,0.5)"; c.fillText(m.n, m.x, m.y);
+    }
+    c.restore();
+    this.numerals = [];
   }
 
   private flame(c: C, x: number, y: number, r: number, now: number, seed: number) {

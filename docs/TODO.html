@@ -9,7 +9,7 @@ code{font:.9em Consolas,monospace;background:#eadfc8;padding:0 .25em;border-radi
 input{margin-right:.35rem;vertical-align:-1px}
 </style></head><body>
 <h1>VYSE: to-do list</h1>
-<p>Updated 2026-12-22 (afternoon). Kept up to date as work lands.</p>
+<p>Updated 2026-12-22 (evening, release 0.2.0). Kept up to date as work lands.</p>
 <h2>Being worked on now (no agents running; every floor is built)</h2>
 <ul>
 <li><input type="checkbox" disabled> <b>Floor 5, The Crystal Sanctum:</b> done and in the game: 7 rooms (The Choir, The Watchman, The Far Shore, The Winter Ford, The Scriptorium, The Loom, and the exam The Crystal Heart). Designer and reviewer have finished. Ideas tried and not built: the relay, and a crystal that argues with itself (notes in scratch/agents/f5 and r5). Not built from the design: the Rosetta tablet.
@@ -22,7 +22,10 @@ input{margin-right:.35rem;vertical-align:-1px}
 </li></ul>
 <h2>Next</h2>
 <ul>
-<li><input type="checkbox" disabled> <b>Before release:</b> remove the temporary PLAY INTRO / PLAY ENDING buttons at the top of the title screen (src/ui/title.ts, marked TEMPORARY). Still there.</li>
+<li><input type="checkbox" disabled> <b>Journal murals, translations:</b> the new notes, front page and Key in the back of the notebook are in English only; the nine other languages fall back to English for them (run <code>npx tsx tools/i18n-catalog.mts</code> to see what is missing).</li>
+<li><input type="checkbox" disabled> <b>Journal murals, the big wall:</b> the zoom and pan viewer (<code>src/ui/mural-view.ts</code>) is built to carry the coming long wall; 14 dormant panels wait in <code>src/ui/journal-order.ts</code> (marked <code>?id</code>).</li>
+<li><input type="checkbox" disabled> <b>Journal murals, owner's read-through:</b> the owner to read the six spreads in play and say whether they make sense. A cold reader learned about 85% of the rules from them.</li>
+<li><input type="checkbox" checked disabled> Done for 0.2.0: the temporary PLAY INTRO / PLAY ENDING buttons are gone from the title screen.</li>
 <li><input type="checkbox" disabled> Solving the Apex now plays the launch scene and returns to the map (done in code; needs a play test).
 </li>
 <li><input type="checkbox" disabled> The notebook's glyph page has room for 16 glyphs: once all 17 are seen, the 17th sits on a fifth row that runs into the list of colours and verbs at the foot of the page (src/ui/notebook.ts, drawGlyphs). Still true in the code.</li>
@@ -64,9 +67,10 @@ input{margin-right:.35rem;vertical-align:-1px}
 </li></ul>
 <h2>Builds and release</h2>
 <ul>
-<li><input type="checkbox" disabled> Switch the "Every floor open" setting back off by default before any public release (it is still on in <code>src/save.ts</code>).
+<li><input type="checkbox" checked disabled> Done: version 0.2.0, the hex game with the journal murals, released publicly on GitHub (Windows installer, Linux x64 and Raspberry Pi arm64) and the web version redeployed (2026-12-22 evening).</li>
+<li><input type="checkbox" checked disabled> Done for 0.2.0: "Every floor open" is off by default (a switch in Settings turns it on).
 </li>
-<li><input type="checkbox" disabled> Not yet committed: the 8-1 sand (<code>src/levels/floor8.ts</code>), the row of carved stones now the same sandstone in every room (<code>src/render/room.ts</code>), and these documents.
+<li><input type="checkbox" checked disabled> Done (committed with 0.2.0): the 8-1 sand (<code>src/levels/floor8.ts</code>), the row of carved stones now the same sandstone in every room (<code>src/render/room.ts</code>), and these documents.
 </li>
 <li><input type="checkbox" disabled> No Mac build has been made yet (the build script for it exists).
 </li>
@@ -78,6 +82,7 @@ input{margin-right:.35rem;vertical-align:-1px}
 </li></ul>
 <h2>Docs</h2>
 <ul>
+<li><input type="checkbox" disabled> <b>Full design-doc update:</b> the owner will ask for it after the next round of changes. Known stale parts: the notebook section (now four parts, with the murals), Controls (mural keys), Keeping players from getting stuck, Build order, Still to build, and the appendix's mural scene ids (43 panels were cut).</li>
 <li><input type="checkbox" checked disabled> Done 2026-12-22: design doc brought up to date with the code: a new outline of every room near the front (elements and abilities, first appearances marked); all 70 room pictures and the Apex picture retaken from the game; Examine, the notebook as built, controls, save slots, languages, the colour-blind aid, critters, carvings on stones and inlays, releases; the Apex's last step corrected; PDF reprinted.</li>
 <li><input type="checkbox" checked disabled> Done: The Bolted Hall's (1-7) picture in the design doc shows the room as built.
 </li></ul>
@@ -97,6 +102,7 @@ input{margin-right:.35rem;vertical-align:-1px}
 </li></ul>
 <h2>Done today (for reference)</h2>
 <ul>
+<li class="done"><input type="checkbox" disabled checked> Journal murals: a front page "How the world works", a Key page, and six spreads of 45 Egyptian mural panels that Vyse copied and annotated: notes above or below each panel, pen marks on the art, a plain paragraph at the foot of each spread. H toggles the notes; zoom and pan with = / &minus;, the wheel, a pinch or the triggers; Enter frames a panel.</li>
 <li class="done"><input type="checkbox" disabled checked> Examine: RB or Tab brings what VYSE faces close in a 3D viewer in the game's own style (anything, walls and floors too); turn it with the stick, arrow keys or a drag; wheel zooms; right-click or long-press examines any hex; a crystal shows what it is saying. It replaced Read the light and turning a tablet over.
 </li>
 <li class="done"><input type="checkbox" disabled checked> Notebook: LB or N opens it; LB and RB turn pages; A opens the chosen glyph or item in the viewer; B backs out one step. Pages: Glyphs, Items met with, and two Scrapbook spreads (pictures and cuttings of Vyse at Giza, 1837; sources in <code>docs/scrapbook-sources.md</code>, credited). A button held as the controls switch must be let go before it counts.

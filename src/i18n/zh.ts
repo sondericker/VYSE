@@ -514,6 +514,11 @@ const table: Table = {
   "Dawn comes more than once.": "黎明不止来一次。",
   // ---- the scrapbook at the back of the notebook
   "Scrapbook": "剪贴簿",
+  "The Orrery": "天象仪",
+  "The far mirror turns only as the sign steps onto the stair and off it, and nothing says the sign may call only once.": "远处的镜子只在符号踏上阶梯和走下阶梯时转动，而没有哪条规矩说符号只能来一次。",
+  "The turn": "回合",
+  "The grammar": "语法",
+  "Matter": "物质",
   "Member for Honiton returned unopposed": "霍尼顿议员无人竞争当选",
   "A new name by royal sign-manual": "御准改名",
   "Col. VYSE opens the Great Pyramid with gunpowder": "VYSE上校以火药打开大金字塔",

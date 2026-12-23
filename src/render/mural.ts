@@ -22,6 +22,11 @@ export interface HallPlan {
   /** Where the stair up leaves the floor (signed; 0 for none), and from that point outward the wall is hidden. */
   stair: number;
   wall: string; mortar: string;
+  /** How much larger than the first doorways this floor's are (the map's DOOR, smaller where a floor is crowded). */
+  door?: number;
+  /** Half the width at the floor, where the walls lean out (the Apex): the ground, the frieze and the dado run that
+   *  wide, and the figures keep to the ceiling's width. */
+  wide?: number;
 }
 /** The painted height: from the frieze down to the floor (the map's hall height, less its lintel). */
 export const MURAL_H = 121;
@@ -58,6 +63,8 @@ interface G {
   c: C; gl: C | null; w: number; P: Paint; lw: number; R: () => number; u: number;
   /** where a big figure stands across both registers, and the ground line between them stops short of it */
   skip: [number, number][];
+  /** faces the plaster must not have flaked off: [x, y, r] */
+  keep?: number[][];
 }
 
 const PATHS = new Map<string, Path2D>();
@@ -100,7 +107,7 @@ function glow(g: G, x: number, y: number, r: number, a = 1, col = TEAL) {
 
 // ------------------------------------------------------------------------------------------------ people
 type Legs = "walk" | "stand" | "seat" | "kneel" | "scribe";
-type Arms = "down" | "offer" | "tray" | "haul" | "adore" | "mourn" | "staff" | "throw" | "write" | "row" | "lift" | "hold";
+type Arms = "down" | "offer" | "tray" | "haul" | "adore" | "mourn" | "staff" | "throw" | "write" | "row" | "lift" | "hold" | "lip";
 type Head = "wig" | "jackal" | "ibis" | "falcon" | "ram" | "king" | "bald" | "feather" | "star" | "hathor";
 type Item = "loaves" | "jar" | "duck" | "lotus" | "papyrus" | "crystal" | "ankh" | "staff" | "mirror" | "basket" | "brush" | "stick" | "box" | "orb" | "oar" | "rope" | "none" | "sceptre" | "palette" | "fan" | "sistrum" | "fish" | "censer" | "goose";
 interface Who {
@@ -203,6 +210,7 @@ function hands(a: Arms, sY: number, hipY: number, legs: Legs): [number[], number
     case "row": return [[0.25, sY + 0.14], [0.19, sY + 0.16]];
     case "lift": return [[0.08, sY - 0.17], [-0.02, sY - 0.17]];
     case "hold": return [[0.24, sY + 0.08], [0.2, sY + 0.12]];
+    case "lip": return [[0.115, sY - 0.075], [0.25, sY + 0.13]];
     default: return [[0.09, low], [-0.07, low]];
   }
 }
@@ -880,6 +888,7 @@ const COLLARS: Collar[] = [
   { bands: ["red", "blue", "gold"], beads: true },
   { bands: ["gold", "blue", "red", "gold", "blue"], tri: 2, pend: "eye" },
   { bands: ["green", "red", "gold"], tri: 2, beads: true },
+  { bands: ["blue", "gold", "blue", "gold"], tri: 3, beads: true },
 ];
 /** A wesekh: its top edge runs from the back of the neck A to the throat B, and it hangs `sag` deep at the middle. */
 function wesekh(g: G, ax: number, ay: number, bx: number, by: number, sag: number, k: number) {
@@ -1023,10 +1032,16 @@ function catSphinx(g: G, x: number, gy: number, S: number, dir: number, o: CatO 
     frame(g, x, gy, S, dir, () => {
       const t = [[-0.46, -0.05], [-0.6, -0.07], [-0.65, -0.17], [-0.59, -0.23]];
       itube(g, t, 0.04); if (o.bands) bandTail(g, t, 0.04);
-      ink(g, "M-.48 0Q-.53 -.17 -.38 -.23Q-.2 -.28 .02 -.27Q.09 -.3 .11 -.43L.25 -.42Q.275 -.3 .25 -.16L.26 -.04L.5 -.036Q.53 -.02 .52 0Z");
-      rimLine(g, "M-.08 -.015Q-.1 -.2 -.32 -.21", 1);
-      itube(g, [[0.2, -0.065], [0.5, -0.06]], 0.045);
-      rimLine(g, "M.2 -.04L.44 -.036", 0.8);
+      ink(g, "M-.47 0Q-.52 -.15 -.37 -.2Q-.2 -.24 .02 -.23Q.09 -.27 .11 -.43L.24 -.42Q.26 -.3 .24 -.16L.25 -.04L.5 -.036Q.53 -.02 .52 0Z");
+      rimLine(g, "M-.08 -.015Q-.1 -.17 -.32 -.18", 1);
+      if (o.paw) {
+        // one forepaw lifted and held out, the other flat on the ground
+        rimLine(g, "M.2 -.04L.44 -.036", 0.8);
+        itube(g, [[0.2, -0.1], [0.33, -0.15], [0.45, -0.19]], 0.045); itube(g, [[0.45, -0.19], [0.475, -0.205]], 0.055);
+      } else {
+        itube(g, [[0.2, -0.065], [0.5, -0.06]], 0.045);
+        rimLine(g, "M.2 -.04L.44 -.036", 0.8);
+      }
       wesekh(g, 0.105, -0.44, 0.255, -0.4, 0.11, o.collar ?? 0);
       c.save(); c.translate(0.12, -0.44); if (o.tilt) c.rotate(o.tilt);
       bastetHead(g, o);
@@ -1068,6 +1083,36 @@ function catString(g: G, x: number, gy: number, S: number, dir: number) {
     fill(g, "M-.012 0L.012 0L.022 .05L-.022 .05Z", P.blue, 0.6);
     dot(c, 0, 0, 0.012, P.gold);
   });
+}
+
+/** A child, its head shaved but for the braided lock of youth and a finger at its lip, holds a reed out over a
+ *  black cat lying as the sphinx lies; at the reed's end nods a tuft of papyrus, and the cat, grave as a temple
+ *  cat, puts out one paw to it. */
+function catChild(g: G, x: number, gy: number, S: number, dir: number) {
+  const c = g.c, P = g.P;
+  const Sc = S * 0.36, cx = x - dir * S * 0.13, Sk = S * 0.5, kx = x + dir * S * 0.21;
+  // the plaster has kept both their faces
+  (g.keep ??= []).push([cx + dir * Sc * 0.26, gy - Sc * 0.56, Sc * 0.24], [kx, gy - Sk * 0.86, Sk * 0.16]);
+  catSphinx(g, cx, gy, Sc, dir, { paw: true, tilt: 0.2, collar: 11, ear: true, bands: true });
+  person(g, kx, gy, Sk, -dir, { legs: "stand", arms: "lip", head: "bald", item: "none", item2: "none", kilt: P.white, seed: 31 });
+  // the lock of youth: a braid from the side of the shaven head, down past the ear, curled at its end
+  frame(g, kx, gy, Sk, -dir, () => {
+    const nY = -0.755, H = 1.55, at = (hx: number, hy: number) => `${(0.005 + hx * H).toFixed(4)} ${(nY + hy * H).toFixed(4)}`;
+    const lock = `M${at(-0.005, -0.075)}Q${at(-0.03, -0.03)} ${at(-0.03, 0.02)}Q${at(-0.03, 0.06)} ${at(0.0, 0.065)}Q${at(0.012, 0.055)} ${at(0.0, 0.045)}`;
+    c.lineCap = "round"; c.strokeStyle = P.line; c.lineWidth = 0.034; c.stroke(D(lock));
+    c.strokeStyle = P.black; c.lineWidth = 0.024; c.stroke(D(lock));
+    c.strokeStyle = rgba(P.white, 0.4); c.lineWidth = curLW(g) * 0.7; c.setLineDash([0.01, 0.012]); c.stroke(D(lock)); c.setLineDash([]);
+  });
+  // the reed, from the child's low hand out over the cat, bowing a little, and the papyrus tuft at its end
+  const hx = kx - dir * Sk * 0.25, hy = gy - Sk * 0.59, tx = cx + dir * Sc * 0.53, ty = gy - Sc * 0.25;
+  c.strokeStyle = P.line; c.lineCap = "round"; c.lineWidth = S * 0.016;
+  const reed = () => { c.beginPath(); c.moveTo(hx, hy); c.quadraticCurveTo((hx + tx) / 2, (hy + ty) / 2 - S * 0.06, tx, ty); c.stroke(); };
+  reed(); c.strokeStyle = mixHex(P.green, P.yellow, 0.35); c.lineWidth = S * 0.009; reed();
+  // the tuft fans out along the way the reed points
+  frame(g, tx, ty, S * 0.1, 1, () => {
+    for (let i = -3; i <= 3; i++) { const q = i * 0.33; tube(g, [[0, 0], [Math.cos(q) * 0.42, Math.sin(q) * 0.42]], 0.055, P.green); }
+    for (let i = -3; i <= 3; i++) { const q = i * 0.33; dot(c, Math.cos(q) * 0.45, Math.sin(q) * 0.45, 0.05, P.yellow); }
+  }, Math.atan2(ty - ((hy + ty) / 2 - S * 0.06), tx - (hx + tx) / 2));
 }
 
 /** One of them would like to stroke a cat. The cat lies as the sphinx lies with its back to it, its chin up and its
@@ -1815,7 +1860,7 @@ function enthroned(g: G, x: number, dir: number, who: Who, S = BIG, cat?: "eat" 
  *  signs. Each floor starts the round in a different place, so no door has the one above or below it. */
 function doorRow(g: G, plan: HallPlan) {
   plan.doors.forEach((dx, j) => {
-    const big = (plan.exam[j] ? 1.22 : 1) * DOOR_K, fw = 15 * big + 4.5, top = MURAL_H - 48 * big - 4.5;
+    const big = (plan.exam[j] ? 1.22 : 1) * (plan.door ?? DOOR_K), fw = 15 * big + 4.5, top = MURAL_H - 48 * big - 4.5;
     if (!plan.exam[j]) {
       const span = Math.min(plan.gap - 14, 76), y = (TOP + top) / 2 + 1;
       LINTELS[(plan.n * 3 + j) % LINTELS.length](g, dx, y, span, dx < 0 ? 1 : -1, 940 + plan.n * 17 + j);
@@ -2182,11 +2227,11 @@ const PROGRAMS: Program[] = [
     col(21),
     piece(1.15, (g, x, d) => judgement(g, x, GY, BIG, d)),
   ], walk: [{ arms: "tray", item: "box", item2: "papyrus" }, { arms: "offer", item: "goose", item2: "fish" }, { arms: "tray", item: "jar", item2: "lotus", female: true }] },
-  // 2, the Hall of Bronze Mirrors: Horus, falcon-headed; the smiths at their furnace; a black cat of Bastet; Thoth.
+  // 2, the Hall of Bronze Mirrors: Horus, falcon-headed; the smiths at their furnace; a child at play with a black cat; Thoth.
   { pieces: () => [
     piece(0.55, (g, x, d) => person(g, x, GY, BIG * 0.92, -d, { legs: "stand", arms: "staff", item: "sceptre", item2: "ankh", head: "falcon", kilt: g.P.gold, seed: 8 })),
     piece(1.3, (g, x) => smiths(g, x, GY, BIG)),
-    piece(0.4, (g, x, d) => bastet(g, x, GY, BIG * 0.56, -d, { collar: 0, ear: true, tail: "feet" })),
+    piece(0.62, (g, x, d) => catChild(g, x, GY, BIG, -d)),
     piece(0.6, (g, x, d) => person(g, x, GY, BIG, -d, { legs: "stand", arms: "write", head: "ibis", item: "brush", item2: "palette", seed: 9 })),
     col(22),
   ], walk: [{ arms: "offer", item: "mirror", item2: "mirror", female: true }, { arms: "tray", item: "box", item2: "jar" }] },
@@ -2313,6 +2358,7 @@ function damage(g: G, plan: HallPlan, x0: number, x1: number, y0 = KH + 2, y1 = 
   for (let i = 0; i < n; i++) {
     const x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0), r = 1 + R() * (2.5 + 2 * w);
     const p = new Path2D(); for (let k = 0; k < 9; k++) { const a = (k / 9) * TAU, q = r * (0.55 + R() * 0.7); k ? p.lineTo(x + Math.cos(a) * q * 1.4, y + Math.sin(a) * q) : p.moveTo(x + Math.cos(a) * q * 1.4, y + Math.sin(a) * q); } p.closePath();
+    if (g.keep?.some(([kx, ky, kr]) => Math.hypot(x - kx, y - ky) < kr + r * 1.6)) continue;
     c.save(); c.globalCompositeOperation = "destination-out"; c.globalAlpha = 0.85; c.fill(p); c.restore();
     c.strokeStyle = rgba("#fff0cc", 0.18); c.lineWidth = g.lw * 0.6; c.stroke(p);
     // what is under the paint, up there
@@ -2345,29 +2391,30 @@ function canvasPair(W: number, H: number, lit: boolean, place: (q: C) => void) {
 /** The painted wall of a hall, at this scale: from cache, or painted now. `ox` is the hall's left edge in units. */
 export function hallMural(plan: HallPlan, u: number): Mural {
   plan = { ...plan, gap: Math.abs(plan.gap) };
-  const key = `${plan.n}|${u.toFixed(4)}|${plan.half}`;
+  const W = Math.max(plan.half, plan.wide ?? 0);
+  const key = `${plan.n}|${u.toFixed(4)}|${plan.half}|${W}|${plan.door ?? DOOR_K}|${plan.doors.join(",")}`;
   let m = MURALS.get(key);
   if (m) return m;
   const w = strangeness(plan.alien);
-  const { bv, bc, gv, gc } = canvasPair(plan.half * 2 * u, MURAL_H * u, w > 0.08, (q) => { q.scale(u, u); q.translate(plan.half, 0); });
+  const { bv, bc, gv, gc } = canvasPair(W * 2 * u, MURAL_H * u, w > 0.08, (q) => { q.scale(u, u); q.translate(W, 0); });
   const g: G = { c: bc, gl: gc, w, P: paints(w, plan.wall), lw: Math.max(0.55 / u, 0.32), R: rng(plan.n * 977 + 1), u, skip: [] };
   const x0 = -plan.half, x1 = plan.half;
-  ground(g, plan, x0, x1);
+  ground(g, plan, -W, W);
   // frieze and borders
-  kheker(g, x0, x1, 0, KH);
-  blocks(g, x0, x1, KH, 2.2);
+  kheker(g, -W, W, 0, KH);
+  blocks(g, -W, W, KH, 2.2);
   const rowL = Math.min(...plan.doors) - plan.gap / 2, rowR = Math.max(...plan.doors) + plan.gap / 2;
   // (on the lowest floor the way in from outside takes the end of the wall; on the others a torch hangs at the far end
   // of the wall the stair does not climb, and the paint stops short of it)
   // (the map hangs that torch only where the wall is long enough to need it)
   const odd = plan.n % 2 === 1, tl = !odd && plan.n > 0 && rowL - x0 - 20 > 230 ? 32 : 0, tr = odd && x1 - 20 - rowR > 230 ? 32 : 0;
   const L: [number, number] = [x0 + 3 + (plan.n === 0 ? 46 : tl), rowL - 12], Rr: [number, number] = [rowR + 12, x1 - 3 - tr];
-  groundLine(g, x0, x1, B1);
-  blocks(g, x0, x1, B1 + 2.6, 1.8);
+  groundLine(g, -W, W, B1);
+  blocks(g, -W, W, B1 + 2.6, 1.8);
   // the dado: a black band and a red one, as low on a tomb wall as the paint goes
-  bc.fillStyle = g.P.black; bc.fillRect(x0, B1 + 4.6, x1 - x0, MURAL_H - B1 - 4.6);
-  bc.fillStyle = g.P.red; bc.fillRect(x0, B1 + 5.4, x1 - x0, 1.1);
-  bc.fillStyle = g.P.gold; bc.fillRect(x0, B1 + 7, x1 - x0, 0.5);
+  bc.fillStyle = g.P.black; bc.fillRect(-W, B1 + 4.6, W * 2, MURAL_H - B1 - 4.6);
+  bc.fillStyle = g.P.red; bc.fillRect(-W, B1 + 5.4, W * 2, 1.1);
+  bc.fillStyle = g.P.gold; bc.fillRect(-W, B1 + 7, W * 2, 0.5);
   doorRow(g, plan);
   // the panels: each side of the doors, cut where the stair hides the wall, and again past it
   const panels: Panel[] = [];
@@ -2461,3 +2508,19 @@ export function stairGuardian(n: number, alien: number, wall: string, H: number,
   GUARDS.set(key, gd);
   return gd;
 }
+
+// ------------------------------------------------------------------------------------------------ lent out
+// The same painters, lent to the order-of-things murals at the back of the notebook (src/render/journal.ts), so its
+// people, beasts and borders are the halls' own. There they paint in book units on the notebook's plaster.
+export type MuralG = G;
+export type MuralWho = Who;
+/** A painter's kit on canvas `c`: `w` how strange (0, the bottom of the pyramid), `lw` the line in the canvas's units. */
+export function muralTools(c: C, o: { w?: number; lw?: number; seed?: number; wall?: string } = {}): G {
+  const w = o.w ?? 0;
+  return { c, gl: null, w, P: paints(w, o.wall ?? "#e4d1a6"), lw: o.lw ?? 0.7, R: rng(o.seed ?? 1), u: 1, skip: [] };
+}
+export const MURAL = {
+  person, boat, water, papyrus, bird, fish, wingedSun, kheker, blocks, groundLine, offeringTable, throne,
+  falcon, falconSpread, bastet, catSphinx, catWalk, catSleep, ibis, cobra, croc, scarab, vulture, baboon, hippo, recumbent,
+  ba, uraei, wedjats, fill, tube, frame, paints, column, sign,
+};
