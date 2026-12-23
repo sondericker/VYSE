@@ -20,7 +20,7 @@ Linux PC (x64) and Raspberry Pi (arm64, 64-bit Raspberry Pi OS): get `VYSE-<vers
 `VYSE-<version>-linux-arm64.deb` and install it with `sudo apt install ./VYSE-<version>-linux-<arch>.deb`
 (or double-click it). VYSE appears under Games.
 
-Version 0.3.0 is the hex-floor game: nine floors and 70 chambers, then the Apex. The notebook's Rules pages are
+Version 0.3.5 is the hex-floor game: nine floors and 70 chambers, then the Apex. The notebook's Rules pages are
 VYSE's own notes on the colours of light, which word wins, and what he has seen happen, filled in room by room.
 
 ## The design

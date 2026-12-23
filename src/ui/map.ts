@@ -121,6 +121,9 @@ export class MapScene implements Scene {
   /** Held (RB, or Tab): the view draws back to show the whole pyramid; let go and it comes in again. back eases 0..1. */
   private wide = false;
   private back = 0;
+  /** The scale the painted walls and stair guardians are painted at. Painting one is slow, so while the view eases in
+   *  or out they keep the near size and are drawn stretched; only at rest is each painted afresh at the size shown. */
+  private paintU = 0;
   private seek: Way = { x: 0, y: 0, tier: 0 };
   private path: Way[] = [];
   private goal = "";
@@ -212,6 +215,12 @@ export class MapScene implements Scene {
     else if (code === "Escape") { audio.sfx("back"); app.go(new TitleScene()); }
   }
 
+  /** A painting made at this.paintU, drawn at the scale u the view is at now. */
+  private paint(c: C, img: HTMLCanvasElement, x: number, y: number, u: number) {
+    if (u === this.paintU) c.drawImage(img, x, y);
+    else { const k = u / this.paintU; c.drawImage(img, x, y, img.width * k, img.height * k); }
+  }
+
   keyUp(code: string) { if (code === "PageDown") this.wide = false; }
 
   /** Where he stops on arriving at a floor: the lowest-numbered room not yet solved (one that is open, if any is),
@@ -295,6 +304,7 @@ export class MapScene implements Scene {
     this.back += ((this.wide && !this.book ? 1 : 0) - this.back) * Math.min(1, dt * 7);
     if (Math.abs(this.back - (this.wide ? 1 : 0)) < 0.002) this.back = this.wide ? 1 : 0;
     const k = ease(this.back), u = near * Math.pow(far / near, k);
+    this.paintU = this.back === 1 ? far : near;
     this.walk(dt);
     const selKey = `${this.t}/${this.r}`;
     if (selKey !== this.selKey) { this.selKey = selKey; if (!this.first) this.selAt = now; }
@@ -605,20 +615,20 @@ export class MapScene implements Scene {
       const m = hallMural({
         n: tier.n, alien: A, half, doors: tier.rooms.map((_, j) => doorX(tier.n, j)), exam: tier.rooms.map((q) => !!q.exam),
         gap: gap / u, stair: st ? st.xBot : 0, wall: pal.wall, mortar: pal.mortar, door: doorK(tier.n), wide: lean ? bh : undefined,
-      }, u);
+      }, this.paintU);
       const mx = Math.round(lean ? bx0 : x0), my = Math.round(frieze);
       c.globalAlpha = here ? 0.92 : 0.8;
-      c.drawImage(m.base, mx, my);
+      this.paint(c, m.base, mx, my, u);
       c.globalAlpha = 1;
       if (m.glow) {
         // what shows through the paint breathes, and a slow pulse runs along the wall
         c.globalCompositeOperation = "lighter";
         const k = Math.min(1, (A - 0.3) / 0.6);
         c.globalAlpha = Math.max(0.35, k) * (0.5 + 0.18 * Math.sin(now * 0.9 + tier.n));
-        c.drawImage(m.glow, mx, my);
+        this.paint(c, m.glow, mx, my, u);
         const bw = u * 90, px = x0 + (((now * u * 70) + tier.n * u * 300) % (x1 - x0 + bw * 2)) - bw;
         c.save(); c.beginPath(); c.rect(px, my, bw, yF - my); c.clip();
-        c.globalAlpha = Math.max(0.35, k) * 0.55; c.drawImage(m.glow, mx, my);
+        c.globalAlpha = Math.max(0.35, k) * 0.55; this.paint(c, m.glow, mx, my, u);
         c.restore();
         c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
       }
@@ -973,13 +983,13 @@ export class MapScene implements Scene {
     }
     // the guardian of this stair, carved and painted on its side (src/render/mural.ts)
     {
-      const gd = stairGuardian(tier.n, A, pal.wall, hallH, u);
+      const gd = stairGuardian(tier.n, A, pal.wall, hallH, this.paintU);
       const gx = Math.round(X(ceilX - hallH)), gy = Math.round(yB - hallH * u);
-      c.globalAlpha = here || above ? 0.95 : 0.82; c.drawImage(gd.base, gx, gy); c.globalAlpha = 1;
+      c.globalAlpha = here || above ? 0.95 : 0.82; this.paint(c, gd.base, gx, gy, u); c.globalAlpha = 1;
       if (gd.glow) {
         c.globalCompositeOperation = "lighter";
         c.globalAlpha = Math.max(0.35, Math.min(1, (A - 0.3) / 0.6)) * (0.55 + 0.2 * Math.sin(now * 0.9 + tier.n * 1.7));
-        c.drawImage(gd.glow, gx, gy);
+        this.paint(c, gd.glow, gx, gy, u);
         c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
       }
     }
