@@ -620,7 +620,7 @@ const table: Table = {
   "Myself, engraved for the book. A fair likeness, says the engraver, who was paid.": "Я сам, гравюра для книги. Сходство верное, говорит гравёр, которому заплатили.",
   "One more name. A gentleman can never have too many.": "Ещё одно имя. Джентльмену их много не бывает.",
   "A lotus, from the Nile. It has kept better than I have.": "Лотос с Нила. Сохранился лучше, чем я.",
-  "Early in '37 I parted with Signor Caviglia. One excavator to a pyramid is ample.": "В начале 37-го я расстался с синьором Кавильей. Одного раскопщика на пирамиду вполне довольно.",
+  "Early in '37 I parted with Signor Caviglia. One excavator to a pyramid is ample.": "В начале 37-го я расстался с синьором Кавильей. Одного раскопщика на пирамиду хватит.",
   "Forty centuries it kept its secret. I gave it one evening, and a little powder.": "Сорок веков она хранила свою тайну. Я уделил ей один вечер и немного пороху.",
   "Mr. Wilkinson says they are there to take the weight off the King's Chamber. Thoughtful of somebody.": "Мистер Уилкинсон говорит, что они там, чтобы снять тяжесть с Царской камеры. Как предусмотрительно со стороны кого-то.",
   "Suphis, that is Cheops, in the masons' own red paint. Some of it upside down: they did not expect visitors.": "Суфис, то есть Хеопс, собственной красной краской каменщиков. Кое-что вверх ногами: гостей они не ждали.",

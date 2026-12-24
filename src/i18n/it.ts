@@ -544,7 +544,7 @@ const table: Table = {
   "Myself, engraved for the book. A fair likeness, says the engraver, who was paid.": "Io stesso, inciso per il libro. Somigliante, dice l’incisore, che è stato pagato.",
   "One more name. A gentleman can never have too many.": "Un nome in più. Un gentiluomo non ne ha mai troppi.",
   "A lotus, from the Nile. It has kept better than I have.": "Un loto, dal Nilo. Si è conservato meglio di me.",
-  "Early in '37 I parted with Signor Caviglia. One excavator to a pyramid is ample.": "All’inizio del ’37 mi sono separato dal signor Caviglia. Uno scavatore per piramide è più che sufficiente.",
+  "Early in '37 I parted with Signor Caviglia. One excavator to a pyramid is ample.": "A inizio ’37 mi separai dal signor Caviglia. Uno scavatore per piramide basta.",
   "Forty centuries it kept its secret. I gave it one evening, and a little powder.": "Per quaranta secoli ha custodito il suo segreto. Io le ho concesso una serata, e un po’ di polvere.",
   "Mr. Wilkinson says they are there to take the weight off the King's Chamber. Thoughtful of somebody.": "Il sig. Wilkinson dice che servono a togliere peso alla Camera del Re. Che premura, da parte di qualcuno.",
   "Suphis, that is Cheops, in the masons' own red paint. Some of it upside down: they did not expect visitors.": "Suphis, cioè Cheope, nella vernice rossa dei muratori stessi. Alcuni segni sono capovolti: non aspettavano visite.",

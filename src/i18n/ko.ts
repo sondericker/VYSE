@@ -574,7 +574,7 @@ const table: Table = {
   "Myself, engraved for the book. A fair likeness, says the engraver, who was paid.": "나 자신, 책을 위해 새긴 판화. 꼭 닮았다고 판화가는 말한다. 돈을 받은 판화가가.",
   "One more name. A gentleman can never have too many.": "이름이 하나 더. 신사에게 이름이 너무 많은 법은 없다.",
   "A lotus, from the Nile. It has kept better than I have.": "나일강의 연꽃. 나보다 잘 버텼다.",
-  "Early in '37 I parted with Signor Caviglia. One excavator to a pyramid is ample.": "37년 초, 카빌리아 씨와 결별했다. 피라미드 하나에 발굴자는 한 명이면 충분하다.",
+  "Early in '37 I parted with Signor Caviglia. One excavator to a pyramid is ample.": "37년 초, 카빌리아 씨와 결별했다. 피라미드 하나에 발굴자 한 명이면 족하다.",
   "Forty centuries it kept its secret. I gave it one evening, and a little powder.": "사십 세기 동안 그것은 비밀을 지켰다. 나는 그것에 하룻저녁과 약간의 화약을 주었다.",
   "Mr. Wilkinson says they are there to take the weight off the King's Chamber. Thoughtful of somebody.": "윌킨슨 씨 말로는 왕의 방의 무게를 덜어 주려고 있는 것이란다. 누군가 참 사려 깊었군.",
   "Suphis, that is Cheops, in the masons' own red paint. Some of it upside down: they did not expect visitors.": "수피스, 곧 쿠푸. 석공들 자신의 붉은 칠로. 거꾸로 된 것도 있다. 손님이 올 줄은 몰랐던 게지.",
