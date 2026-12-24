@@ -10,6 +10,7 @@
 import { ROW, VX, VY, hexX, hexY, stepX, stepY } from "../core/hex";
 import { GRILLE, LINTEL, VOID, WALL } from "../core/sim";
 import { Palette, rgba, rng } from "./theme";
+import { leanAt } from "./air";
 
 type C = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -146,7 +147,19 @@ export class Stone {
   readonly metal: number; readonly tech: number; readonly glow: RGB;
   /** 0..1: how old the metal looks (low down it is dull bronze, so that it is never taken for water), and how loud its light is. */
   private readonly bronze: number; private readonly loud: number;
-  private bug: { x: number; y: number; d: number; left: number; wait: number } = { x: 0, y: 0, d: 1, left: 0, wait: 6 };
+  private bug: { x: number; y: number; d: number; left: number; wait: number; sx: number; ex: number } = { x: 0, y: 0, d: 1, left: 0, wait: 6, sx: 0, ex: 0 };
+  /** 0..1 while the pyramid settles (the room's rumble): the machine's lights stutter with it. */
+  jolt = 0;
+  /** How much of its light a lamp of the machine has just now: steady at 1; it stutters while the pyramid shifts, and a
+   *  few of them, once in a long while, catch and flicker and steady again of their own accord. */
+  private power(f: Feat, now: number): number {
+    const id = Math.floor(f.ph * 9973);
+    if (this.jolt > 0.3) return this.h(Math.floor(now * 15), id, 41) > 0.42 ? 1 : 0.12;
+    if (f.ph > 0.3) return 1;
+    const P = 47 + f.ph * 160, u = (now + f.ph * 1000) % P;
+    if (u > 0.9) return u < 1.6 ? 0.8 + 0.2 * ((u - 0.9) / 0.7) : 1;
+    return u < 0.08 || (u > 0.18 && u < 0.24) || (u > 0.4 && u < 0.62) ? 0.1 : 0.9;
+  }
 
   constructor(private pal: Palette, readonly alien: number, private seed: number) {
     this.metal = smooth(0.14, 0.82, alien);
@@ -943,7 +956,7 @@ export class Stone {
         c.strokeStyle = `rgba(60,84,96,${0.4 * dim})`; c.lineWidth = Math.max(0.75, T * 0.008); c.beginPath(); for (const q of [0.35, 0.7]) { c.moveTo(w * q, 0); c.quadraticCurveTo(w * q + sw(2), h * 0.5, w * q + sw(n), h * 0.85); } c.stroke(); c.restore();
       } else if (f.k === "web") {
         // a cobweb that stirs in a draught
-        c.save(); c.transform(1, slope, 0, 1, X, Y); const s = (f.side ?? -1) < 0 ? 1 : -1, w = f.w * T, st = Math.sin(now * 0.9 + f.ph * 30) * w * 0.05 + Math.sin(now * 2.3 + f.ph * 9) * w * 0.02;
+        c.save(); c.transform(1, slope, 0, 1, X, Y); const s = (f.side ?? -1) < 0 ? 1 : -1, w = f.w * T, dr = 1 + 2.2 * Math.abs(leanAt(f.x, f.y, now)), st = (Math.sin(now * 0.9 + f.ph * 30) * w * 0.05 + Math.sin(now * 2.3 + f.ph * 9) * w * 0.02) * dr;
         c.strokeStyle = `rgba(235,232,220,${0.42 * dim})`; c.lineWidth = Math.max(0.6, T * 0.006); c.beginPath();
         const P = (i: number, r: number) => { const q = ((i / 3) * Math.PI) / 2; return [s * Math.cos(q) * w * r + (i === 1 || i === 2 ? st * r * s : 0), Math.sin(q) * w * r * 0.95 + (i ? st * r * 0.5 : 0)]; };
         for (let i = 0; i < 4; i++) { const p = P(i, 1); c.moveTo(0, 0); c.lineTo(p[0], p[1]); }
@@ -956,8 +969,9 @@ export class Stone {
         const R2 = T * 0.42 * (0.92 + 0.08 * fl), g = c.createRadialGradient(X, Y - r, 0, X, Y - r, R2);
         g.addColorStop(0, `rgba(255,170,70,${0.42 * dim})`); g.addColorStop(0.4, `rgba(255,140,50,${0.13 * dim})`); g.addColorStop(1, "rgba(255,120,40,0)");
         c.globalCompositeOperation = "lighter"; c.fillStyle = g; c.fillRect(X - R2, Y - R2, R2 * 2, R2 * 2); c.globalCompositeOperation = "source-over";
-        const sw = Math.sin(now * 5 + f.ph * 8) * r * 0.25;
-        for (const [k, col] of [[1, "#ff9a2e"], [0.6, "#ffe79a"]] as const) { c.fillStyle = col; c.beginPath(); c.moveTo(X - r * 0.6 * k, Y + r * 0.3); c.quadraticCurveTo(X - r * 0.8 * k, Y - r * 0.6, X + sw, Y - r * 2.3 * k * fl); c.quadraticCurveTo(X + r * 0.8 * k, Y - r * 0.6, X + r * 0.6 * k, Y + r * 0.3); c.fill(); }
+        // the flame bows the way the draught goes, toward an open stair
+        const ln = leanAt(f.x, f.y, now), sw = Math.sin(now * 5 + f.ph * 8) * r * 0.25 + ln * r * 1.3, sh = 1 - 0.2 * Math.abs(ln);
+        for (const [k, col] of [[1, "#ff9a2e"], [0.6, "#ffe79a"]] as const) { c.fillStyle = col; c.beginPath(); c.moveTo(X - r * 0.6 * k, Y + r * 0.3); c.quadraticCurveTo(X - r * 0.8 * k + sw * 0.3, Y - r * 0.6, X + sw, Y - r * 2.3 * k * fl * sh); c.quadraticCurveTo(X + r * 0.8 * k + sw * 0.3, Y - r * 0.6, X + r * 0.6 * k, Y + r * 0.3); c.fill(); }
       } else if (f.k === "sand") {
         // a thread of sand from a joint, on and off, and the small heap it has made
         const on = Math.sin(now * 0.31 + f.ph * 40) > -0.1;
@@ -986,31 +1000,31 @@ export class Stone {
         }
         case "led": {
           // most are steady and breathe; a few are amber and blink
-          const on = this.loud * (f.g ? ((now * 0.9 + f.ph * 7) % 2.4 < 0.25 ? 1 : 0.06) : 0.45 + 0.4 * Math.sin(now * (1.2 + f.ph) + f.ph * 50)), col: RGB = f.g ? [255, 176, 70] : teal, r = f.w * T;
+          const on = this.power(f, now) * this.loud * (f.g ? ((now * 0.9 + f.ph * 7) % 2.4 < 0.25 ? 1 : 0.06) : 0.45 + 0.4 * Math.sin(now * (1.2 + f.ph) + f.ph * 50)), col: RGB = f.g ? [255, 176, 70] : teal, r = f.w * T;
           c.fillStyle = css(col, 0.2 * on * dim); c.beginPath(); c.arc(X, Y, r * 3, 0, TAU); c.fill(); c.fillStyle = css(col, 0.9 * on * dim); c.beginPath(); c.arc(X, Y, r, 0, TAU); c.fill();
           break;
         }
-        case "vent": c.fillStyle = css(teal, (0.05 + 0.2 * (0.5 + 0.5 * Math.sin(now * 0.75 + f.ph * 3))) * dim); c.fillRect(X, Y, f.w * T, f.h * T); break;
+        case "vent": c.fillStyle = css(teal, (0.05 + 0.2 * (0.5 + 0.5 * Math.sin(now * 0.75 + f.ph * 3))) * dim * this.power(f, now)); c.fillRect(X, Y, f.w * T, f.h * T); break;
         case "pulse": {
           const p = f.pts!, lens: number[] = []; let total = 0;
           for (let i = 0; i + 3 < p.length; i += 2) { const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); lens.push(l); total += l; }
           const cyc = (now * 0.3 + f.ph) % 1.9; if (cyc > 1) break;
           for (let tail = 0; tail < 5; tail++) {
             let d = Math.max(0, cyc - tail * 0.045) * total, i = 0; while (i < lens.length - 1 && d > lens[i]) { d -= lens[i]; i++; }
-            const u = lens[i] ? d / lens[i] : 0; c.fillStyle = css(teal, (0.9 - tail * 0.17) * dim * (0.3 + 0.7 * this.loud)); c.beginPath(); c.arc(ox + (p[i * 2] + (p[i * 2 + 2] - p[i * 2]) * u) * T, oy + (p[i * 2 + 1] + (p[i * 2 + 3] - p[i * 2 + 1]) * u) * T, T * (0.024 - tail * 0.003), 0, TAU); c.fill();
+            const u = lens[i] ? d / lens[i] : 0; c.fillStyle = css(teal, (0.9 - tail * 0.17) * dim * (0.3 + 0.7 * this.loud) * (this.jolt > 0.3 ? this.power(f, now) : 1)); c.beginPath(); c.arc(ox + (p[i * 2] + (p[i * 2 + 2] - p[i * 2]) * u) * T, oy + (p[i * 2 + 1] + (p[i * 2 + 3] - p[i * 2 + 1]) * u) * T, T * (0.024 - tail * 0.003), 0, TAU); c.fill();
           }
           break;
         }
         case "strip": {
-          const run = (((now * 0.55 + f.ph * 9 - f.x * 0.35) % 5) + 5) % 5 - 0.5, s0 = Math.max(0, run - 0.3), s1 = Math.min(f.w, run + 0.3);
-          c.save(); c.transform(1, slope, 0, 1, X, Y); c.fillStyle = css(teal, (0.08 + 0.06 * Math.sin(now * 1.3 + f.ph * 20)) * dim); c.fillRect(0, (-f.h * T) / 2, f.w * T, f.h * T);
-          if (s1 > s0) { c.fillStyle = css([200, 255, 245], 0.55 * dim); c.fillRect(s0 * T, (-f.h * T) / 2, (s1 - s0) * T, f.h * T); } c.restore();
+          const run = (((now * 0.55 + f.ph * 9 - f.x * 0.35) % 5) + 5) % 5 - 0.5, s0 = Math.max(0, run - 0.3), s1 = Math.min(f.w, run + 0.3), pw = this.power(f, now);
+          c.save(); c.transform(1, slope, 0, 1, X, Y); c.fillStyle = css(teal, (0.08 + 0.06 * Math.sin(now * 1.3 + f.ph * 20)) * dim * pw); c.fillRect(0, (-f.h * T) / 2, f.w * T, f.h * T);
+          if (s1 > s0) { c.fillStyle = css([200, 255, 245], 0.55 * dim * pw); c.fillRect(s0 * T, (-f.h * T) / 2, (s1 - s0) * T, f.h * T); } c.restore();
           break;
         }
         case "readout": {
           const n = 6, bw = (f.w * T) / (n * 1.5 + 0.5), tick = Math.floor(now * 2.2 + f.ph * 10);
           c.save(); c.transform(1, slope, 0, 1, X, Y);
-          for (let i = 0; i < n; i++) { const hgt = (0.2 + 0.75 * this.h(tick + i * 7, i, 97)) * f.h * T * 0.76; c.fillStyle = css(i === tick % n ? [255, 176, 70] : teal, 0.7 * dim * this.loud); c.fillRect(bw * (0.5 + i * 1.5), f.h * T * 0.88 - hgt, bw, hgt); }
+          for (let i = 0; i < n; i++) { const hgt = (0.2 + 0.75 * this.h(tick + i * 7, i, 97)) * f.h * T * 0.76; c.fillStyle = css(i === tick % n ? [255, 176, 70] : teal, 0.7 * dim * this.loud * this.power(f, now)); c.fillRect(bw * (0.5 + i * 1.5), f.h * T * 0.88 - hgt, bw, hgt); }
           c.restore(); break;
         }
         case "star": {
@@ -1124,7 +1138,8 @@ export class Stone {
           const has = (xx: number) => this.tops.some(([qx, qy]) => Math.abs(qx - xx) < 0.01 && Math.abs(qy - ty) < 0.01);
           b.d = Math.random() < 0.5 ? 1 : -1;
           let run = 0; while (run < 6 && has(tx + b.d * (run + 1))) run++;
-          if (run >= 1) { b.x = tx; b.y = ty - 0.1; b.left = run; }
+          // it comes out of the joint at one end of its course and goes into the joint at the other
+          if (run >= 1) { b.sx = tx; b.ex = tx + b.d * run; b.x = tx - b.d * 0.07; b.y = ty - 0.1; b.left = run + 0.14; }
           b.wait = 9 + Math.random() * 16;
         }
       } else {
@@ -1133,9 +1148,12 @@ export class Stone {
         const v = 0.42 * go * dt;
         b.x += b.d * v; b.left -= v;
         const X = ox + b.x * T, Y = oy + b.y * T, r = T * 0.032;
-        const fade = Math.min(1, b.left * 4);
+        // the joints it lives in: a dark slit, seen while it is squeezing through
+        const near = Math.min(Math.abs(b.x - b.sx), Math.abs(b.x - b.ex)), x0 = ox + Math.min(b.sx, b.ex) * T, x1 = ox + Math.max(b.sx, b.ex) * T;
         c.save();
-        c.globalAlpha = 0.85 * fade;
+        if (near < 0.2) { c.strokeStyle = `rgba(10,6,2,${0.7 * (1 - near / 0.2)})`; c.lineWidth = Math.max(1, T * 0.012); c.beginPath(); for (const jx of [x0, x1]) { c.moveTo(jx, Y - r * 1.4); c.lineTo(jx, Y + r * 1.4); } c.stroke(); }
+        c.beginPath(); c.rect(x0, Y - r * 3, x1 - x0, r * 6); c.clip();
+        c.globalAlpha = 0.85;
         c.translate(X, Y); c.scale(b.d, 1);
         c.strokeStyle = "#120c06"; c.lineWidth = Math.max(1, T * 0.008);
         const wig = Math.sin(now * 30) * 0.5 * go;

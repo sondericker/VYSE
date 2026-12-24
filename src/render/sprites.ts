@@ -5,6 +5,9 @@ import { Color, Q } from "../core/words";
 import { apex, barque, crystal, eye, glassware, hexPath, kit, mirror, plinth as facing, setDrawer, sleeper, spark, stair, stoneBlock, tablet, torch, vyse, walker } from "./pieces";
 import { BEAM, BEAM_RGB, FONT_MONO, rgba } from "./theme";
 import { cat, cinder, croc, glassSlab, shaft } from "./deeper";
+import { hexX, hexY } from "../core/hex";
+import { leanAt, stillAbove } from "./air";
+import { save } from "../save";
 
 export type C = CanvasRenderingContext2D;
 export type RGB = [number, number, number];
@@ -112,18 +115,22 @@ export interface Look {
   dry?: boolean;    // crocodile: drawn out of the water (a picture, or in the hand)
 }
 
+/** How far the flames of the thing being drawn lean in the room's draught (air.ts), -1..1; drawEnt sets it. */
+let flameLean = 0;
 export function drawFlame(c: C, x: number, y: number, r: number, t: number, seed = 0) {
   const n = (f: number, o: number) => Math.sin(t * f + seed * 1.7 + o) * 0.6 + Math.sin(t * f * 1.73 + seed * 2.9 + o * 2) * 0.4;
+  // the draught: the tongues bow toward the open stair and flatten a little, the tip more than the root
+  const ln = flameLean ? flameLean * (c.getTransform().a < 0 ? -1 : 1) * (0.85 + 0.15 * n(2.3, 5)) : 0;
   // three tongues, one inside the other, each with its own mind
   for (const [k, col, a] of [[1, "#f2601c", 0.92], [0.74, "#ffa32e", 1], [0.45, "#ffe98f", 1]] as const) {
-    const w = r * 0.72 * k, h = r * (2.15 + 0.35 * n(11, k)) * (0.35 + 0.65 * k), sw = r * 0.34 * n(6, k * 2) * k, b = y + r * 0.42;
+    const w = r * 0.72 * k, h = r * (2.15 + 0.35 * n(11, k)) * (0.35 + 0.65 * k) * (1 - 0.18 * Math.abs(ln)), sw = r * 0.34 * n(6, k * 2) * k + ln * r * 1.1 * (0.6 + 0.4 * k), b = y + r * 0.42;
     const g = c.globalAlpha; c.globalAlpha = g * a; c.fillStyle = col; c.beginPath(); c.moveTo(x, b);
     c.bezierCurveTo(x - w * 1.35, b, x - w * 1.25, b - h * 0.42, x - w * 0.35 + sw * 0.4, b - h * 0.62); c.quadraticCurveTo(x - w * 0.1 + sw * 0.6, b - h * 0.78, x + sw, b - h);
     c.quadraticCurveTo(x + w * 0.35 + sw * 0.6, b - h * 0.72, x + w * 0.55 + sw * 0.3, b - h * 0.56); c.bezierCurveTo(x + w * 1.3, b - h * 0.34, x + w * 1.3, b, x, b); c.fill(); c.globalAlpha = g;
   }
   // a spark that gets away
   const p = (t * 1.1 + seed * 0.37) % 1.6;
-  if (p < 1) { c.fillStyle = `rgba(255,196,90,${1 - p})`; c.beginPath(); c.arc(x + r * 0.7 * Math.sin(p * 5 + seed), y - r * (1.4 + p * 2), r * 0.09, 0, TAU); c.fill(); }
+  if (p < 1) { c.fillStyle = `rgba(255,196,90,${1 - p})`; c.beginPath(); c.arc(x + r * 0.7 * Math.sin(p * 5 + seed) + ln * r * 2.2 * p, y - r * (1.4 + p * 2), r * 0.09, 0, TAU); c.fill(); }
 }
 
 
@@ -895,6 +902,15 @@ function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     }
   });
   const tw = Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6); glint(c, x - T * 0.26, y - T * 0.3, T * 0.12 * tw, 0.95 * tw);
+  // its breath: cold air is heavy, so it spills off the block and creeps out over the floor at its foot, thinning as
+  // it goes (never further than its own hex)
+  if (!L.icon && !L.slide) for (let k = 0; k < 3; k++) {
+    const p = (L.t * 0.11 + k / 3 + hash(e.id * 5 + k)) % 1, sd = k === 1 ? 0.15 : k ? 1 : -1, rx = T * (0.16 + 0.26 * p), a = 0.2 * Math.sin(p * Math.PI) * (1 - p * 0.4);
+    const mx = x + sd * T * 0.14 * p + Math.sin(L.t * 0.7 + k * 2) * T * 0.02, my = y + T * (0.36 + 0.06 * p);
+    c.save(); c.translate(mx, my); c.scale(1, 0.32);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, `rgba(236,250,255,${a})`); g.addColorStop(0.6, `rgba(214,240,252,${a * 0.5})`); g.addColorStop(1, "rgba(214,240,252,0)");
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, TAU); c.fill(); c.restore();
+  }
 }
 
 /** A floe: water frozen flat. Drawn over the water, a sheet of white with scored lines; slippery. */
@@ -942,6 +958,8 @@ function coal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     });
     if (hot) { drawFlame(c, -0.17, -0.12, 0.06, L.t, e.id + 2); drawFlame(c, 0.21, -0.1, 0.07, L.t * 1.1, e.id + 5); drawFlame(c, 0.03, -0.31, 0.085, L.t * 0.9, e.id); }
   });
+  // the heap's heat: the air over it wavers, and a faint smoke climbs off it
+  if (hot && !L.icon) { if (stillAbove(e.x, e.y)) shimmer(c, x, y + T * 0.25, T, L.t, e.id, 0.45); smoke(c, x + T * 0.03, y - T * 0.42, T, L.t, e.id, 0.55); }
 }
 
 /** A wooden crate: planks, a cross brace and nails. Tall; it burns. */
@@ -1010,6 +1028,30 @@ function brazier(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     if (e.burning) { drawFlame(c, -0.13, -0.17, 0.11, L.t, e.id + 3); drawFlame(c, 0.14, -0.17, 0.12, L.t * 1.13, e.id + 7); drawFlame(c, 0, -0.18, 0.19, L.t * 0.92, e.id); }
     else for (let i = 0; i < 2; i++) { const p = (L.t * 0.16 + i / 2) % 1; c.strokeStyle = `rgba(210,205,200,${0.25 * Math.sin(p * Math.PI)})`; c.lineWidth = 0.02 + p * 0.03; c.beginPath(); c.moveTo(0.04 + Math.sin(p * 6 + i) * 0.03, -0.14 - p * 0.3); c.lineTo(0.04 + Math.sin(p * 6 + i + 0.8) * 0.035, -0.19 - p * 0.3); c.stroke(); }
   });
+  // lit, the air over the bowl wavers in its heat, and a thread of smoke goes up and leans with the draught
+  if (e.burning && !L.icon) { if (stillAbove(e.x, e.y)) shimmer(c, x, y + T * 0.1, T, L.t, e.id, 0.5); smoke(c, x, y - T * 0.5, T, L.t, e.id, 1); }
+}
+
+/** A thread of smoke from a fire at (x, y): it rises, thickens and thins away, and bows the way the room's air goes.
+ *  k: how much fire is under it. */
+function smoke(c: C, x: number, y: number, T: number, t: number, id: number, k: number) {
+  if (!save.motes) return;
+  const H = T * (0.7 + 0.25 * k), ln = flameLean, N = 12;
+  c.save(); c.lineCap = "round";
+  for (let s = 0; s < 2; s++) {
+    const ph = id * 1.7 + s * 2.4, at = (u: number) => [x + ln * H * 0.85 * Math.pow(u, 1.5) + Math.sin(u * 6.5 - t * (1.3 + s * 0.4) + ph) * T * 0.045 * u * (1 + s * 0.6) + (s - 0.5) * T * 0.03 * u, y - u * H * (1 - 0.25 * Math.abs(ln) * u)];
+    // the smoke comes in puffs: a slow beat runs up the thread
+    for (let i = 0; i < N; i++) {
+      const u0 = i / N, u1 = (i + 1) / N, beat = 0.6 + 0.4 * Math.sin(u0 * 9 - t * 2.1 + ph), a = 0.42 * k * Math.min(1, u0 * 5) * Math.pow(1 - u0, 1.3) * beat * (s ? 0.6 : 1);
+      if (a < 0.01) continue;
+      const [ax, ay] = at(u0), [bx, by] = at(u1);
+      // a soft dark body that shows on lit stone, and a pale core that shows on dark stone
+      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
+      c.strokeStyle = `rgba(52,44,40,${a * 0.45})`; c.lineWidth = T * (0.03 + 0.09 * u0); c.stroke();
+      c.strokeStyle = `rgba(214,206,198,${a})`; c.lineWidth = T * (0.012 + 0.045 * u0); c.stroke();
+    }
+  }
+  c.restore();
 }
 
 /**
@@ -1089,6 +1131,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   GA = L.alpha * (has(e, Q.CLEAR) && !flat ? 0.55 : 1);
   c.globalAlpha = GA;
   if (e.kind === "water") { water(c, e, x, y, T, L); c.restore(); c.globalAlpha = 1; return; }
+  flameLean = L.icon ? 0 : leanAt(hexX(e.x, e.y) + 0.5, hexY(e.y) + 0.577, L.t);
   const S = T * 0.96, x0 = x, y0 = y;
   // under it: heat, its own light, the gold of being I
   const hot = has(e, Q.HOT) && !SELF_HOT.has(e.kind);
@@ -1157,6 +1200,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   }
   if ((L.wake ?? 0) > 0.02 && e.kind !== "vyse") spark(c, x0, y0, T, L.wake!, e.id);
   c.restore(); // line caps, joins, shadows, clips and composite mode all go back
+  flameLean = 0;
   c.globalAlpha = 1;
 }
 setDrawer(drawEnt);
@@ -1216,12 +1260,12 @@ function heated(c: C, x: number, y: number, T: number, t: number, id: number, dr
 }
 
 /** The air over it wavers: the rows of what is already drawn there slide a little, side to side. */
-function shimmer(c: C, x: number, y: number, T: number, t: number, id: number) {
-  const { s, dx, dy } = device(c, x, y), w = Math.round(T * 0.78 * s), x0 = Math.round(dx - w / 2);
+function shimmer(c: C, x: number, y: number, T: number, t: number, id: number, k = 1) {
+  const { s, dx, dy } = device(c, x, y), w = Math.round(T * (0.4 + 0.38 * k) * s), x0 = Math.round(dx - w / 2);
   const top = Math.round(dy - T * 1.4 * s), bot = Math.round(dy - T * 0.4 * s), step = Math.max(2, Math.round(T * s * 0.028));
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
   for (let v = top; v < bot; v += step) {
-    const k = (v - top) / (bot - top), amp = T * s * 0.03 * Math.sin(k * Math.PI) * (0.6 + 0.4 * k);
+    const u = (v - top) / (bot - top), amp = T * s * 0.03 * k * Math.sin(u * Math.PI) * (0.6 + 0.4 * u);
     const off = Math.sin(((v - top) / (T * s)) * 14 - t * 7 + id) * amp;
     c.drawImage(c.canvas, x0, v, w, step, x0 + off, v, w, step);
   }

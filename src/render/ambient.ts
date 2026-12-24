@@ -31,6 +31,15 @@ interface Fish { p: P; a: number; cell: number; to: number; ph: number; size: nu
 interface Gnat { x: number; y: number; vx: number; vy: number; ph: number; leave: boolean }
 interface WallCat { x: number; y: number; s: number; fix: number; feintAt: number; yawnAt: number; nextYawn: number; slowAt: number; nextSlow: number; flickAt: number }
 interface Glyph { x: number; y: number; at: number; k: number }
+/** A crack in the roof over the room that lets water through, drop by drop, always onto the same spot (x, y), every
+ *  per seconds or so. */
+interface Leak { x: number; y: number; per: number; next: number }
+/** A drop on its way down (it lands at at + FALL), and a wet mark where drops have been landing on dry stone. */
+interface Drop { x: number; y: number; at: number }
+interface Wet { x: number; y: number; w: number }
+/** Off the top of the view: where flying things go when there is nothing left for them here, and come back from. */
+const AWAY = -6;
+const FALL = 0.34;
 
 const TAU = Math.PI * 2, STEP = 0.1, DIRS = [0, 1, 2, 3, 4, 5], PRINT_LIFE = 11;
 const fall = (now: number, at: number, len: number) => Math.max(0, 1 - Math.max(0, now - at) / len);
@@ -93,7 +102,11 @@ export class Ambient {
   private singedAt = -100;
   private scare = -100;
   private quake = 40;
-  private drip = 3;
+  private leaks: Leak[] = [];
+  private drops: Drop[] = [];
+  private wets: Wet[] = [];
+  /** The room's width in hexes, for knowing when something has flown out of it. */
+  private W = 10;
 
   constructor(s: State, readonly seed: number, readonly alien: number) {
     this.moodsOf(s, -100, 1); this.settle(s); this.life = new RoomLife(s, seed, alien, save.motes);
@@ -150,7 +163,7 @@ export class Ambient {
   private settle(s: State) {
     const R = rng((this.seed ^ 0x5bd1e995) >>> 0 || 1), wall = (x: number, y: number) => tileAt(s, x, y) === WALL, taken = new Set(s.ents.map((e) => e.y * s.w + e.x));
     const pick = <A>(l: A[]) => l[Math.floor(R() * l.length)];
-    this.quake = 25 + R() * 40;
+    this.quake = 25 + R() * 40; this.W = s.w;
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (wall(x, y)) this.walls.push([x, y]);
     // the cat has always got there first: in one room in three, on a wall at the side, never under a painting
     const seats = this.walls.filter(([x, y]) => (y > 0 || x < s.w * 0.25 || x > s.w * 0.75) && y < s.h - 1 && x > 0 && x < s.w - 1 && [1, 2].some((d) => tileAt(s, stepX(x, y, d), stepY(y, d)) === FLOOR));
@@ -171,6 +184,8 @@ export class Ambient {
     const n = this.pool.length < 5 ? 0 : Math.min(4, 1 + Math.floor(this.pool.length / 9));
     for (let k = 0; k < n; k++) { const c = pick(this.pool); this.fish.push({ p: this.of(s, c), a: R() * 6, cell: c, to: c, ph: R() * 9, size: 0.75 + R() * 0.5, rise: -100, flee: -100, fa: 0 }); }
     if (n && this.alien < 0.5) { const c = this.of(s, pick(this.pool)); this.fly = { p: c, to: c, wait: 2, a: 0, perch: false, landing: false, perchEnd: 0, nextPerch: 0, gone: 0 }; }
+    // where there is standing water there is a wet roof: one leak, or two, each over its own spot, each with its own beat
+    if (this.pool.length) for (let k = 0, m = R() < 0.4 ? 2 : 1; k < m; k++) { const c = this.of(s, pick(this.pool)); this.leaks.push({ x: c[0] + (R() - 0.5) * 0.4, y: c[1] + (R() - 0.5) * 0.3, per: 3 + R() * 5, next: 1 + R() * 4 }); }
   }
   private of(s: State, cell: number): P { return mid(cell % s.w, Math.floor(cell / s.w)); }
 
@@ -322,14 +337,16 @@ export class Ambient {
     if (h && live < want && Math.random() < dt * 0.4) { const a = Math.random() * TAU; this.gnats.push({ x: h[0] + Math.cos(a) * 2.6, y: h[1] - 0.6 + Math.sin(a) * 1.4, vx: 0, vy: 0, ph: Math.random() * 9, leave: false }); }
     let close = 0;
     for (const g of this.gnats) {
-      if (g.leave || !h) { g.vx *= 1 - dt * 0.4; g.vy -= dt * 0.3; g.x += g.vx * dt; g.y += g.vy * dt; continue; }
+      if (g.leave || !h) { g.vx *= 1 - dt * 0.3; g.vy -= dt * 0.9; g.x += (g.vx + Math.sin(now * 9 + g.ph) * 0.4) * dt; g.y += g.vy * dt; continue; }
       const w = 2.6 + (g.ph % 1.3), tx = h[0] + Math.cos(now * w + g.ph) * 0.17 + Math.sin(now * 6.1 + g.ph) * 0.05, ty = h[1] - 0.38 + Math.sin(now * w * 1.37 + g.ph) * 0.1 + Math.cos(now * 8.3 + g.ph) * 0.03;
       g.vx += ((tx - g.x) * 9 - g.vx * 3.5 + (Math.random() - 0.5) * 6) * dt; g.vy += ((ty - g.y) * 9 - g.vy * 3.5 + (Math.random() - 0.5) * 6) * dt;
       g.x += g.vx * dt; g.y += g.vy * dt;
       if (Math.hypot(g.x - h[0], g.y - h[1] + 0.38) < 0.4) close++;
     }
     if (close >= 3) { if (this.gnatSince < 0) this.gnatSince = now; } else this.gnatSince = -1;
-    if (this.gnats.length) this.gnats = this.gnats.filter((g) => !g.leave || (h ? gap([g.x, g.y], h) < 4 : false));
+    // they go on flying till they are out of the room, rather than winking out where they are
+    if (!h) for (const g of this.gnats) if (!g.leave) { g.leave = true; g.vx = (Math.random() - 0.5) * 3; g.vy = -1.2 - Math.random(); }
+    if (this.gnats.length) this.gnats = this.gnats.filter((g) => !g.leave || (g.y > AWAY && g.x > -4 && g.x < this.W + 4));
   }
 
   // ------------------------------------------------------------ the tenants
@@ -441,11 +458,20 @@ export class Ambient {
    *  tumbles to the floor, and lies a while before it flies again (unless it came down in the water). Now and then one
    *  settles on a wall to rest, which is what the lizard has been waiting for. */
   private runMoths(s: State, now: number, dt: number, alarm: boolean) {
-    if (!this.lights.length) return;
     const f = this.fly, hatTaken = !!f && (f.perch || f.landing);
     this.moths.forEach((m, i) => {
       if (m.gone > now) return;
-      if (m.gone) { m.gone = 0; const [x, y] = this.walls.length ? any(this.walls) : [0, 0]; const q = mid(x, y); m.x = q[0]; m.y = q[1] - 0.6; m.vx = m.vy = 0; }
+      // a new one comes in from out of the dark above, not out of nowhere
+      if (m.gone) { m.gone = 0; m.x = Math.random() * s.w; m.y = AWAY; m.vx = m.vy = 0; }
+      // no light for it here (his torch out, the lamps dark, or too few lights for so many moths): it flutters off up
+      // out of the room, and comes back when there is a light again
+      if (!this.lights.length || i > this.lights.length) {
+        m.rest = null; m.sit = 0; m.fall = -1;
+        if (m.y <= AWAY) return;
+        m.vx += ((Math.sin(now * 2.1 + m.ph) * 0.8) - m.vx * 2) * dt; m.vy += (-1.6 - m.vy * 1.5) * dt;
+        m.x += (m.vx + Math.sin(now * 7.3 + m.ph) * 0.3) * dt; m.y += m.vy * dt;
+        return;
+      }
       if (m.fall >= 0) {
         if (m.y < m.gy) { m.vy += 2.4 * dt; m.vx *= 1 - dt; m.x += m.vx * dt; m.y = Math.min(m.gy, m.y + m.vy * dt); m.spin += dt * (9 + i * 3); if (m.y >= m.gy) { m.fall = now; const c = this.cellOf(s, m.x, m.y); if (c >= 0 && this.pool.includes(c) && !this.eats) { this.rings.push({ x: m.x, y: m.y, at: now }); const fish = this.fish.reduce<Fish | null>((b, q) => (!b || gap(q.p, [m.x, m.y]) < gap(b.p, [m.x, m.y]) ? q : b), null); if (fish && gap(fish.p, [m.x, m.y]) < 1.2) { fish.rise = now; fish.a = Math.atan2(m.y - fish.p[1], m.x - fish.p[0]); } m.fall = -1; m.gone = now + 50; } } }
         else if (now - m.fall > 3 + i) { m.fall = -1; m.vy = -1.2; }
@@ -484,10 +510,14 @@ export class Ambient {
         if (Math.random() < 0.15) fl.gone = now + 90; else { const c = this.of(s, any(this.pool)); fl.to = [c[0] + Math.random() * 0.5 - 0.25, c[1] - 0.2]; fl.wait = 1.5; }
       }
     }
-    if (!this.pool.length) return;
     const f = this.fly;
+    // no open water left (frozen, boiled away): nothing for it here, and it goes up and away out of the room
+    if (!this.pool.length) {
+      if (f && f.gone < now && f.p[1] > AWAY) { if (f.perch || f.landing) this.unperch(f, now); f.to = [f.p[0] + 1.5, AWAY - 1]; f.p = [near(f.p[0], f.to[0], dt * 0.8), f.p[1] - dt * 2.2]; f.a = Math.atan2(f.to[1] - f.p[1], f.to[0] - f.p[0]); }
+      this.runLeaks(s, now, dt); return;
+    }
     if (f && f.gone < now) {
-      if (f.gone) { f.gone = 0; const c = this.of(s, any(this.pool)); f.p = [c[0], c[1] - 2]; }
+      if (f.gone || f.p[1] <= AWAY) { f.gone = 0; const c = this.of(s, any(this.pool)); if (f.p[1] > AWAY) f.p = [c[0], AWAY]; f.to = [c[0], c[1] - 0.2]; f.wait = 1; }
       if (f.perch) { if (!him || now > f.perchEnd) this.unperch(f, now); else { f.p = this.hatAt(); f.a = -0.25; } }
       else {
         if (f.landing && him) f.to = this.hatAt();
@@ -500,8 +530,22 @@ export class Ambient {
         }
       }
     }
-    // a drop falls from the roof into the pool
-    this.drip -= dt; if (this.drip < 0) { this.drip = 2 + Math.random() * 6; const c = this.of(s, any(this.pool)); this.rings.push({ x: c[0] + Math.random() * 0.3 - 0.15, y: c[1] + Math.random() * 0.3 - 0.15, at: now }); }
+    this.runLeaks(s, now, dt);
+  }
+
+  /** The leaks keep their beat whatever the room does: where a drop lands on open water it rings and throws up a little
+   *  crown; on ice or anything standing it just splashes; on dry stone it leaves a dark wet mark that slowly dries. */
+  private runLeaks(s: State, now: number, dt: number) {
+    for (const k of this.leaks) if (now > k.next) { k.next = now + k.per * (0.85 + Math.random() * 0.3); this.drops.push({ x: k.x, y: k.y, at: now }); }
+    while (this.drops.length && now - this.drops[0].at > FALL) {
+      const d = this.drops.shift()!, c = this.cellOf(s, d.x, d.y), open = c >= 0 && this.pool.includes(c), up = open ? 1.1 : 0.7;
+      if (open) this.rings.push({ x: d.x, y: d.y, at: now });
+      else if (c >= 0 && !this.full.has(c)) { const w = this.wets.find((q) => gap([q.x, q.y], [d.x, d.y]) < 0.1); if (w) w.w = Math.min(1, w.w + 0.35); else this.wets.push({ x: d.x, y: d.y, w: 0.45 }); }
+      // the crown: two or three beads thrown up and falling back
+      for (let j = 0; j < 3; j++) { const a = (j / 3) * TAU + Math.random(); this.grain(d.x + Math.cos(a) * 0.02, d.y, { vx: Math.cos(a) * 0.35, vy: -up - Math.random() * 0.3, g: 6, max: 0.3, r: 0.008, col: "rgba(225,246,255,.85)" }); }
+    }
+    for (const w of this.wets) w.w -= dt * 0.07;
+    if (this.wets.length && this.wets[0].w <= 0) this.wets = this.wets.filter((w) => w.w > 0);
     if (this.rings.length && now - this.rings[0].at > 2) this.rings.shift();
   }
 
@@ -552,6 +596,7 @@ export class Ambient {
       if (p.drag) { c.strokeStyle = `rgba(74,46,14,${0.15 * f})`; c.lineWidth = T * 0.03; c.beginPath(); for (const o of [-0.2, 0.2]) { c.moveTo(X(p.x - cy * o - cx * 0.45), Y(p.y + cx * o * 0.6 - cy * 0.45)); c.lineTo(X(p.x - cy * o + cx * 0.45), Y(p.y + cx * o * 0.6 + cy * 0.45)); } c.stroke(); }
       else { c.fillStyle = `rgba(74,46,14,${0.26 * f})`; c.beginPath(); c.ellipse(X(p.x - cy * 0.05 * p.side), Y(p.y + cx * 0.05 * p.side), T * 0.05, T * 0.024, p.a, 0, TAU); c.fill(); }
     }
+    for (const w of this.wets) { c.fillStyle = `rgba(20,12,6,${0.3 * Math.min(1, w.w)})`; c.beginPath(); c.ellipse(X(w.x), Y(w.y), T * (0.05 + 0.04 * w.w), T * (0.03 + 0.022 * w.w), 0, 0, TAU); c.fill(); }
     this.life.drawFloor(c, T, ox, oy, now);
     if (!this.eats && this.pool.length) for (const f of this.fish) drawFish(c, X(f.p[0]), Y(f.p[1]), T * f.size, f.a, now + f.ph, tech, hump(now, f.rise, 0.7));
     for (const r of this.rings) { const u = (now - r.at) / 2; if (u < 0 || u > 1) continue; c.strokeStyle = `rgba(225,246,250,${0.45 * (1 - u)})`; c.lineWidth = Math.max(0.8, T * 0.012); for (const d of [0, 0.3]) if (u > d) { const q = (u - d) * 0.3 * T; c.beginPath(); c.ellipse(X(r.x), Y(r.y), q, q * 0.62, 0, 0, TAU); c.stroke(); } }
@@ -582,8 +627,10 @@ export class Ambient {
     c.globalAlpha = 1;
     if (save.motes) this.life.drawAir(c, T, ox, oy, now);
     const fl = this.fly;
-    if (fl && fl.gone < now && !save.noBugs && this.pool.length) drawDragonfly(c, X(fl.p[0]), Y(fl.p[1]), T, fl.a, now, !fl.perch && gap(fl.p, fl.to) > 0.1, fl.perch);
-    if (save.motes && !save.noBugs && this.lights.length) this.moths.forEach((m, i) => { if (i <= this.lights.length && m.gone < now) drawMoth(c, X(m.x), Y(m.y), T, now + m.ph, m.fall >= 0 ? m.spin : m.rest ? -1.2 + i : Math.atan2(m.vy, m.vx), m.rest ? 1 : m.sit, tech, m.fall < 0 ? 0 : m.y < m.gy ? 1 : 2); });
+    // a drop from the roof, catching the light as it falls
+    for (const d of this.drops) { const u = (now - d.at) / FALL; if (u < 0 || u > 1) continue; const y = d.y - 1.15 * (1 - u * u); c.strokeStyle = `rgba(225,246,255,${0.75 * Math.min(1, u * 3)})`; c.lineWidth = Math.max(0.8, T * 0.012); c.beginPath(); c.moveTo(X(d.x), Y(y - 0.03 - u * 0.05)); c.lineTo(X(d.x), Y(y)); c.stroke(); }
+    if (fl && fl.gone < now && !save.noBugs && fl.p[1] > AWAY) drawDragonfly(c, X(fl.p[0]), Y(fl.p[1]), T, fl.a, now, !fl.perch && gap(fl.p, fl.to) > 0.1, fl.perch);
+    if (save.motes && !save.noBugs) this.moths.forEach((m, i) => { if (m.gone < now && m.y > AWAY) drawMoth(c, X(m.x), Y(m.y), T, now + m.ph, m.fall >= 0 ? m.spin : m.rest ? -1.2 + i : Math.atan2(m.vy, m.vx), m.rest ? 1 : m.sit, tech, m.fall < 0 ? 0 : m.y < m.gy ? 1 : 2); });
     if (save.motes && !save.noBugs) for (const g of this.gnats) drawGnat(c, X(g.x), Y(g.y), T, now + g.ph);
     // the flash where the flame caught a moth
     for (const p of this.sparks) { const u = (now - p.at) / 0.5; if (u < 0 || u > 1) continue; c.fillStyle = `rgba(255,214,120,${0.9 * (1 - u)})`; c.beginPath(); c.arc(X(p.x), Y(p.y), T * (0.012 + u * 0.03), 0, TAU); c.fill(); }

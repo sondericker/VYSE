@@ -10,6 +10,7 @@ import { art, drawNoun, drawSign, engrave, hexPath, relief } from "./pieces";
 import { drawEnt, drawWater, water, type Look } from "./sprites";
 import { drawMural } from "./scenes";
 import { Stone } from "./stone";
+import { air, cellKey } from "./air";
 import { BEAM, BEAM_RGB, GOLD, Palette, hashText, hexRGB, mixHex, palette, rgba, rng } from "./theme";
 import { aid, colorMark } from "./colorAid";
 
@@ -25,7 +26,8 @@ const PAD = 0.6; // stone drawn past the room's edge, in hexes
 interface Vis { x: number; y: number; vx: number; vy: number; alpha: number; open: number; bump: number; bdir: number; glide?: Glide }
 /** A slide over ice, drawn hex by hex: it eases off, gathers speed, and runs out at the end. */
 interface Glide { t0: number; pts: [number, number][]; dur: number }
-interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; glow: boolean; grav?: number }
+/** mote: a speck of the room's own dust, which takes the colour of any beam it drifts into (tint 0..1, of rgb). */
+interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; glow: boolean; grav?: number; mote?: boolean; tint?: number; rgb?: RGB }
 interface Halo { x: number; y: number; fx: number; fy: number; at: number; id: number; a: number }
 interface Said { text: string; noun: string; color: Color; obj: string; src: number; x: number; y: number; born: number }
 interface Flash { id: number; x: number; y: number; at: number }
@@ -616,6 +618,10 @@ export class RoomView {
     const { ox, oy } = this, win = this.winAt >= 0 ? Math.min(1, (now - this.winAt) / 1.2) : 0;
     const geo: Geo = { T, ox, oy };
     this.ambient.update(s, now, dt);
+    // the open stairs draw the room's air (flames and smoke lean to them); the panels feel the pyramid shift
+    air.now = now; air.stairs = s.ents.filter((e) => !e.dead && e.kind === "stair" && has(e, Q.UP)).map((e): [number, number] => [hexX(e.x, e.y) + 0.5, hexY(e.y) + HEX_H / 2]);
+    if (this.stone) this.stone.jolt = this.ambient.rumble;
+    air.beamed.clear(); for (const q of s.segs) if (q.half !== "night") air.beamed.add(cellKey(q.x, q.y));
     this.sunk(); this.catPoses();
     // what the pieces need to know about the room they are in
     art.alien = this.alien; art.apex.clear();
@@ -1258,14 +1264,40 @@ export class RoomView {
 
   private particles(c: C, now: number, dt: number) {
     const T = this.T, keep: Particle[] = [];
-    if (save.motes && this.parts.length < 300 && Math.random() < 0.07) this.parts.push({ x: Math.random() * this.s.w, y: Math.random() * this.s.h * ROW, vx: (Math.random() - 0.5) * 0.08, vy: -0.03, life: 0, max: 5, size: 0.012, color: "rgba(255,236,200,0.35)", glow: true });
+    if (save.motes && this.parts.length < 300 && Math.random() < 0.07) this.parts.push({ x: Math.random() * this.s.w, y: Math.random() * this.s.h * ROW, vx: (Math.random() - 0.5) * 0.08, vy: -0.03, life: 0, max: 5, size: 0.012, color: "rgba(255,236,200,0.35)", glow: true, mote: true, tint: 0 });
     for (const p of this.parts) {
       p.life += dt; if (p.life >= p.max) continue;
       p.vy += (p.grav ?? 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 1.5; if (!p.grav) p.vy *= 1 - dt * 1.5;
       c.globalAlpha = Math.sin((p.life / p.max) * Math.PI); c.globalCompositeOperation = p.glow ? "lighter" : "source-over"; c.fillStyle = p.color;
-      c.beginPath(); c.arc(this.ox + p.x * T, this.oy + p.y * T, Math.max(0.6, p.size * T), 0, TAU); c.fill(); keep.push(p);
+      let r = Math.max(0.6, p.size * T);
+      if (p.mote) {
+        // a speck that drifts into a beam lights up in its colour, and goes back to grey dust when it drifts out
+        const hit = this.beamNear(p.x, p.y);
+        if (hit) p.rgb = hit;
+        p.tint = (p.tint ?? 0) + ((hit ? 1 : 0) - (p.tint ?? 0)) * Math.min(1, dt * 4);
+        if (p.tint > 0.02 && p.rgb) { c.fillStyle = rgba(p.rgb.map((v) => Math.min(255, v + 70)) as RGB, 0.35 + 0.55 * p.tint); r *= 1 + 0.5 * p.tint; }
+      }
+      c.beginPath(); c.arc(this.ox + p.x * T, this.oy + p.y * T, r, 0, TAU); c.fill(); keep.push(p);
     }
     c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; this.parts = keep;
+  }
+
+  /** The colour of the beam passing within a speck's width of (x, y) (room units), if any: the room's own sealed
+   *  rules and night beams give no light to catch. */
+  private beamNear(x: number, y: number): RGB | null {
+    const s = this.s, row = Math.round((y - HEX_H / 2) / ROW), col = Math.round(x - 0.5 - (row & 1 ? 0.5 : 0));
+    if (row < 0 || row >= s.h || col < 0 || col >= s.w) return null;
+    for (const q of s.segs) {
+      if (q.x !== col || q.y !== row || q.half === "night") continue;
+      if (s.ents.some((e) => e.id === q.src && e.sealed)) continue;
+      const p = this.line(q, 1, 0, 0);
+      for (let i = 0; i < 4; i += 2) {
+        const ax = p[i], ay = p[i + 1], bx = p[i + 2], by = p[i + 3], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+        const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0;
+        if (Math.hypot(x - ax - dx * u, y - ay - dy * u) < (q.half === "tip" || q.half === "plain" ? 0.17 : 0.11)) return this.sunny(q) ? SUN : q.half === "fire" ? [255, 150, 60] : q.half === "plain" && q.color === "white" ? [255, 236, 190] : BEAM_RGB[q.color];
+      }
+    }
+    return null;
   }
 
   /** A sentence is written big when it forms, then flies to the panel. While the light is being read, all of them show. */
