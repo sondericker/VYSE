@@ -534,9 +534,9 @@ export class RoomView {
       } else if (e.t === "win") {
         this.winAt = now; this.winX = e.x; this.winY = e.y;
         this.burst(e.x, e.y, 80, "rgba(255,222,140,0.95)", 3, { glow: true, life: 1.4, size: 0.05 });
-        // a barred stair that came to him: its beams snap, in chips of stone and a puff of old dust
+        // a barred stair that came to him: its plaque tips off, with a puff of old dust and a few flakes of ochre
         if (this.s.ents.some((b: Ent) => b.kind === "stair" && !b.dead && b.x === e.x && b.y === e.y && has(b, Q.STOP))) {
-          this.burst(e.x, e.y, 26, "rgba(176,150,112,0.95)", 2.4, { grav: 6, up: 1.3, size: 0.045, life: 0.9 });
+          this.burst(e.x, e.y, 16, "rgba(170,70,46,0.9)", 2.0, { grav: 6, up: 1.2, size: 0.035, life: 0.9 });
           this.burst(e.x, e.y, 18, "rgba(214,190,140,0.45)", 0.8, { life: 1.1, size: 0.08, up: 0.3 });
           this.shake = 1;
         }

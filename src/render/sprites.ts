@@ -82,7 +82,7 @@ export interface Look {
   open?: number;    // door: 0 shut .. 1 open
   moving?: number;  // 0..1 how far through a step, for the little hop
   held?: boolean;   // plate: something rests on it
-  broke?: number;   // stair: seconds since it was won on, its bars breaking
+  broke?: number;   // stair: seconds since it was won on, its stop plaque falling away
   // Ambient.look() works all of these out; everything is optional
   still?: number;   // seconds since it last moved: VYSE's idle business starts after about two
   push?: number;    // 0..1 leaning into something that moves

@@ -320,44 +320,40 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     c.restore();
     c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(well); c.strokeStyle = "rgba(255,250,226,0.6)"; c.lineWidth = lw * 0.5; c.stroke(D("M-.445 .23V-.256L0 -.514L.445 -.256"));
     if (has(e, Q.STOP)) {
-      // told to stop, the way is barred: the steps stay in plain sight, in shadow, with two great stone beams crossed
-      // over the shaft; if the stair is still UP, its light leaks out between them
-      // won on: the beams bow under the push, snap in the middle, and their halves fly off and fall
-      const br = L.broke, bow = br === undefined ? 0 : Math.min(1, br / 0.28), q = br === undefined ? -1 : br - 0.28;
+      // told to stop, the way is barred: the steps stay in plain sight, in shadow, behind a hexagonal plaque of red ochre
+      // with a raised hand on it, the old sign for "go no further"; if the stair is still UP, its light leaks round it
+      // won on: the plaque shudders under the push, tips off its pegs and falls away
+      const br = L.broke, q = br === undefined ? -1 : br - 0.18;
       c.save(); c.clip(well); c.fillStyle = `rgba(8,4,0,${0.2 * (br === undefined ? 1 : Math.max(0, 1 - br / 0.4))})`; c.fillRect(-0.5, -0.5, 1, 1);
       if (up) { c.globalCompositeOperation = "lighter"; c.fillStyle = `rgba(255,214,120,${0.1 + 0.06 * pu})`; c.fillRect(-0.5, -0.5, 1, 1); c.globalCompositeOperation = "source-over"; }
       c.restore();
-      const L2 = 0.47, H = 0.085;
-      const half = (sgn: number) => {
-        // one half of a beam, from the break at its middle to its end at sgn
-        const p = new Path2D(); p.roundRect(sgn > 0 ? 0 : -L2, -H, L2, H * 2, 0.02);
-        c.fillStyle = "rgba(10,5,0,0.5)"; c.save(); c.translate(0.02, 0.035); c.fill(p); c.restore();
-        shape(c, p, grad(c, 0, -H, 0, H, "#d8c49c", "#a48c66", "#6d5a40"), lw * 0.8);
-        c.strokeStyle = "rgba(255,246,222,0.6)"; c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(sgn > 0 ? 0.01 : -L2 + 0.03, -H + 0.012); c.lineTo(sgn > 0 ? L2 - 0.03 : -0.01, -H + 0.012); c.stroke();
-        // chisel marks and an old crack
-        c.strokeStyle = "rgba(50,32,14,0.5)"; c.lineWidth = lw * 0.45; c.beginPath();
-        if (sgn < 0) { c.moveTo(-0.3, -0.03); c.lineTo(-0.24, 0.04); } else { c.moveTo(0.2, -0.05); c.lineTo(0.24, 0.0); c.lineTo(0.21, 0.05); }
-        c.stroke();
-        // the fresh break, pale and jagged
-        if (bow > 0) { c.fillStyle = `rgba(240,226,196,${bow})`; c.beginPath(); c.moveTo(0, -H); c.lineTo(sgn * 0.02, -H * 0.3); c.lineTo(-sgn * 0.015, H * 0.2); c.lineTo(sgn * 0.01, H); c.lineTo(0, H); c.closePath(); c.fill(); }
-      };
-      [0.62, -0.62].forEach((a, j) => {
-        for (const sgn of [-1, 1]) {
-          c.save();
-          if (q > 0) {
-            // snapped: the half flies out along its beam, up, then down, turning, and fades
-            if (q > 1.1) { c.restore(); continue; }
-            const dx = sgn * Math.cos(a) * (0.8 + 0.2 * j) * q, dy = sgn * Math.sin(a) * 0.8 * q - 1.3 * q + 3.2 * q * q;
-            c.globalAlpha *= Math.max(0, 1 - Math.max(0, q - 0.5) / 0.6);
-            c.translate(dx, dy); c.rotate(a); c.translate(sgn * L2 * 0.5, 0); c.rotate(sgn * (2.6 + 1.2 * j) * q); c.translate(-sgn * L2 * 0.5, 0);
-          } else {
-            // bowing: each half hinges down at the middle under the push
-            c.rotate(a); c.rotate(sgn * 0.3 * bow * bow); c.translate(0, 0.03 * bow);
-          }
-          half(sgn);
-          c.restore();
-        }
-      });
+      if (q <= 1.1) {
+        c.save();
+        c.translate(0, -0.02);
+        if (br !== undefined && q <= 0) c.translate(Math.sin(br * 90) * 0.012, 0);   // the push: it shudders on its pegs
+        if (q > 0) { c.globalAlpha *= Math.max(0, 1 - Math.max(0, q - 0.5) / 0.6); c.translate(0.15 * q, -0.5 * q + 3 * q * q); c.rotate(2.2 * q); }
+        const R = 0.3, hex = new Path2D();
+        for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; hex[i ? "lineTo" : "moveTo"](Math.cos(a) * R, Math.sin(a) * R); }
+        hex.closePath();
+        c.fillStyle = "rgba(10,5,0,0.5)"; c.save(); c.translate(0.02, 0.035); c.fill(hex); c.restore();
+        shape(c, hex, grad(c, 0, -R, 0, R, "#c4553a", "#9a3424", "#6a2014"), lw * 0.8);
+        // a pale rim just inside the edge, as a painted border
+        const rim = new Path2D();
+        for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; rim[i ? "lineTo" : "moveTo"](Math.cos(a) * R * 0.84, Math.sin(a) * R * 0.84); }
+        rim.closePath(); c.strokeStyle = "rgba(246,226,186,0.75)"; c.lineWidth = lw * 0.55; c.stroke(rim);
+        // the hand, palm out, fingers up
+        const hand = new Path2D(), k = R * 0.62;
+        const fing = (x: number, top: number, wd: number) => hand.roundRect((x - wd / 2) * k, top * k, wd * k, (0.15 - top) * k, (wd / 2) * k);
+        fing(-0.33, -0.62, 0.2); fing(-0.11, -0.78, 0.2); fing(0.11, -0.74, 0.2); fing(0.32, -0.55, 0.19);
+        hand.roundRect(-0.44 * k, -0.08 * k, 0.86 * k, 0.78 * k, 0.24 * k);
+        // the thumb, out to the side
+        const thumb = new Path2D(); thumb.roundRect(-0.09 * k, -0.42 * k, 0.19 * k, 0.5 * k, 0.095 * k);
+        c.save(); c.translate(-0.42 * k, 0.28 * k); c.rotate(-0.7); shape(c, thumb, "#f1e2c0", lw * 0.55); c.restore();
+        shape(c, hand, "#f1e2c0", lw * 0.55);
+        // the creases of the palm
+        c.strokeStyle = "rgba(120,60,30,0.45)"; c.lineWidth = lw * 0.4; c.beginPath(); c.moveTo(-0.3 * k, 0.2 * k); c.quadraticCurveTo(0, 0.1 * k, 0.3 * k, 0.16 * k); c.stroke();
+        c.restore();
+      }
     } else if (up) for (let i = 0; i < 6; i++) { const p = (L.t * (0.2 + 0.08 * hash(i)) + hash(i * 3.3)) % 1; dot(c, (hash(i * 7.1) - 0.5) * 0.5 + Math.sin(p * 6 + i) * 0.03, 0.3 - p * 0.75, 0.011, `rgba(255,240,180,${0.9 * Math.sin(p * Math.PI)})`); }
   });
 }
