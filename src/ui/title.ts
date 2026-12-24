@@ -39,6 +39,17 @@ function geometry(w: number, h: number): Geo {
   };
 }
 
+/** The crest line of one dune (its seeded waves), and the generator, left ready for the dune's grains. */
+function duneCurve(seed: number, y0: number, amp: number, w: number) {
+  const S = rng(seed);
+  const p = [S() * 6.28, S() * 6.28, S() * 6.28], f = [1.3 + S() * 1.2, 3.1 + S() * 2, 7 + S() * 4];
+  const yAt = (x: number) => {
+    const k = x / w;
+    return y0 + amp * (0.62 * Math.sin(k * f[0] * 3.1 + p[0]) + 0.28 * Math.sin(k * f[1] * 3.1 + p[1]) + 0.1 * Math.sin(k * f[2] * 3.1 + p[2]));
+  };
+  return { S, yAt };
+}
+
 /** Everything on the ground that never moves: dunes, the pyramid and its stone, the two obelisks. */
 function buildLand(w: number, h: number, G: Geo) {
   const [cv, g] = makeCanvas(w, h);
@@ -48,12 +59,7 @@ function buildLand(w: number, h: number, G: Geo) {
   const H = base - apex;
 
   const dune = (y0: number, amp: number, seed: number, top: string, bottom: string, rim: number, drop = 0.2) => {
-    const S = rng(seed);
-    const p = [S() * 6.28, S() * 6.28, S() * 6.28], f = [1.3 + S() * 1.2, 3.1 + S() * 2, 7 + S() * 4];
-    const yAt = (x: number) => {
-      const k = x / w;
-      return y0 + amp * (0.62 * Math.sin(k * f[0] * 3.1 + p[0]) + 0.28 * Math.sin(k * f[1] * 3.1 + p[1]) + 0.1 * Math.sin(k * f[2] * 3.1 + p[2]));
-    };
+    const { S, yAt } = duneCurve(seed, y0, amp, w);
     const gr = g.createLinearGradient(0, y0 - amp, 0, y0 + h * drop);
     gr.addColorStop(0, top); gr.addColorStop(1, bottom);
     g.fillStyle = gr;
@@ -227,13 +233,163 @@ const DUST = (() => {
   return Array.from({ length: 64 }, () => ({ s: R(), v: 0.012 + R() * 0.03, o: R() * 2 - 1, p: R() * 6.28, f: 0.6 + R() * 1.8, r: 0.5 + R() * 1.1 }));
 })();
 
+// ---- small things for whoever lingers. Each lives in one place on its own seeded clock, and none comes near the
+// name or the menu: a camp's fire on the far dunes, sand slipping down the stone, a bat, and a moth at the crystal.
+
+/** A seeded generator, its weak first draws thrown away. */
+const seeded = (n: number) => { const R = rng(n * 2654435761 + 977); R(); R(); return R; };
+/** 1 at c, falling smoothly to 0 at c ± r. */
+const bump = (k: number, c: number, r: number) => Math.abs(k - c) >= r ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * (k - c)) / r);
+
+/** Where the excavators' camp burns: on the crest of the second far dune, east of the obelisk. */
+function campAt(w: number, h: number, G: Geo) {
+  const x = Math.min(w * 0.885, G.cx + G.half * 1.8);
+  return { x, y: duneCurve(23, h * (HORIZON + 0.015), h * 0.007, w).yAt(x) + h * 0.002 };
+}
+
+/** A camp fire a long way off: a point of flame that breathes, a thread of smoke leaning east, a log now and then. */
+function campFire(c: C, x: number, y: number, u: number, now: number) {
+  const fl = 0.74 + 0.13 * Math.sin(now * 7.3) + 0.08 * Math.sin(now * 17.9 + 1.3) + 0.05 * Math.sin(now * 31.7 + 0.4);
+  // someone feeds it: a flare, and a few sparks going up
+  const SLOT = 29, slot = Math.floor(now / SLOT), R = seeded(slot + 3301);
+  const at = slot * SLOT + 2 + R() * (SLOT - 6), fk = (now - at) / 3.2;
+  const fed = R() < 0.7;
+  const flare = fed && fk > 0 && fk < 1 ? Math.sin(Math.PI * Math.min(1, fk * 2.2)) * (1 - fk * 0.5) : 0;
+  // the smoke, faint against the dusk, warm only where the fire lights it
+  c.lineCap = "round";
+  for (let i = 0; i < 18; i++) {
+    const s0 = i / 18, s1 = (i + 1) / 18;
+    const pt = (s: number) => [x + s * s * u * 34 + Math.sin(now * 0.8 - s * 6) * u * 2.6 * s, y - u * 3 - s * u * 72] as const;
+    const [ax, ay] = pt(s0), [bx, by] = pt(s1);
+    const a = 0.17 * (1 - s0) * Math.min(1, s0 * 6) * (0.7 + 0.3 * fl);
+    c.strokeStyle = s0 < 0.12 ? `rgba(190,130,100,${a})` : `rgba(118,104,126,${a})`;
+    c.lineWidth = u * (0.9 + s0 * 3.2);
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+  }
+  c.lineCap = "butt";
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  const b = fl + flare * 0.6;
+  // the light it throws on the sand round it
+  c.save(); c.translate(x, y + u * 1.5); c.scale(1, 0.28);
+  let g = c.createRadialGradient(0, 0, 0, 0, 0, u * 18);
+  g.addColorStop(0, `rgba(255,130,60,${0.16 * b})`); g.addColorStop(1, "rgba(255,130,60,0)");
+  c.fillStyle = g; c.fillRect(-u * 18, -u * 18, u * 36, u * 36);
+  c.restore();
+  const r = u * (6 + 2 * fl + 5 * flare);
+  g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,190,110,${0.5 * b})`); g.addColorStop(0.3, `rgba(255,120,50,${0.2 * b})`); g.addColorStop(1, "rgba(255,110,40,0)");
+  c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+  c.fillStyle = `rgba(255,228,170,${Math.min(1, 0.8 * b)})`;
+  c.beginPath(); c.arc(x, y, Math.max(0.7, u * (0.9 + 0.3 * fl)), 0, 6.283); c.fill();
+  if (fed && fk > 0 && fk < 1.6) {
+    for (let i = 0; i < 4; i++) {
+      const dx = R() - 0.5, up = 16 + R() * 10, sk = fk * 1.3 - i * 0.16;
+      if (sk <= 0 || sk >= 1) continue;
+      const sx = x + dx * u * 6 + sk * u * 6, sy = y - u * 2 - sk * u * up;
+      c.fillStyle = `rgba(255,190,120,${0.7 * (1 - sk)})`;
+      c.fillRect(sx, sy, Math.max(1, u * 0.8), Math.max(1, u * 0.8));
+    }
+  }
+  c.restore();
+}
+
+/** Now and then the wind has loosened sand in a joint of the lit face, and a thin stream of it slips down a few courses. */
+function sandTrickle(c: C, G: Geo, u: number, now: number) {
+  const SLOT = 19, slot = Math.floor(now / SLOT), R = seeded(slot + 9021);
+  if (R() > 0.7) return;
+  const at = slot * SLOT + 1 + R() * (SLOT - 9), life = 3.2 + R() * 2.2, k = now - at;
+  if (k < 0 || k > life + 4) return;
+  const { cx, apex, base, half, ridge, capF } = G, H = base - apex, N = 27;
+  const f = capF + ((1 - capF) * (6 + Math.floor(R() * 11))) / N, ch = (H * (1 - capF)) / N;
+  const lx = cx - half * f, x0 = lx + (cx + ridge * f - lx) * (0.12 + R() * 0.55), y0 = apex + H * f;
+  const px = Math.max(1, u * 0.9);
+  for (let j = 0; j * 0.06 < life; j++) {
+    const e = j * 0.06;
+    if (e > k) break;
+    const Q = seeded(slot * 4099 + j);
+    // a trickle: it starts thin, runs, and thins out again
+    if (Q() > 0.15 + 0.85 * Math.sin((Math.PI * e) / life)) continue;
+    const v = u * (24 + Q() * 16), stop = ch * (1.6 + Q() * 3.6), a = k - e;
+    const d = Math.min(a * v, stop), rest = a - stop / v;
+    const fade = rest > 0 ? 1 - rest / 1.4 : 1;
+    if (fade <= 0) continue;
+    // each ledge it drops from throws it a little wider
+    const x = x0 + (Q() - 0.5) * u * 1.4 + (Q() - 0.5) * u * 1.6 * (d / ch);
+    c.fillStyle = Q() < 0.18 ? `rgba(64,40,18,${0.55 * fade})` : `rgba(255,232,186,${0.6 * fade})`;
+    c.fillRect(x, y0 + d, px, px);
+  }
+}
+
+/** A bat out hunting, crossing the light of the capstone; on some nights it swoops at the crystal's moth. */
+function batAt(G: Geo, u: number, now: number) {
+  const SLOT = 37, slot = Math.floor(now / SLOT), R = seeded(slot + 4008);
+  if (R() > 0.6) return null;
+  const at = slot * SLOT + 4 + R() * (SLOT - 14), dur = 6.5 + R() * 2, k = (now - at) / dur;
+  if (k <= 0 || k >= 1) return null;
+  const dir = R() < 0.5 ? 1 : -1, dive = R() < 0.4;
+  const yb = G.apex + (G.base - G.apex) * (0.04 + R() * 0.13), p1 = R() * 6.28, p2 = R() * 6.28;
+  const x = G.cx + dir * G.half * 1.7 * (k * 2 - 1) + Math.sin(k * 9 + p1) * u * 14;
+  const swoop = dive ? bump(k, 0.5, 0.2) : 0;
+  const y = yb + (Math.sin(k * 7 + p2) * u * 16 + Math.sin(k * 23 + p1) * u * 4) * (1 - swoop) + (G.py - u * 26 - yb) * swoop;
+  return { x, y, swoop };
+}
+
+function drawBat(c: C, x: number, y: number, u: number, now: number, glow: number) {
+  const flap = Math.sin(now * 50), s = u * 4.4;
+  c.fillStyle = "rgba(7,5,10,0.92)";
+  for (const side of [-1, 1]) {
+    c.beginPath(); c.moveTo(x, y - s * 0.05);
+    c.quadraticCurveTo(x + side * s * 0.5, y - s * (0.3 + 0.55 * flap), x + side * s, y + s * (0.05 - 0.6 * flap));
+    c.quadraticCurveTo(x + side * s * 0.62, y + s * 0.02, x + side * s * 0.45, y + s * 0.2);
+    c.quadraticCurveTo(x + side * s * 0.25, y + s * 0.08, x, y + s * 0.22);
+    c.closePath(); c.fill();
+  }
+  c.beginPath(); c.ellipse(x, y + s * 0.06, s * 0.14, s * 0.24, 0, 0, 6.283); c.fill();
+  // down by the crystal its belly takes the ember light
+  if (glow > 0.02) {
+    c.fillStyle = rgba(EMBER, 0.45 * glow);
+    c.beginPath(); c.ellipse(x, y + s * 0.16, s * 0.1, s * 0.12, 0, 0, 6.283); c.fill();
+  }
+}
+
+/**
+ * The moth the crystal has drawn in out of the dark, circling its light. When a bat comes down on it, it folds its
+ * wings and drops towards the sand, as moths do, then climbs back to the light.
+ */
+function mothAt(G: Geo, u: number, now: number, t: number) {
+  const arrive = ease((t - 5) / 5);
+  if (arrive <= 0) return null;
+  const a = now * 2.3 + Math.sin(now * 0.71) * 1.1 + Math.sin(now * 0.29) * 0.6;
+  const far = 1 + 9 * (1 - arrive);
+  const rx = u * (50 + 12 * Math.sin(now * 0.23)) * far, ry = u * (22 + 6 * Math.sin(now * 0.37)) * Math.min(far, 3);
+  // it hears the bat a moment before the bat arrives
+  const fear = batAt(G, u, now + 0.3)?.swoop ?? 0;
+  const x = G.px + Math.cos(a) * rx + Math.sin(now * 13.1) * u * 1.2 * (1 - fear);
+  const y = G.py - u * 5 + Math.sin(a * 1.31 + 0.5) * ry + Math.sin(now * 10.3) * u * 1.2 + fear * u * 44;
+  return { x, y, behind: Math.sin(a) < 0, fear, arrive };
+}
+
+function drawMoth(c: C, m: NonNullable<ReturnType<typeof mothAt>>, G: Geo, u: number, now: number) {
+  // against the glow it is a dark fleck; the side towards the crystal catches the light
+  const lit = clamp01(1 - Math.hypot(m.x - G.px, m.y - G.py) / (u * 120));
+  const open = m.fear > 0.3 ? 0.2 : 0.3 + 0.7 * Math.abs(Math.sin(now * 38));
+  const s = u * 1.7, side = m.x < G.px ? 1 : -1;
+  c.fillStyle = `rgba(34,20,16,${0.8 * m.arrive})`;
+  for (const k of [-1, 1]) {
+    c.beginPath(); c.ellipse(m.x + k * s * 0.5 * open, m.y, s * 0.65 * open + u * 0.35, s * 0.45, k * 0.5, 0, 6.283); c.fill();
+  }
+  c.fillStyle = `rgba(255,214,180,${(0.25 + 0.6 * lit) * m.arrive})`;
+  c.beginPath(); c.arc(m.x + side * s * 0.35, m.y - s * 0.1, Math.max(0.5, u * 0.55), 0, 6.283); c.fill();
+}
+
 export class TitleScene implements Scene {
   private menu!: Menu;
   private main!: Menu;
   private credits = false;
   private creditsAt = 0;
   private born = -1;
-  private land: { key: string; cv: HTMLCanvasElement; G: Geo } | null = null;
+  private land: { key: string; cv: HTMLCanvasElement; G: Geo; camp: { x: number; y: number } } | null = null;
 
   constructor() {
     this.build();
@@ -305,7 +461,7 @@ export class TitleScene implements Scene {
     const u = app.u;
     const t = now - this.born;
     const key = `${w}x${h}`;
-    if (!this.land || this.land.key !== key) { const G = geometry(w, h); this.land = { key, cv: buildLand(w, h, G), G }; }
+    if (!this.land || this.land.key !== key) { const G = geometry(w, h); this.land = { key, cv: buildLand(w, h, G), G, camp: campAt(w, h, G) }; }
     const G = this.land.G;
     const { cx, apex, base, half, ridge, rise, capF, px, py } = G;
     const H = base - apex;
@@ -331,6 +487,8 @@ export class TitleScene implements Scene {
     }
 
     c.drawImage(this.land.cv, 0, 0);
+    if (t > 1) campFire(c, this.land.camp.x, this.land.camp.y, u, now);
+    if (t > 3) sandTrickle(c, G, u, now);
 
     // ---- light on the stone and in the air
     const beamIn = easeOut((t - 1.2) / 1.5);
@@ -448,7 +606,12 @@ export class TitleScene implements Scene {
       const said = clamp01((t - 2.6) / 0.4), T = u * 96;
       for (const [o, word] of [[G.west, "VYSE"], [G.east, "I"]] as const) face(c, word, o.x, o.y, u * 46, now, { lit: said > 0.5 ? "red" : undefined, id: 5, flat: true, blank: !save.used.includes("VYSE") });
       const e = { id: 3, kind: "crystal", color: "red", dir: 0, asleep: t < 1.1 } as unknown as Ent;
+      const moth = mothAt(G, u, now, t);
+      if (moth?.behind) drawMoth(c, moth, G, u, now);
       crystal(c, e, px, py, T, { t: now, alpha: 1, open: 0, speaks: t > 1.1, formed: t > 2.6 ? clamp01(1 - (t - 2.6) / 0.9) : 0 } as Look);
+      if (moth && !moth.behind) drawMoth(c, moth, G, u, now);
+      const bat = t > 4 ? batAt(G, u, now) : null;
+      if (bat) drawBat(c, bat.x, bat.y, u, now, clamp01(1 - Math.hypot(bat.x - px, bat.y - py) / (u * 90)));
     }
 
     // ---- small life on the near sand
