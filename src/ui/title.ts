@@ -6,7 +6,7 @@ import { FONT_DISPLAY, FONT_TEXT, GOLD, TEAL, rgba, rng } from "../render/theme"
 import { SlotInfo, eraseSlot, save, slots, useSlot } from "../save";
 import { SlotsPage } from "./slots";
 import { first } from "../input";
-import { C, Menu, Scene, body, clamp01, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, vignette } from "./common";
+import { C, Menu, Scene, fitStep, body, clamp01, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, vignette } from "./common";
 import { t as tl, tk, upper } from "../i18n";
 import { IntroScene } from "./intro";
 import { MapScene } from "./map";
@@ -234,32 +234,235 @@ const DUST = (() => {
 })();
 
 // ---- small things for whoever lingers. Each lives in one place on its own seeded clock, and none comes near the
-// name or the menu: a camp's fire on the far dunes, sand slipping down the stone, a bat, and a moth at the crystal.
+// name, the ornament or the menu: the excavators' camp far off on the dunes, the wind lifting sand off a crest, a
+// jackal in the obelisk's light, sand slipping down the stone, a bat, and a moth at the crystal.
 
 /** A seeded generator, its weak first draws thrown away. */
 const seeded = (n: number) => { const R = rng(n * 2654435761 + 977); R(); R(); return R; };
 /** 1 at c, falling smoothly to 0 at c ± r. */
 const bump = (k: number, c: number, r: number) => Math.abs(k - c) >= r ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * (k - c)) / r);
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Up over `up` seconds from a, held, down over `down` seconds to b. */
+const span = (e: number, a: number, b: number, up: number, down: number) => ease((e - a) / up) * (1 - ease((e - b + down) / down));
 
-/** Where the excavators' camp burns: on the crest of the second far dune, east of the obelisk. */
-function campAt(w: number, h: number, G: Geo) {
-  const x = Math.min(w * 0.885, G.cx + G.half * 1.8);
-  return { x, y: duneCurve(23, h * (HORIZON + 0.015), h * 0.007, w).yAt(x) + h * 0.002 };
+/** The wind: a gust now and then (the first soon), which lifts sand off a crest, leans the smoke, swings the lanterns. */
+function gustAt(now: number) {
+  const SLOT = 17, slot = Math.floor(now / SLOT), R = seeded(slot + 7103);
+  const go = R() < 0.75 || slot === 0, at = slot === 0 ? 3.5 : slot * SLOT + 1 + R() * (SLOT - 10), side = R() < 0.5 ? 0 : 1;
+  const k = (now - at) / 6;
+  const g = !go || k <= 0 || k >= 1 ? 0 : k < 0.25 ? ease(k / 0.25) : 1 - ease((k - 0.25) / 0.75);
+  return { go, at, side, slot, g };
+}
+const windAt = (now: number) => 0.2 + 0.8 * gustAt(now).g;
+
+// ---- the excavators' camp (1837): canvas tents lit from inside, lanterns on poles, the fire, camels kneeling
+
+interface Tent { ridge: boolean; x: number; y: number; fw: number; len: number; th: number; wall: number; base: number; haze: number; p: number; door: number }
+interface Camp {
+  s: number; x0: number; y0: number; ground: (x: number) => number; tents: Tent[];
+  fire: { x: number; y: number }; poles: { x: number; y: number; hgt: number; dir: number; p: number }[];
+  camels: { x: number; y: number; dir: number; p: number }[]; clip: [number, number] | null;
 }
 
-/** A camp fire a long way off: a point of flame that breathes, a thread of smoke leaning east, a log now and then. */
-function campFire(c: C, x: number, y: number, u: number, now: number) {
-  const fl = 0.74 + 0.13 * Math.sin(now * 7.3) + 0.08 * Math.sin(now * 17.9 + 1.3) + 0.05 * Math.sin(now * 31.7 + 0.4);
-  // someone feeds it: a flare, and a few sparks going up
+/** The camp's ground plan, on the crest of the second far dune between the east obelisk and the far pyramid. */
+function campAt(w: number, h: number, G: Geo, u: number): Camp {
+  const s = h / 900 * 1.15, crest = duneCurve(23, h * (HORIZON + 0.015), h * 0.007, w).yAt;
+  const hi = w - 111 * s, lo = G.east.x + 104 * s;
+  const x0 = Math.min(hi, Math.max(lo, G.cx + G.half * 1.85));
+  const ground = (x: number) => crest(x) + h * 0.002;
+  const X = (dx: number) => x0 + dx * s;
+  // ridge tents are given by the left foot of the gable; bell tents by their centre
+  const ridge = (dx: number, fw: number, len: number, th: number, wall: number, base: number, haze: number, back = 0): Tent =>
+    ({ ridge: true, x: X(dx), y: ground(X(dx + fw / 2)) - back * s, fw: fw * s, len: len * s, th: th * s, wall: wall * s, base, haze, p: dx * 1.7, door: X(dx + fw / 2) });
+  const bell = (dx: number, r: number, th: number, wall: number, base: number, haze: number): Tent =>
+    ({ ridge: false, x: X(dx), y: ground(X(dx)), fw: r * s, len: 0, th: th * s, wall: wall * s, base, haze, p: dx * 2.3, door: X(dx) });
+  const tents = [
+    ridge(58, 8, 12, 7, 2.2, 0.62, 0.42, 2),    // the far one, before the far pyramid
+    ridge(-56, 13, 17, 13, 4, 0.95, 0.16),      // the marquee
+    bell(-12, 8, 14, 4, 0.82, 0.2),
+    ridge(13, 10, 11, 9, 3, 0.74, 0.24),
+    bell(46, 6, 11, 3, 0.7, 0.3),
+  ];
+  const ob = G.east.x, ow = u * 26;
+  return {
+    s, x0, y0: ground(x0), ground, tents,
+    fire: { x: X(3), y: ground(X(3)) + 4.5 * s },
+    poles: [{ x: X(-27), y: ground(X(-27)) + 2 * s, hgt: 15 * s, dir: 1, p: 0.3 }, { x: X(70), y: ground(X(70)) + 2.5 * s, hgt: 13 * s, dir: -1, p: 2.1 }],
+    camels: [{ x: X(88), y: ground(X(88)) + 2 * s, dir: -1, p: 0 }, { x: X(101), y: ground(X(101)) + 3 * s, dir: 1, p: 1.3 }],
+    clip: X(-60) < ob + ow ? [ob - ow, ob + ow] : null,
+  };
+}
+
+/** Canvas lit from inside, k from dark to full lamp-light, softened by the haze of the distance. */
+function canvasCol(k: number, haze: number) {
+  const q = clamp01(k);
+  const r = lerp(lerp(40, 255, Math.pow(q, 0.8)), 84, haze), g = lerp(lerp(28, 168, q * q), 62, haze), b = lerp(lerp(48, 84, q * q * q), 88, haze);
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+/** A face of canvas with the lamp behind it: brightest low in the middle, where the lamp hangs. */
+function canvasFill(c: C, x: number, top: number, bottom: number, b: number, haze: number) {
+  const g = c.createLinearGradient(x, top, x, bottom);
+  g.addColorStop(0, canvasCol(b * 0.55, haze)); g.addColorStop(0.65, canvasCol(b, haze)); g.addColorStop(1, canvasCol(b * 0.85, haze));
+  return g;
+}
+
+/** A visit: a flap opens and a man with a lantern crosses the camp to another tent. */
+function visitAt(cp: Camp, now: number) {
+  const SLOT = 34, slot = Math.floor(now / SLOT), R = seeded(slot + 6067);
+  const go = R() < 0.8 || slot === 0, at = slot === 0 ? 5 : slot * SLOT + 1 + R() * 9;
+  if (!go) return null;
+  // the first time, from the marquee right across the camp to the small bell tent
+  const from = slot === 0 ? 1 : R() < 0.6 ? 1 : 2 + Math.floor(R() * 3);
+  let to = slot === 0 ? 4 : 1 + Math.floor(R() * 4); if (to === from) to = to === 4 ? 2 : to + 1;
+  const A = cp.tents[from].door, B = cp.tents[to].door, D = clamp01(Math.abs(B - A) / (cp.s * 70)) * 5 + 5;
+  return { e: now - at, from, to, A, B, D };
+}
+
+/** A tent's lamp turned down late, and lit again near the end of its slot. */
+function outAt(now: number) {
+  const SLOT = 61, slot = Math.floor(now / SLOT), R = seeded(slot + 1187);
+  const go = R() < 0.65 || slot === 0, at = slot === 0 ? 26 : slot * SLOT + 4 + R() * 20, tent = 2 + Math.floor(R() * 3);
+  if (!go) return { tent: -1, k: 1 };
+  const back = (slot + 1) * SLOT - 3;
+  if (now < back) return { tent, k: 1 - ease((now - at) / 1.4) };
+  const e = now - back;
+  return { tent, k: ease(e / 0.9) + 0.5 * bump(e, 0.18, 0.18) };
+}
+
+/** When the fire is fed: about every 29 s, by the man sitting at it. */
+function feedAt(now: number) {
   const SLOT = 29, slot = Math.floor(now / SLOT), R = seeded(slot + 3301);
-  const at = slot * SLOT + 2 + R() * (SLOT - 6), fk = (now - at) / 3.2;
-  const fed = R() < 0.7;
+  const at = slot * SLOT + 2 + R() * (SLOT - 6);
+  return { at, fed: R() < 0.7, R };
+}
+
+/** A small robed figure, a dark shape; with a lantern held at his side, lit on that side. */
+function figure(c: C, x: number, y: number, s: number, dir: number, bob: number, a: number, lamp: number) {
+  c.fillStyle = `rgba(22,15,24,${0.92 * a})`;
+  c.beginPath();
+  c.moveTo(x - 1.15 * s, y); c.lineTo(x - 0.7 * s, y - 4.4 * s - bob); c.quadraticCurveTo(x, y - 4.9 * s - bob, x + 0.7 * s, y - 4.4 * s - bob); c.lineTo(x + 1.15 * s, y); c.closePath(); c.fill();
+  c.beginPath(); c.ellipse(x, y - 5.35 * s - bob, 0.82 * s, 0.75 * s, 0, 0, 6.283); c.fill();
+  if (lamp > 0) {
+    c.strokeStyle = `rgba(255,178,104,${0.55 * lamp * a})`; c.lineWidth = Math.max(0.6, 0.45 * s);
+    c.beginPath(); c.moveTo(x + dir * 1.1 * s, y - 0.4 * s); c.lineTo(x + dir * 0.68 * s, y - 4.3 * s - bob); c.stroke();
+  }
+}
+
+function lanternLight(c: C, x: number, y: number, s: number, b: number, gy: number) {
+  // the glow on the night air, the sand lit under it, and the flame
+  c.save(); c.translate(x, gy); c.scale(1, 0.3);
+  let g = c.createRadialGradient(0, 0, 0, 0, 0, 10 * s);
+  g.addColorStop(0, `rgba(255,160,80,${0.16 * b})`); g.addColorStop(1, "rgba(255,160,80,0)");
+  c.fillStyle = g; c.fillRect(-10 * s, -10 * s, 20 * s, 20 * s); c.restore();
+  g = c.createRadialGradient(x, y, 0, x, y, 8 * s);
+  g.addColorStop(0, `rgba(255,200,130,${0.4 * b})`); g.addColorStop(0.35, `rgba(255,150,70,${0.12 * b})`); g.addColorStop(1, "rgba(255,140,60,0)");
+  c.fillStyle = g; c.fillRect(x - 8 * s, y - 8 * s, 16 * s, 16 * s);
+  c.fillStyle = `rgba(255,236,190,${Math.min(1, 0.95 * b)})`; c.fillRect(x - 0.55 * s, y - 0.6 * s, 1.1 * s, 1.2 * s);
+}
+
+function drawTent(c: C, T: Tent, b: number, door: number, s: number, shadow: number) {
+  const { x, y, fw, len, th, wall, haze } = T, d = s * 0.8;
+  c.save();
+  c.lineWidth = Math.max(0.5, 0.4 * s);
+  if (T.ridge) {
+    // the side under the roof, the roof, then the gable towards us (the canvas the lamp lights most)
+    c.fillStyle = canvasCol(b * 0.66, haze);
+    c.beginPath(); c.moveTo(x + fw, y - wall); c.lineTo(x + fw + len, y - wall - d); c.lineTo(x + fw + len, y - d * 0.6); c.lineTo(x + fw, y); c.closePath(); c.fill();
+    c.fillStyle = canvasCol(b * 0.5, haze);
+    c.beginPath(); c.moveTo(x + fw / 2, y - th); c.lineTo(x + fw / 2 + len, y - th - d); c.lineTo(x + fw + len, y - wall - d); c.lineTo(x + fw, y - wall); c.closePath(); c.fill();
+    // the ridge and the seams of the roof, darker
+    c.strokeStyle = canvasCol(b * 0.22, haze);
+    c.beginPath(); c.moveTo(x + fw / 2, y - th); c.lineTo(x + fw / 2 + len, y - th - d);
+    for (const k of [0.34, 0.67]) { c.moveTo(x + fw / 2 + len * k, y - th - d * k); c.lineTo(x + fw + len * k, y - wall - d * k); }
+    c.stroke();
+    c.fillStyle = canvasFill(c, x, y - th, y, b, haze);
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - wall); c.lineTo(x + fw / 2, y - th); c.lineTo(x + fw, y - wall); c.lineTo(x + fw, y); c.closePath(); c.fill();
+    // the shadow of someone inside, thrown on the gable by the lamp; it stands up now and then
+    if (shadow >= 0 && b > 0.2) {
+      c.save(); c.clip();
+      const sx = x + fw * 0.72 + Math.sin(T.p + shadow * 2) * 0.3 * s, st = 1 + 0.55 * shadow;
+      c.fillStyle = `rgba(70,34,26,${0.3 * clamp01(b)})`;
+      c.beginPath(); c.ellipse(sx, y - 1.4 * s * st, 2.1 * s * st, 2.0 * s * st, 0, Math.PI, 0); c.lineTo(sx + 2.1 * s * st, y); c.lineTo(sx - 2.1 * s * st, y); c.fill();
+      c.beginPath(); c.arc(sx - 0.2 * s, y - 4.1 * s * st, 0.95 * s * st, 0, 6.283); c.fill();
+      c.restore();
+    }
+  } else {
+    // a bell tent: a short wall, the cone over it, its pole's tip
+    c.fillStyle = canvasFill(c, x, y - th, y, b, haze);
+    c.beginPath(); c.moveTo(x - fw, y); c.lineTo(x - fw, y - wall); c.lineTo(x + fw, y - wall); c.lineTo(x + fw, y); c.closePath(); c.fill();
+    c.fillStyle = canvasFill(c, x, y - th, y - wall, b * 0.78, haze);
+    c.beginPath(); c.moveTo(x - fw * 1.08, y - wall); c.lineTo(x, y - th); c.lineTo(x + fw * 1.08, y - wall); c.closePath(); c.fill();
+    c.strokeStyle = canvasCol(b * 0.25, haze);
+    c.beginPath(); c.moveTo(x, y - th - 1.3 * s); c.lineTo(x, y - th);
+    for (const k of [-0.5, 0.5]) { c.moveTo(x, y - th); c.lineTo(x + fw * k * 1.08, y - wall); }
+    c.moveTo(x - fw * 1.08, y - wall); c.lineTo(x + fw * 1.08, y - wall); c.stroke();
+  }
+  // the flap: a dark seam when it is shut; open, a wedge of the lamp's light
+  const dx = T.door, top = T.ridge ? y - wall - (th - wall) * 0.45 : y - wall - (th - wall) * 0.25;
+  if (door < 0.05) {
+    c.strokeStyle = canvasCol(b * 0.3, haze);
+    c.beginPath(); c.moveTo(dx, top); c.lineTo(dx, y); c.stroke();
+  } else {
+    const ow = door * (T.ridge ? fw : fw * 2) * 0.24;
+    c.fillStyle = canvasCol(Math.min(1.25, b * 1.35), haze * 0.5);
+    c.beginPath(); c.moveTo(dx, top); c.lineTo(dx + ow, y); c.lineTo(dx - ow, y); c.closePath(); c.fill();
+  }
+  c.restore();
+}
+
+/** The halo of a lit tent on the haze, the light leaking under its hem, and what spills from an open flap. */
+function tentGlow(c: C, T: Tent, b: number, door: number, s: number) {
+  const cxT = T.ridge ? T.x + (T.fw + T.len) * 0.45 : T.x, r = (T.ridge ? T.fw + T.len : T.fw * 2.2) * 1.15, gy = T.y - T.th * 0.4;
+  const g = c.createRadialGradient(cxT, gy, 0, cxT, gy, r);
+  g.addColorStop(0, `rgba(255,160,80,${0.32 * b * (1 - T.haze * 0.6)})`); g.addColorStop(0.4, `rgba(255,150,70,${0.1 * b * (1 - T.haze * 0.6)})`); g.addColorStop(1, "rgba(255,150,70,0)");
+  c.fillStyle = g; c.fillRect(cxT - r, gy - r, r * 2, r * 2);
+  c.fillStyle = `rgba(255,190,120,${0.42 * b * (1 - T.haze)})`;
+  const hx = T.ridge ? T.x : T.x - T.fw, hw = T.ridge ? T.fw : T.fw * 2;
+  c.fillRect(hx, T.y - 0.5 * s, hw, Math.max(0.6, 0.5 * s));
+  if (door > 0.05) {
+    const ow = door * (T.ridge ? T.fw : T.fw * 2) * 0.24;
+    const sg = c.createLinearGradient(0, T.y, 0, T.y + 3.6 * s);
+    sg.addColorStop(0, `rgba(255,170,96,${0.2 * door * b})`); sg.addColorStop(1, "rgba(255,170,96,0)");
+    c.fillStyle = sg;
+    c.beginPath(); c.moveTo(T.door - ow, T.y); c.lineTo(T.door + ow, T.y); c.lineTo(T.door + ow * 2, T.y + 3.6 * s); c.lineTo(T.door - ow * 2, T.y + 3.6 * s); c.closePath(); c.fill();
+  }
+}
+
+/** A camel kneeling, its head lifted now and then. */
+function camel(c: C, x: number, y: number, s: number, dir: number, up: number, rim: number, now: number, p: number) {
+  c.save(); c.translate(x, y); c.scale(dir * s * 1.1, s * 1.1);
+  const br = Math.sin(now * 0.8 + p) * 0.12;
+  // the folded body: the rump, the one high hump, the shoulders; the front knees folded under the chest
+  const back = () => { c.moveTo(-6.2, -2.4); c.quadraticCurveTo(-5.8, -4.4, -4.0, -5.0); c.quadraticCurveTo(-1.6, -8.2 - br, 0.8, -5.6); c.quadraticCurveTo(1.8, -4.9, 2.4, -4.8); };
+  const hx = lerp(6.7, 6.0, up), hy = lerp(-7.2, -10.4, up) + br;
+  c.fillStyle = "#211827";
+  c.beginPath(); c.moveTo(-6.0, 0); c.quadraticCurveTo(-6.9, -1.2, -6.2, -2.4); back();
+  // up the neck to the head, and back down its throat to the chest
+  c.quadraticCurveTo(lerp(4.4, 3.8, up), lerp(-5.2, -6.4, up), hx - 0.3, hy - 0.5);
+  c.quadraticCurveTo(hx + 0.4, hy - 0.9, hx + 2.6, hy - 0.1 - up * 0.3); c.lineTo(hx + 2.5, hy + 0.6); c.lineTo(hx + 0.6, hy + 0.9);
+  c.quadraticCurveTo(lerp(5.0, 4.4, up), lerp(-3.4, -4.4, up), 3.9, -2.2);
+  c.quadraticCurveTo(4.4, -1.2, 5.6, -0.7); c.lineTo(5.7, 0); c.closePath(); c.fill();
+  c.strokeStyle = "#211827"; c.lineWidth = 0.45; c.lineCap = "round";
+  c.beginPath(); c.moveTo(hx + 0.1, hy - 0.6); c.lineTo(hx - 0.2, hy - 1.4); c.stroke();
+  // the camp's light along its back
+  if (rim > 0.02) {
+    c.strokeStyle = `rgba(255,168,104,${0.45 * rim})`; c.lineWidth = 0.45;
+    c.beginPath(); back(); c.stroke();
+  }
+  c.lineCap = "butt"; c.restore();
+}
+
+/** The fire: a point of flame that breathes, a thread of smoke leaning with the wind, a log put on now and then. */
+function campFire(c: C, x: number, y: number, u: number, now: number, wind: number) {
+  const fl = 0.74 + 0.13 * Math.sin(now * 7.3) + 0.08 * Math.sin(now * 17.9 + 1.3) + 0.05 * Math.sin(now * 31.7 + 0.4);
+  const { at, fed, R } = feedAt(now), fk = (now - at) / 3.2;
   const flare = fed && fk > 0 && fk < 1 ? Math.sin(Math.PI * Math.min(1, fk * 2.2)) * (1 - fk * 0.5) : 0;
-  // the smoke, faint against the dusk, warm only where the fire lights it
+  // the smoke, faint against the night, warm only where the fire lights it
   c.lineCap = "round";
+  const lean = 0.5 + wind * 1.3;
   for (let i = 0; i < 18; i++) {
     const s0 = i / 18, s1 = (i + 1) / 18;
-    const pt = (s: number) => [x + s * s * u * 34 + Math.sin(now * 0.8 - s * 6) * u * 2.6 * s, y - u * 3 - s * u * 72] as const;
+    const pt = (s: number) => [x + s * s * u * 34 * lean + Math.sin(now * 0.8 - s * 6) * u * 2.6 * s, y - u * 3 - s * u * 72 / Math.sqrt(lean)] as const;
     const [ax, ay] = pt(s0), [bx, by] = pt(s1);
     const a = 0.17 * (1 - s0) * Math.min(1, s0 * 6) * (0.7 + 0.3 * fl);
     c.strokeStyle = s0 < 0.12 ? `rgba(190,130,100,${a})` : `rgba(118,104,126,${a})`;
@@ -269,7 +472,7 @@ function campFire(c: C, x: number, y: number, u: number, now: number) {
   c.lineCap = "butt";
   c.save();
   c.globalCompositeOperation = "lighter";
-  const b = fl + flare * 0.6;
+  const b = fl * (0.9 + 0.25 * wind) + flare * 0.6;
   // the light it throws on the sand round it
   c.save(); c.translate(x, y + u * 1.5); c.scale(1, 0.28);
   let g = c.createRadialGradient(0, 0, 0, 0, 0, u * 18);
@@ -286,11 +489,192 @@ function campFire(c: C, x: number, y: number, u: number, now: number) {
     for (let i = 0; i < 4; i++) {
       const dx = R() - 0.5, up = 16 + R() * 10, sk = fk * 1.3 - i * 0.16;
       if (sk <= 0 || sk >= 1) continue;
-      const sx = x + dx * u * 6 + sk * u * 6, sy = y - u * 2 - sk * u * up;
+      const sx = x + dx * u * 6 + sk * u * 6 * lean, sy = y - u * 2 - sk * u * up;
       c.fillStyle = `rgba(255,190,120,${0.7 * (1 - sk)})`;
       c.fillRect(sx, sy, Math.max(1, u * 0.8), Math.max(1, u * 0.8));
     }
   }
+  c.restore();
+  return b;
+}
+
+/** The whole camp, for this moment. `t` is the time on the title (the lamps come up one by one as it wakes). */
+function drawCamp(c: C, cp: Camp, u: number, now: number, t: number) {
+  const { s, tents } = cp, wind = windAt(now);
+  const visit = visitAt(cp, now), out = outAt(now);
+  // each tent's lamp: its own slow flicker; a lamp carried out or in; one turned down late
+  const lamp = tents.map((T, i) => {
+    let b = T.base * ease((t - 0.5 - [4, 0, 1, 2, 3][i] * 0.38) / 0.7);
+    b *= 0.9 + 0.05 * Math.sin(now * (1.3 + i * 0.37) + T.p) + 0.03 * Math.sin(now * (4.1 + i * 0.9) + T.p * 2) + 0.02 * Math.sin(now * 11.3 + i);
+    if (out.tent === i) b *= out.k;
+    if (visit && visit.from === i) b *= 1 - 0.28 * span(visit.e, 0.9, 11, 0.4, 4);
+    if (visit && visit.to === i) b += 0.32 * span(visit.e, visit.D + 2.2, visit.D + 14, 0.6, 8);
+    return b;
+  });
+  const doorOf = (i: number) => {
+    if (!visit) return 0;
+    if (visit.from === i) return span(visit.e, 0, 1.9, 0.7, 0.6);
+    if (visit.to === i) return span(visit.e, visit.D + 1.0, visit.D + 2.9, 0.5, 0.6);
+    return 0;
+  };
+  c.save();
+  if (cp.clip) { c.beginPath(); c.rect(0, 0, cp.clip[0], 1e5); c.rect(cp.clip[1], 0, 1e5, 1e5); c.clip(); }
+  const all = lamp.reduce((a, b) => a + b, 0) / lamp.length;
+  // a dome of warm light over the camp, on the night's haze
+  c.save(); c.globalCompositeOperation = "lighter";
+  c.translate(cp.x0 + 18 * s, cp.y0 - 4 * s); c.scale(1, 0.42);
+  const dg = c.createRadialGradient(0, 0, 0, 0, 0, 120 * s);
+  dg.addColorStop(0, `rgba(255,150,80,${0.1 * all})`); dg.addColorStop(0.5, `rgba(255,140,80,${0.04 * all})`); dg.addColorStop(1, "rgba(255,140,80,0)");
+  c.fillStyle = dg; c.fillRect(-120 * s, -120 * s, 240 * s, 240 * s);
+  c.restore();
+  // the camels at the edge, lit along their backs by the far lantern
+  const CS = 23, cs = Math.floor(now / CS), CR = seeded(cs + 5527), lift = CR() < 0.6, who = CR() < 0.5 ? 0 : 1, cat = cs * CS + 2 + CR() * 12, hold = 2.5 + CR() * 3;
+  cp.camels.forEach((m, i) => camel(c, m.x, m.y, s, m.dir, lift && who === i ? span(now - cat, 0, 1.2 + hold, 1.2, 1.6) : 0, lamp[0] * 0.8, now, m.p));
+  // the tents, the far one first
+  const shadowUp = visit && visit.from === 1 ? span(visit.e, -0.6, 2.4, 0.9, 1.0) : 0;
+  tents.forEach((T, i) => drawTent(c, T, lamp[i], doorOf(i), s, i === 1 ? shadowUp : -1));
+  // the poles and their lanterns, swinging more when the wind gusts
+  c.strokeStyle = "rgba(30,21,32,0.95)"; c.lineWidth = Math.max(0.6, 0.55 * s);
+  const lanterns = cp.poles.map((P) => {
+    const tx = P.x + P.dir * 2.6 * s, ty = P.y - P.hgt;
+    c.beginPath(); c.moveTo(P.x, P.y); c.lineTo(P.x, ty); c.lineTo(tx, ty); c.stroke();
+    const th = (0.04 + 0.22 * wind) * Math.sin(now * 2.2 + P.p) + 0.12 * (wind - 0.2) * P.dir;
+    const lx = tx + Math.sin(th) * 1.8 * s, ly = ty + Math.cos(th) * 1.8 * s;
+    c.beginPath(); c.moveTo(tx, ty); c.lineTo(lx, ly); c.stroke();
+    return { x: lx, y: ly + 0.8 * s, gy: P.y, b: ease((t - 1.6) / 0.6) * (0.85 + 0.08 * Math.sin(now * 9.1 + P.p) + 0.07 * Math.sin(now * 3.3 + P.p * 3)) };
+  });
+  // the man with the lantern, out in the open between the tents
+  let walker: { x: number; y: number; dir: number; bob: number; a: number; lx: number; ly: number } | null = null;
+  if (visit && visit.e > 0.9 && visit.e < visit.D + 2.2) {
+    const { e, A, B, D } = visit, dir = Math.sign(B - A) || 1;
+    const k = clamp01((e - 1.4) / D), p = k < 0.08 ? k * k / 0.16 : k > 0.92 ? 1 - (1 - k) * (1 - k) / 0.16 : k - 0.04;
+    const x = lerp(A, B, p / 0.96), step = Math.abs(x - A) / (1.5 * s);
+    const fwd = span(e, 1.0, D + 1.9, 0.5, 0.5);
+    const a = span(e, 0.9, D + 2.15, 0.3, 0.35);
+    const bob = Math.abs(Math.sin(step * Math.PI)) * 0.3 * s * (k > 0 && k < 1 ? 1 : 0);
+    const y = cp.ground(x) + 2 * s * fwd;
+    const sw = Math.sin(step * Math.PI * 0.5) * 0.45 * s;
+    walker = { x, y, dir, bob, a, lx: x + dir * 1.25 * s + sw * 0.4, ly: y - 2.2 * s - bob * 0.5 + Math.abs(sw) * 0.2 };
+  }
+  if (walker) figure(c, walker.x, walker.y, s, walker.dir, walker.bob, walker.a, 1);
+  // the fire, and the man who sits at it (he leans in to feed it)
+  const fd = feedAt(now), lean = fd.fed ? span(now - fd.at, -0.9, 0.5, 0.5, 0.7) : 0;
+  const fb = t > 1 ? campFire(c, cp.fire.x, cp.fire.y, u, now, wind) : 0;
+  {
+    const x = cp.fire.x + 4.2 * s, y = cp.fire.y + 0.3 * s;
+    c.fillStyle = "rgba(22,15,24,0.95)";
+    c.beginPath(); c.moveTo(x - 1.9 * s, y); c.quadraticCurveTo(x - 1.6 * s - lean * s, y - 3.4 * s, x - 0.4 * s - lean * 1.1 * s, y - 3.9 * s + lean * 0.5 * s);
+    c.quadraticCurveTo(x + 1.0 * s, y - 3.6 * s, x + 1.6 * s, y); c.closePath(); c.fill();
+    const hx = x - 0.6 * s - lean * 1.6 * s, hy = y - 4.8 * s + lean * 1.1 * s;
+    c.beginPath(); c.arc(hx, hy, 0.85 * s, 0, 6.283); c.fill();
+    if (fb > 0) {
+      c.strokeStyle = `rgba(255,150,80,${0.5 * Math.min(1, fb)})`; c.lineWidth = Math.max(0.5, 0.45 * s);
+      c.beginPath(); c.moveTo(x - 1.9 * s, y - 0.2 * s); c.quadraticCurveTo(x - 1.6 * s - lean * s, y - 3.4 * s, x - 0.4 * s - lean * 1.1 * s, y - 3.9 * s + lean * 0.5 * s); c.stroke();
+      c.beginPath(); c.arc(hx, hy, 0.85 * s, Math.PI * 0.6, Math.PI * 1.4); c.stroke();
+    }
+  }
+  // light: the tents' halos, the lanterns, the walker's lantern
+  c.globalCompositeOperation = "lighter";
+  tents.forEach((T, i) => tentGlow(c, T, lamp[i], doorOf(i), s));
+  for (const L of lanterns) lanternLight(c, L.x, L.y, s, L.b, L.gy);
+  if (walker) lanternLight(c, walker.lx, walker.ly, s, walker.a * (0.9 + 0.1 * Math.sin(now * 13)), walker.y);
+  c.restore();
+}
+
+/** A veil of sand the gust lifts off a crest and streams east, and the grains hopping along under it. */
+function sandVeil(c: C, veils: { x0: number; x1: number; lim: number; yAt: (x: number) => number }[], s: number, now: number) {
+  const G = gustAt(now);
+  if (!G.go) return;
+  const e = now - G.at;
+  if (e < 0 || e > 8) return;
+  const V = veils[G.side], Q = seeded(G.slot * 31 + 5);
+  // (it stays behind the obelisk it blows towards)
+  c.save(); c.beginPath(); c.rect(0, 0, V.lim, 1e5); c.clip();
+  // the veil: thin plumes off the crest, flowing, longer and brighter as the gust peaks
+  c.lineCap = "round";
+  for (let i = 0; i < 9; i++) {
+    const x0 = lerp(V.x0, V.x1, (i + Q()) / 9), lag = Q() * 0.8, Lw = (30 + Q() * 40) * s, lift = (4 + Q() * 7) * s, ph = Q() * 6.28;
+    const g = clamp01(G.g === 0 ? 0 : (e - lag) < 0 ? 0 : gustAt(now - lag).g);
+    if (g <= 0.02) continue;
+    const y0 = V.yAt(x0), n = 9;
+    for (let j = 0; j < n; j++) {
+      const s0 = j / n, s1 = (j + 1) / n;
+      const pt = (q: number) => [x0 + q * Lw * (0.4 + 0.6 * g), y0 - lift * Math.sqrt(q) * g + Math.sin(q * 5 + ph + now * 1.5) * 1.2 * s * q] as const;
+      const [ax, ay] = pt(s0), [bx, by] = pt(s1);
+      const flow = 0.6 + 0.4 * Math.sin(s0 * 9 - now * 7 + ph);
+      c.strokeStyle = `rgba(226,198,168,${0.17 * g * flow * (1 - s0) * Math.min(1, s0 * 5 + 0.2)})`;
+      c.lineWidth = (1 + s0 * 3.4) * s;
+      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    }
+  }
+  c.lineCap = "butt";
+  // grains hopping downwind under it
+  for (let i = 0; i < 36; i++) {
+    const x = lerp(V.x0, V.x1, Q()), born = 0.3 + (Q() + Q()) * 2, hop = 0.35 + Q() * 0.3, dx = (8 + Q() * 10) * s, hh = (1 + Q() * 2.5) * s;
+    const a = e - born; if (a <= 0 || a >= hop * 3) continue;
+    const n = Math.floor(a / hop), f = a / hop - n;
+    c.fillStyle = `rgba(240,214,182,${0.5 * (1 - a / (hop * 3))})`;
+    c.fillRect(x + (n + f) * dx, V.yAt(x + (n + f) * dx) - Math.sin(Math.PI * f) * hh * (1 - n * 0.3), Math.max(1, 0.7 * s), Math.max(1, 0.7 * s));
+  }
+  c.restore();
+}
+
+/** The crests the wind and the jackal use: the near dune left of the west obelisk, the foreground dune right of the
+ *  menu, and the skyline between the west obelisk and the pyramid. */
+function crestsAt(w: number, h: number, G: Geo, u: number) {
+  const s = h / 900, near = duneCurve(53, h * (HORIZON + 0.072), h * 0.011, w).yAt, fore = duneCurve(71, h * (HORIZON + 0.105), h * 0.016, w).yAt;
+  const d11 = duneCurve(11, h * (HORIZON + 0.004), h * 0.006, w).yAt, d23 = duneCurve(23, h * (HORIZON + 0.015), h * 0.007, w).yAt;
+  const left = { x0: w * 0.02, x1: G.west.x - 34 * s, lim: G.west.x - 14 * s, yAt: near }, right = { x0: G.cx + u * 210, x1: G.east.x - 40 * s, lim: G.east.x - 16 * s, yAt: fore };
+  return { s, veils: [left, right], jackal: { x0: G.west.x + 34 * s, x1: G.cx - G.half - 14 * s, yAt: (x: number) => Math.min(d11(x), d23(x)) } };
+}
+
+/** A jackal on the skyline under the beam: up over the crest, a trot, a pause to look at the crystal, and back over. */
+function jackal(c: C, J: { x0: number; x1: number; yAt: (x: number) => number }, s: number, now: number) {
+  const SLOT = 47, slot = Math.floor(now / SLOT), R = seeded(slot + 2741);
+  const go = R() < 0.7 || slot === 0, at = slot === 0 ? 11 : slot * SLOT + 2 + R() * (SLOT - 18);
+  if (!go) return;
+  const e = now - at;
+  if (e < 0 || e > 14) return;
+  const xa = J.x0, xm = lerp(J.x0, J.x1, 0.62 + R() * 0.3), look = 2.2 + R() * 1.2, v = 9 * s;
+  s *= 0.72;
+  const t1 = (xm - xa) / v + 0.4;             // trotting in, slowing to a stop
+  const t2 = t1 + look, t3 = t2 + 0.45;       // looking; turning
+  let x: number, dir = 1, gait = 1, up = 0, turn = 0, sink = 0;
+  if (e < t1) { const k = e / t1; x = lerp(xa, xm, k < 0.85 ? k / 0.85 * 0.92 : 0.92 + 0.08 * easeOut((k - 0.85) / 0.15)); gait = k < 0.85 ? 1 : 1 - (k - 0.85) / 0.15; sink = 1 - ease(e / 0.8); }
+  else if (e < t2) { x = xm; gait = 0; const k = (e - t1) / look; up = ease(k / 0.2) * (1 - ease((k - 0.85) / 0.15)); turn = ease((k - 0.15) / 0.2) * (1 - ease((k - 0.75) / 0.2)); }
+  else if (e < t3) { x = xm; gait = 0; dir = (e - t2) / 0.45 < 0.5 ? 1 : -1; }
+  else { const k = e - t3; x = xm - k * v * Math.min(1, k / 0.4); dir = -1; sink = ease((k - 2.2) / 1.1); if (sink >= 1) return; }
+  const flip = e >= t2 && e < t3 ? Math.cos(Math.PI * (e - t2) / 0.45) : dir;
+  const y = J.yAt(x);
+  c.save();
+  // hidden behind the crest when it goes down the far side
+  c.beginPath(); c.moveTo(x - 30 * s, y - 40 * s);
+  for (let i = -30; i <= 30; i += 5) c.lineTo(x + i * s, J.yAt(x + i * s) + 0.6 * s);
+  c.lineTo(x + 30 * s, y - 40 * s); c.closePath(); c.clip();
+  c.translate(x, y + sink * 12 * s); c.scale(s * (Math.abs(flip) < 0.15 ? 0.15 * Math.sign(flip || 1) : flip), s);
+  // the legs go by the ground covered, so the feet never slide
+  const ph = (e < t3 ? Math.abs(x - xa) : 2 * Math.abs(xm - xa) - Math.abs(x - xa)) / (7.6 * s) * Math.PI * 2, bob = gait * Math.abs(Math.sin(ph)) * 0.35;
+  c.fillStyle = "#0e0910"; c.strokeStyle = "#0e0910"; c.lineCap = "round";
+  // legs in a trot: the diagonal pairs together
+  c.lineWidth = 0.85;
+  for (const [hx, off] of [[3.6, 0], [-3.4, Math.PI], [3.0, Math.PI], [-4.0, 0]] as const) {
+    const sw = Math.sin(ph + off) * 1.9 * gait, lift = Math.max(0, Math.cos(ph + off)) * 1.1 * gait;
+    c.beginPath(); c.moveTo(hx, -5.2 - bob); c.lineTo(hx + sw * 0.5, -2.6 - lift * 0.6); c.lineTo(hx + sw, -lift); c.stroke();
+  }
+  // body, the bushy tail carried low, the neck, the head with its tall ears
+  c.beginPath(); c.ellipse(0, -6 - bob, 5.2, 2.1, -0.04, 0, 6.283); c.fill();
+  c.lineWidth = 1.5; c.beginPath(); c.moveTo(-4.8, -6.6 - bob); c.quadraticCurveTo(-7.4, -5.6 - bob, -8.6, -3.4 - bob); c.stroke();
+  const hx = 6.6 - up * 0.4, hy = -8.2 - up * 1.6 - bob;
+  c.lineWidth = 2.1; c.beginPath(); c.moveTo(3.8, -6.6 - bob); c.lineTo(hx - 0.6, hy + 0.6); c.stroke();
+  c.beginPath(); c.arc(hx, hy, 1.25, 0, 6.283); c.fill();
+  const sn = 2.6 * (1 - 0.65 * turn);
+  c.beginPath(); c.moveTo(hx + 0.4, hy - 0.9); c.lineTo(hx + 0.5 + sn, hy + 0.35 + up * 0.2); c.lineTo(hx + 0.2, hy + 1.0); c.closePath(); c.fill();
+  for (const ex of [-0.5, 0.45 - turn * 0.5]) { c.beginPath(); c.moveTo(hx + ex - 0.5, hy - 0.7); c.lineTo(hx + ex + 0.05, hy - 2.9 - up * 0.4); c.lineTo(hx + ex + 0.6, hy - 0.8); c.closePath(); c.fill(); }
+  // the obelisk's red light along its back and ears
+  c.strokeStyle = "rgba(255,110,90,0.5)"; c.lineWidth = 0.5;
+  c.beginPath(); c.ellipse(0, -6 - bob, 5.2, 2.1, -0.04, Math.PI * 1.08, Math.PI * 1.92); c.stroke();
+  c.beginPath(); c.arc(hx, hy, 1.25, Math.PI * 1.1, Math.PI * 1.7); c.stroke();
+  c.lineCap = "butt";
   c.restore();
 }
 
@@ -389,7 +773,7 @@ export class TitleScene implements Scene {
   private credits = false;
   private creditsAt = 0;
   private born = -1;
-  private land: { key: string; cv: HTMLCanvasElement; G: Geo; camp: { x: number; y: number } } | null = null;
+  private land: { key: string; cv: HTMLCanvasElement; G: Geo; camp: Camp; crests: ReturnType<typeof crestsAt> } | null = null;
 
   constructor() {
     this.build();
@@ -412,6 +796,8 @@ export class TitleScene implements Scene {
     // i18n: title menu: start a new game (when there is no progress yet)
     else items.push({ label: tk("Begin"), select: () => { useSlot(0); app.go(new IntroScene()); } });
     items.push({ label: tk("Settings"), select: () => (this.menu = settingsMenu(() => (this.menu = this.main))) });
+    // dev builds only: the testing page, a level up from Settings (plain English, never translated)
+    if (isDevBuild()) items.push({ label: "Developer", select: () => (this.menu = settingsMenu(() => (this.menu = this.main), [], "developer")) });
     items.push({ label: tk("Credits"), select: () => { this.credits = true; this.creditsAt = app.now; } });
     if ((window as any).vyse?.quit) items.push({ label: tk("Quit"), select: () => (window as any).vyse.quit() });
     this.main = this.menu = new Menu(items);
@@ -461,7 +847,7 @@ export class TitleScene implements Scene {
     const u = app.u;
     const t = now - this.born;
     const key = `${w}x${h}`;
-    if (!this.land || this.land.key !== key) { const G = geometry(w, h); this.land = { key, cv: buildLand(w, h, G), G, camp: campAt(w, h, G) }; }
+    if (!this.land || this.land.key !== key) { const G = geometry(w, h); this.land = { key, cv: buildLand(w, h, G), G, camp: campAt(w, h, G, u), crests: crestsAt(w, h, G, u) }; }
     const G = this.land.G;
     const { cx, apex, base, half, ridge, rise, capF, px, py } = G;
     const H = base - apex;
@@ -487,7 +873,7 @@ export class TitleScene implements Scene {
     }
 
     c.drawImage(this.land.cv, 0, 0);
-    if (t > 1) campFire(c, this.land.camp.x, this.land.camp.y, u, now);
+    drawCamp(c, this.land.camp, u, now, t);
     if (t > 3) sandTrickle(c, G, u, now);
 
     // ---- light on the stone and in the air
@@ -614,6 +1000,10 @@ export class TitleScene implements Scene {
       if (bat) drawBat(c, bat.x, bat.y, u, now, clamp01(1 - Math.hypot(bat.x - px, bat.y - py) / (u * 90)));
     }
 
+    // ---- the wind off a crest, and a jackal in the obelisk's light
+    sandVeil(c, this.land.crests.veils, this.land.crests.s, now);
+    jackal(c, this.land.crests.jackal, this.land.crests.s, now);
+
     // ---- small life on the near sand
     desertLife(c, 0, h * 0.735, w, h * 0.1, u, now);
 
@@ -677,14 +1067,16 @@ export class TitleScene implements Scene {
     const a3 = ease(t / 0.25);
     if (!this.credits || now - this.creditsAt < 0.4) {
       c.globalAlpha = a3;
-      const step = u * 42;
       const n = this.menu.items.length;
       const headH = this.menu.title ? u * 76 : 0;
+      // a long page closes its lines up rather than run off the foot of the screen
+      const step = this.menu.title ? fitStep(n, h - u * 150 - headH, u * 42, u) : u * 42;
       let top: number;
       if (this.menu.title) {
-        // a page of its own: a plate over the middle of the picture
+        // a page of its own: a plate over the middle of the picture, rising over the title when the page is long
         const hgt = headH + (n - 1) * step;
         top = Math.max(h * 0.3 + u * 50, Math.min(h * 0.62 - hgt / 2, h - u * 86 - hgt));
+        if (top + hgt > h - u * 86) top = Math.max(u * 64, h - u * 86 - hgt);
         const half = Math.max(u * 290, this.menu.extent + u * 60);
         c.fillStyle = `rgba(4,5,11,${0.4 * a3})`; c.fillRect(0, 0, w, h);
         panel(c, cx - half, top - u * 52, half * 2, hgt + u * 96, u, a3);
@@ -731,7 +1123,7 @@ export class TitleScene implements Scene {
       // i18n: credits: Claude is a name
       [tl("Code, art, sound"), tl("Built with Claude")],
       // i18n: in the credits: the typefaces used
-      [tl("Type"), "Cinzel · Cormorant Garamond · JetBrains Mono"],
+      [tl("Type"), "Cinzel · Cormorant Garamond · JetBrains Mono · Space Grotesk"],
       // i18n: in the credits: whose old pictures are pasted into the notebook's scrapbook
       [tl("Scrapbook pictures"), "Vyse & Perring · Roberts & Haghe · Lepsius · Fairland · Perrot & Chipiez · public domain"],
     ];
@@ -750,7 +1142,7 @@ export class TitleScene implements Scene {
     c.strokeStyle = rgba(GOLD, 0.18); c.lineWidth = Math.max(1, u);
     c.beginPath(); c.moveTo(cx - u * 240, y + ph - u * 98); c.lineTo(cx + u * 240, y + ph - u * 98); c.stroke();
     body(c, u, 19, true); c.fillStyle = "rgba(232,218,190,0.78)";
-    // i18n: a line from the game's first room, in quotes, at the foot of the credits
+    // i18n: in quotes at the foot of the credits; it echoes the Apex, the last room, whose last move is to step out of the light
     fillFit(c, tl("“The first lesson is the last move: step out of the light.”"), cx, y + ph - u * 66, pw - u * 50);
     c.globalAlpha = k * (0.45 + 0.25 * Math.sin(now * 2.4));
     c.font = `500 ${u * 10}px ${FONT_DISPLAY}`; c.fillStyle = "#c8bca0";
