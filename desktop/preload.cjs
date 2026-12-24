@@ -8,5 +8,8 @@ contextBridge.exposeInMainWorld("vyse", {
     list: () => ipcRenderer.invoke("rooms:list"),
     read: (file) => ipcRenderer.invoke("rooms:read", file),
     write: (name, text, replace) => ipcRenderer.invoke("rooms:write", name, text, replace),
+    // a room file Windows opened VYSE with, and those it hands over while VYSE runs
+    opened: () => ipcRenderer.invoke("rooms:opened"),
+    onOpen: (fn) => ipcRenderer.on("rooms:open", (_e, f) => fn(f)),
   },
 });

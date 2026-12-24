@@ -1,4 +1,7 @@
-# The VYSE puzzle file (`.vyse.json`)
+# The VYSE puzzle file (`.vyse`)
+
+Files saved before 2026-12-24 end `.vyse.json`; they open as ever. A `.vyse` file double-clicked in Windows opens in
+the designer (dev copies), and Save writes it back where it lies.
 
 The puzzle designer (Settings → Developer → Puzzle designer, in dev builds only) saves each room as one plain JSON
 file. The file holds everything about the room, so that it can be opened again in the designer, sent to someone, or

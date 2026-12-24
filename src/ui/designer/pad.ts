@@ -6,7 +6,7 @@ import { label } from "../../input";
 export type PadBtn =
   | "A" | "B" | "X" | "Y" | "LB" | "RB" | "LT" | "RT" | "VIEW" | "MENU" | "LS" | "RS"
   | "up" | "down" | "left" | "right" | "rup" | "rdown" | "rleft" | "rright";
-export interface PadEvent { b: PadBtn; kind: "down" | "repeat" | "up" }
+export interface PadEvent { b: PadBtn; kind: "down" | "repeat" | "up"; /** a way pressed on the d-pad, not the stick */ dpad?: boolean }
 
 const BUTTONS: PadBtn[] = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "VIEW", "MENU", "LS", "RS"];
 const MOVE: PadBtn[] = ["up", "down", "left", "right"];
@@ -32,6 +32,8 @@ export class PadReader {
   private spent = new Set<PadBtn>();
   /** How far the left stick is pushed, 0..1: pushed all the way, the cursor runs faster. */
   push = 0;
+  /** The ways held on the d-pad itself (the stick gives the same four ways). */
+  private dpad = new Set<PadBtn>();
 
   private read(): Set<PadBtn> | null {
     const pads = [...(navigator.getGamepads?.() ?? [])].filter((g): g is Gamepad => !!g);
@@ -42,10 +44,8 @@ export class PadReader {
     const gp = pads.find((p) => p.index === this.index) ?? pads[0];
     const on = new Set<PadBtn>();
     BUTTONS.forEach((b, i) => { if (gp.buttons[i]?.pressed) on.add(b); });
-    if (gp.buttons[12]?.pressed) on.add("up");
-    if (gp.buttons[13]?.pressed) on.add("down");
-    if (gp.buttons[14]?.pressed) on.add("left");
-    if (gp.buttons[15]?.pressed) on.add("right");
+    this.dpad.clear();
+    ([[12, "up"], [13, "down"], [14, "left"], [15, "right"]] as [number, PadBtn][]).forEach(([i, b]) => { if (gp.buttons[i]?.pressed) { on.add(b); this.dpad.add(b); } });
     // the left stick: eight ways, so a slant moves both ways at once
     const lx = gp.axes[0] ?? 0, ly = gp.axes[1] ?? 0, lm = Math.hypot(lx, ly);
     this.push = lm;
@@ -77,9 +77,9 @@ export class PadReader {
       const was = this.held.get(b);
       if (on.has(b)) {
         const rep = REPEAT[b];
-        if (was === undefined) { out.push({ b, kind: "down" }); this.held.set(b, rep ? t + rep[0] : Infinity); }
+        if (was === undefined) { out.push({ b, kind: "down", dpad: this.dpad.has(b) }); this.held.set(b, rep ? t + rep[0] : Infinity); }
         else if (rep && t >= was) {
-          out.push({ b, kind: "repeat" });
+          out.push({ b, kind: "repeat", dpad: this.dpad.has(b) });
           // pushed all the way, the stick runs the cursor faster
           const fast = MOVE.includes(b) && this.push > 0.92 ? 0.6 : 1;
           this.held.set(b, t + rep[1] * fast);

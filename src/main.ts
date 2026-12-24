@@ -49,6 +49,19 @@ async function boot() {
   const first = q.has("intro") ? new IntroScene() : q.has("end") ? new EndScene() : def ? new PlayScene(def, q.get("moves") ?? "") : q.has("map") ? new MapScene(q.get("map") || null) : q.has("title") ? new TitleScene() : new SplashScene();
   if (q.has("inspect")) first.key?.("Tab", false);
   app.start(canvas, first);
+  // a room file Windows opened VYSE with (or hands over while it runs) opens in the puzzle designer (dev copies)
+  const rooms = isDevBuild() ? (window as any).vyse?.rooms : null;
+  if (rooms?.opened) {
+    const openRoom = (f: { path: string; text: string }) => import("./ui/designer/designer").then((m) => {
+      const here = app.scene;
+      if (here instanceof m.DesignerScene) { here.openExternal(f.path, f.text); return; }
+      const d = new m.DesignerScene();
+      app.go(d);
+      d.openExternal(f.path, f.text);
+    });
+    rooms.opened().then((f: { path: string; text: string } | null) => { if (f) openRoom(f); });
+    rooms.onOpen?.(openRoom);
+  }
   // start the sound now: the desktop app may play at once; a browser holds it until the first key, click or touch
   audio.init();
   if (q.has("t")) app.skip(parseFloat(q.get("t")!));

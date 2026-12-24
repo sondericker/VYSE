@@ -385,7 +385,7 @@ export function openFileList(folder: string, files: { name: string; path: string
   const list = el("div", { class: "vd-list vd-scroll", style: "max-height: 56vh; margin-top: 8px" });
   if (!files.length) list.append(el("div", { class: "vd-note", style: "cursor: default" }, "No puzzle files yet. Save a room and it appears here."));
   for (const f of [...files].sort((a, b) => b.modified - a.modified)) {
-    const row = el("div", { onclick: () => { close(); open(f.path); } }, f.name.replace(/\.vyse\.json$/, ""), el("span", { class: "when" }, new Date(f.modified).toLocaleString()));
+    const row = el("div", { onclick: () => { close(); open(f.path); } }, f.name.replace(/\.vyse(\.json)?$/i, ""), el("span", { class: "when" }, new Date(f.modified).toLocaleString()));
     row.dataset.pad = "1";
     list.append(row);
   }
@@ -394,9 +394,9 @@ export function openFileList(folder: string, files: { name: string; path: string
     el("div", { class: "vd-row", style: "justify-content: flex-end; margin-top: 12px" }, button("Other file…", () => { close(); browse(); })));
 }
 
-/** The browser's file picker, for a .vyse.json (or any JSON) file. */
+/** The browser's file picker, for a .vyse (or .vyse.json, or any JSON) file. */
 export function pickFile(take: (name: string, text: string) => void) {
-  const input = el("input", { type: "file", accept: ".json,application/json" });
+  const input = el("input", { type: "file", accept: ".vyse,.json,application/json" });
   input.onchange = async () => { const f = input.files?.[0]; if (f) take(f.name, await f.text()); };
   input.click();
 }

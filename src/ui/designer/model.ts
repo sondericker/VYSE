@@ -469,7 +469,7 @@ export function tryBuild(d: Draft): { s: State | null; def: LevelDef; error: str
 export const FILE_FORMAT = "vyse-room";
 export const FILE_VERSION = 1;
 
-/** A room as a self-contained puzzle file (.vyse.json): see docs/puzzle-file-format.md. */
+/** A room as a self-contained puzzle file (.vyse; .vyse.json before): see docs/puzzle-file-format.md. */
 export interface PuzzleFile {
   format: typeof FILE_FORMAT;
   version: number;

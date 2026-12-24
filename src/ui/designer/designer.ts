@@ -35,7 +35,7 @@ interface Store { drafts: Record<string, Saved>; last?: string }
 const loadStore = (): Store => { try { return { drafts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") }; } catch { return { drafts: {} }; } };
 const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* full or private: drafts live only in memory */ } };
 
-interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string> }
+interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string>; opened?(): Promise<{ path: string; text: string } | null>; onOpen?(fn: (f: { path: string; text: string }) => void): void }
 const roomsApi = (): RoomsApi | null => (window as any).vyse?.rooms ?? null;
 
 interface Hit { x: number; y: number; w: number; h: number; on?: () => void; right?: () => void; tip?: string; title?: string }
@@ -127,6 +127,8 @@ export class DesignerScene implements Scene, Host {
   private searchUi: ReturnType<typeof searchBox> | null = null;
 
   private hits: Hit[] = [];
+  /** The on-screen button the d-pad has moved to (its middle and name), pressed with A: the pointer, for a controller. */
+  private bf: { x: number; y: number; title: string } | null = null;
   private px = -1; private py = -1;
   private hoverAt = 0; private hoverTip: Hit | null = null;
   private boxes = { room: { x: 0, y: 0, w: 0, h: 0 }, pal: { x: 0, y: 0, w: 0, h: 0 }, ins: { x: 0, y: 0, w: 0, h: 0 }, list: { x: 0, y: 0, w: 0, h: 0 } };
@@ -237,6 +239,11 @@ export class DesignerScene implements Scene, Host {
     this.toast(`Opened room ${def.id}, ${def.name}. The game's own room is never changed: Save makes a new puzzle file.`);
   }
   private floorOf(id: string) { return Math.max(0, TIERS.findIndex((t) => t.rooms.some((r) => r.id === id))); }
+  /** A room file Windows opened VYSE with (double-clicked): it opens here, and Save puts it back where it lies. */
+  openExternal(path: string, text: string) {
+    if (this.mode === "edit") this.persist();
+    this.openText(path.split(/[\\/]/).pop() ?? path, text, path);
+  }
   private openText(name: string, text: string, path: string | null) {
     try {
       let json: any = null;
@@ -688,7 +695,7 @@ export class DesignerScene implements Scene, Host {
       try {
         if (api) { this.file = await api.write(name, text, replace); this.savedPath = this.file; this.toast(`Saved to ${this.file}`, true); }
         else {
-          const file = name.endsWith(".vyse.json") ? name : name + ".vyse.json";
+          const file = /\.vyse(\.json)?$/i.test(name) ? name : name + ".vyse";
           downloadText(file, text);
           this.file = file; this.savedPath = file + " (your browser's downloads folder)";
           this.toast(`Saved as ${file}, in your browser's downloads folder.`, true);
@@ -697,11 +704,12 @@ export class DesignerScene implements Scene, Host {
       } catch (e) { this.toast("Could not save: " + (e as Error).message); }
     };
     const base = (p: string) => p.split(/[\\/]/).pop()!;
-    if (!as && this.file) { await write(base(this.file), true); return; }
+    // the file already saved or opened is saved again where it lies (the desktop app knows which it may write)
+    if (!as && this.file) { await write(api ? this.file : base(this.file), true); return; }
     const folder = api ? await api.folder() : "your browser's downloads folder";
     openPrompt(as ? "Save as" : "Save", `A puzzle file in ${folder}. A name already in use gets a number added, so nothing is overwritten.`, fileStem(this.d), (v) => {
       if (!v.trim()) return "Give the file a name.";
-      write(v.trim().replace(/\.vyse\.json$/i, ""), false);
+      write(v.trim().replace(/\.vyse(\.json)?$/i, ""), false);
       return null;
     }, () => app.canvas.focus());
   }
@@ -1017,7 +1025,7 @@ export class DesignerScene implements Scene, Host {
 
   // ------------------------------------------------------------ the controller
   // Read here, not through the game's bindings: a console editor's fixed layout (the help has a page for it).
-  //   stick / d-pad  the hex cursor          A  paint (hold and move: paint a line; on a piece: carry it)
+  //   stick  the hex cursor   d-pad  the on-screen buttons (A presses)          A  paint (hold and move: paint a line; on a piece: carry it)
   //   X  erase (hold and move)               Y  take what is on the hex as the brush
   //   B  cancel, back out                    LB RB  the palette, one by one   LT RT  the palette, group by group
   //   RS ← →  turn, RS ↑ ↓  colour (what stands on the hex, else the brush)    RS click  the inspector
@@ -1030,14 +1038,15 @@ export class DesignerScene implements Scene, Host {
         audio.init();
         // the mouse pointer is hidden now: nothing should stay lit under where it was
         this.px = this.py = -1e5; this.hoverHex = null; this.hoverAlcove = false; this.hoverTip = null;
+        if (this.bf) { this.px = this.bf.x; this.py = this.bf.y; }
       }
-      this.padEvent(e.b, e.kind);
+      this.padEvent(e.b, e.kind, e.dpad);
     }
     const sheetHint = `${padName("A")}|choose  ${padName("B")}|close  ✚|move  ${padName("MENU")}|ok`;
     sheetPadSync(this.active && this.padOn, sheetHint);
   }
 
-  private padEvent(b: PadBtn, kind: "down" | "repeat" | "up") {
+  private padEvent(b: PadBtn, kind: "down" | "repeat" | "up", dpad = false) {
     // letting go of A or X ends what it started, whatever opened meanwhile
     if (kind === "up") { if (b === this.padHold) this.padRelease(); return; }
     const down = kind === "down";
@@ -1047,7 +1056,60 @@ export class DesignerScene implements Scene, Host {
     if (this.mode === "setup") { this.setupPad(b, down); return; }
     if (this.replay) { this.replayPad(b, down); return; }
     if (this.props) { this.propsPad(b, down); return; }
+    if (this.buttonPad(b, down, dpad)) return;
     this.editPad(b, down);
+  }
+
+  /** Clickable things on screen now, for the d-pad: the buttons, the palette, the art arrows. */
+  private padTargets() { return this.hits.filter((h) => h.on && h.w > 0 && h.h > 0); }
+  /** The d-pad goes from button to button, A presses the one lit, B or the stick goes back to the room. */
+  private buttonPad(b: PadBtn, down: boolean, dpad: boolean): boolean {
+    const dir = this.dirOf(b);
+    // while A or X is held (a line, a box, a piece carried) or a paste is placed, the d-pad moves the cursor as ever
+    if (!this.bf && (this.padHold || this.pasting || this.grab)) return false;
+    if (dir && dpad) {
+      const all = this.padTargets();
+      if (!all.length) return true;
+      const mid = (h: Hit) => ({ x: h.x + h.w / 2, y: h.y + h.h / 2 });
+      let next: Hit | undefined;
+      if (!this.bf) next = all.find((h) => h.title === "ROOMS") ?? all[0];
+      else {
+        const f = this.bf;
+        let best = Infinity;
+        for (const h of all) {
+          const m = mid(h), along = (m.x - f.x) * dir[0] + (m.y - f.y) * dir[1], across = Math.abs((m.x - f.x) * dir[1]) + Math.abs((m.y - f.y) * dir[0]);
+          if (along <= app.u * 4) continue;
+          const score = along + across * 2.5;
+          if (score < best) { best = score; next = h; }
+        }
+      }
+      if (next) { const m = mid(next); this.bf = { x: m.x, y: m.y, title: next.title ?? "" }; this.px = m.x; this.py = m.y; audio.sfx("move"); }
+      return true;
+    }
+    if (!this.bf) return false;
+    if (dir) { this.bf = null; this.px = this.py = -1e5; return false; }   // the stick: back to the hex cursor
+    if (!down) return true;
+    if (b === "B") { this.bf = null; this.px = this.py = -1e5; return true; }
+    if (b === "A") {
+      const f = this.bf, h = this.padTargets().find((k) => f.x >= k.x && f.y >= k.y && f.x < k.x + k.w && f.y < k.y + k.h);
+      if (h?.on) { audio.sfx("move"); h.on(); }
+      return true;
+    }
+    return false;
+  }
+  /** After drawing: the lit button follows its button if the screen moved, and wears a ring. */
+  private padButtonRing(c: C) {
+    const f = this.bf;
+    if (!f) return;
+    if (!this.padOn || this.mode !== "edit" || this.replay || this.props || this.padMenu) { if (!this.padOn || this.mode !== "edit") this.bf = null; return; }
+    const all = this.padTargets();
+    const h = all.find((k) => f.x >= k.x && f.y >= k.y && f.x < k.x + k.w && f.y < k.y + k.h && (k.title ?? "") === f.title)
+      ?? all.filter((k) => (k.title ?? "") === f.title).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0];
+    if (!h) { this.bf = null; return; }
+    f.x = h.x + h.w / 2; f.y = h.y + h.h / 2; this.px = f.x; this.py = f.y;
+    const u = app.u;
+    c.save(); c.strokeStyle = rgba(TEAL, 0.95); c.lineWidth = Math.max(2, u * 2); c.shadowColor = TEAL; c.shadowBlur = u * 8;
+    c.beginPath(); c.roundRect(h.x - u * 3, h.y - u * 3, h.w + u * 6, h.h + u * 6, u * 5); c.stroke(); c.restore();
   }
 
   /** Where the cursor is: the hex in focus, or the middle of the room. */
@@ -1310,6 +1372,7 @@ export class DesignerScene implements Scene, Host {
     c.fillStyle = rgba(NIGHT, 0.6); c.fillRect(0, 0, w, h);
     if (this.mode === "setup") { this.searchUi?.place(0, 0, 0, 0, app.dpr, false); this.drawSetup(c, w, h); }
     else this.drawEdit(c, w, h, now, dt);
+    this.padButtonRing(c);
     this.drawToast(c, w, h, now);
     this.drawTip(c, w, h, now);
     if (this.help) this.drawHelp(c, w, h);
@@ -1355,7 +1418,7 @@ export class DesignerScene implements Scene, Host {
     const button = (label: string, on: () => void, o: Parameters<typeof this.btn>[5], size = 11) => { this.btn(c, label, lx + u * 28, y, on, { ...o, w: lw - u * 56 }); rows.push({ x: lx + u * 28, y, w: lw - u * 56, h: u * (size + 17), click: on }); };
     button("CREATE THE ROOM", () => this.create(), { main: true, size: 12, tip: "A walled room of this size, with VYSE and a stair to start (N)." }, 12);
     y += u * 64;
-    button("OPEN A PUZZLE FILE", () => this.openFile(), { tip: roomsApi() ? "From Documents/VYSE rooms, or any file. You can also drop a file on the window." : "Choose a .vyse.json file, or drop one on the window." });
+    button("OPEN A PUZZLE FILE", () => this.openFile(), { tip: roomsApi() ? "From Documents/VYSE rooms, or any file. You can also drop a file on the window." : "Choose a .vyse file, or drop one on the window." });
     y += u * 44;
     button("IMPORT FROM TEXT", () => this.importText(), { tip: "Paste a room written as in src/levels." });
     y += u * 44;
@@ -1911,6 +1974,7 @@ export class DesignerScene implements Scene, Host {
   private padHints(): [string, string][] {
     const P = padName;
     if (this.padMenu) return [["↑ ↓", "Choose"], [P("A"), "Do it"], [P("B"), "Close"]];
+    if (this.bf && !this.replay && !this.props) return [["D-PAD", "Buttons"], [P("A"), "Press"], [P("B"), "Back to the room"], ["STICK", "Cursor"]];
     if (this.replay) return [["← →", "Step"], [P("A"), this.replay.playing ? "Pause" : "Play"], ["↑ ↓", "Speed"], [`${P("LT")} ${P("RT")}`, "Start · end"], [P("B"), "Edit"], [P("MENU"), "Menu"]];
     if (this.props) return [["↑ ↓", "Row"], ["← →", "Change"], [P("A"), "Use"], [P("X"), "Remove"], [P("B"), "Done"]];
     if (this.solving) return [[P("B"), "Stop the search"], [P("MENU"), "Menu"]];
@@ -1918,7 +1982,7 @@ export class DesignerScene implements Scene, Host {
     if (g && g.moved) return [["✚", "Carry"], [`LET GO ${P("A")}`, "Put down"], [P("B"), "Put back"]];
     if (this.pasting) return [["✚", "Move"], [P("A"), "Paste"], [P("B"), "Cancel"]];
     if (this.tool === "select") return [[`HOLD ${P("A")}`, "Box"], [P("X"), "Erase"], [P("MENU"), "Copy · cut · fill"], [P("LS"), "Paint tool"], [P("B"), this.sel ? "Clear box" : "Paint tool"]];
-    const all: [string, string][] = [[P("A"), "Paint"], [P("X"), "Erase"], [P("Y"), "Eyedrop"], [`${P("LB")} ${P("RB")}`, "Brush"], [`${P("LT")} ${P("RT")}`, "Group"], ["RS", "Turn · colour"], [P("VIEW"), "Undo"], [P("MENU"), "Menu"]];
+    const all: [string, string][] = [["D-PAD", "Buttons"], [P("A"), "Paint"], [P("X"), "Erase"], [P("Y"), "Eyedrop"], [`${P("LB")} ${P("RB")}`, "Brush"], [`${P("LT")} ${P("RT")}`, "Group"], ["RS", "Turn · colour"], [P("VIEW"), "Undo"], [P("MENU"), "Menu"]];
     // a solve's result on show: B puts it away
     if (this.result) all.splice(6, 1, [P("B"), "Dismiss"]);
     return all;
@@ -2009,7 +2073,7 @@ export class DesignerScene implements Scene, Host {
     spaced(c, pad ? "THE DESIGNER'S CONTROLLER" : "THE DESIGNER'S KEYS", x + bw / 2, y + u * 40, u * 6);
     ornament(c, x + bw / 2, y + u * 66, u * 160, u);
     const padCols: [string, [string, string][]][][] = [[
-      ["In the room", [["Stick  ·  D-pad", "Move the hex cursor (hold to run)"], [P("A"), "Paint the brush; hold and move to paint a line"], [`Hold ${P("A")} on a piece`, "Move to carry it, let go to put it down"], [P("X"), "Erase (hold and move to erase a line)"], [P("Y"), "Eyedrop: take what is on the hex as the brush"], [P("B"), "Cancel: put back, stop, clear the box (never leaves)"], [P("VIEW"), "Undo (redo is in the menu)"]]],
+      ["In the room", [["Stick", "Move the hex cursor (hold to run; the d-pad too while A is held)"], ["D-pad", "Go from button to button on screen; " + P("A") + " presses, " + P("B") + " or the stick goes back"], [P("A"), "Paint the brush; hold and move to paint a line"], [`Hold ${P("A")} on a piece`, "Move to carry it, let go to put it down"], [P("X"), "Erase (hold and move to erase a line)"], [P("Y"), "Eyedrop: take what is on the hex as the brush"], [P("B"), "Cancel: put back, stop, clear the box (never leaves)"], [P("VIEW"), "Undo (redo is in the menu)"]]],
       ["The brush", [[`${P("LB")}  ·  ${P("RB")}`, "Previous / next thing in the palette"], [`${P("LT")}  ·  ${P("RT")}`, "Previous / next group: tiles, figures, crystals …"], ["RS ←  ·  →", "Turn what is on the hex, else the brush"], ["RS ↑  ·  ↓", "Its next colour, else the brush's"]]],
       ["Tools", [[P("LS"), "Paint tool  ·  select tool (hold A for a box)"], [P("RS"), "Properties: ↑ ↓ a row, ← → change it"], [P("MENU"), "Menu: play, solve, save, details, copy, paste …"]]],
     ], [
