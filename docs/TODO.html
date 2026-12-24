@@ -9,27 +9,31 @@ code{font:.9em Consolas,monospace;background:#eadfc8;padding:0 .25em;border-radi
 input{margin-right:.35rem;vertical-align:-1px}
 </style></head><body>
 <h1>VYSE: to-do list</h1>
-<p>Updated 2026-12-22 (evening, release 0.2.0). Kept up to date as work lands.</p>
-<h2>Being worked on now (no agents running; every floor is built)</h2>
+<p>Updated 2026-12-24 (morning, branch deeper-rules; 88 rooms; last public release 0.3.5). Kept up to date as work lands.</p>
+<h2>Being worked on now (2026-12-24)</h2>
 <ul>
-<li><input type="checkbox" disabled> <b>Floor 5, The Crystal Sanctum:</b> done and in the game: 7 rooms (The Choir, The Watchman, The Far Shore, The Winter Ford, The Scriptorium, The Loom, and the exam The Crystal Heart). Designer and reviewer have finished. Ideas tried and not built: the relay, and a crystal that argues with itself (notes in scratch/agents/f5 and r5). Not built from the design: the Rosetta tablet.
-</li>
-<li><input type="checkbox" disabled> <b>Floor 6, Hall of the Sleepers:</b> done and in the game: 6 rooms (The Night Watch, The Long Gallery, The Guest, Night Crossing, The Far Bank, and the exam The Long Night). Designer and reviewer have finished. 6-1 was renamed from Procession so it doesn't clash with floor 8's The Procession. Open, not blocking: the floor is one or two rooms short of the 7–8 aim; The Guest's yellow crystal is decorative; The Long Night ends with 14 presses of E.</li>
-<li><input type="checkbox" disabled> <b>The Apex:</b> done and in the game as floor 9 (one room, 19×13). Solving it plays the launch scene.</li>
-<li><input type="checkbox" disabled> <b>Floor 7, The Shadow Engine:</b> done and in the game: 7 rooms (Silhouette, The Lent Name, The Escapement, Lantern Court, The Ferry Hour, The Sluice, and the exam The Engine Breathes). Designer and reviewer have finished. Owner to judge in play: The Ferry Hour is borderline (you never change a sentence yourself), and Silhouette's last 3 moves are a corridor added for length. The Sluice (37 moves, harder than the exam): the owner is collecting other players' feedback before deciding whether to ease it; one option is to let you push ROCK in yourself instead of having the automaton shove it.</li>
-<li><input type="checkbox" disabled> <b>Floor 8, The Benben Stair:</b> done and in the game: 5 rooms (The Chart Room, The Reed Bank, The Silt Gallery, The Procession, and the exam The Low Water Rite). Designer and reviewer have finished. The Chart Room now has a sand sealed in a pocket of its top row that paces while SAND MUST WALK holds and never touches the puzzle (in the working tree, not yet committed; still 31 moves).</li>
-<li><input type="checkbox" disabled> <b>Artist, second pass:</b> the first pass is done (alien looks for floors 5–8 and the Apex, map halls, and the full launch scene). Now fixing the weak spots and checking the real rooms as they land.
-</li></ul>
+<li><input type="checkbox" disabled> <b>In progress:</b> crawlers slip into floor cracks instead of vanishing (animator).</li>
+<li><input type="checkbox" checked disabled> <b>Done (3062afb):</b> controller support for the puzzle designer (A paints and carries, X erases, B cancels and never leaves the editor, LB/RB and LT/RT walk the palette, a controller page in the help).</li>
+<li><input type="checkbox" disabled> <b>In progress:</b> the title screen's desert details, with a glowing tent camp of the excavators (expert).</li>
+<li><input type="checkbox" checked disabled> <b>Done:</b> the Deeper World document cleaned up: what is now built came out (the 14 ranked rules, four principles, settled disagreements), a dated note at the top lists it, and a new Co-op section (5) went in.</li>
+<li><input type="checkbox" disabled> <b>In progress:</b> the notebook labels fused glass and the combiner/splitter both "Glass"; giving them different labels.</li>
+<li><input type="checkbox" disabled> <b>In progress:</b> a teaching room for tinted glass (filter) before 6-n4 The Hunting Gallery, which uses it with no room that teaches it (designer + reviewer).</li>
+</ul>
 <h2>Next</h2>
 <ul>
-<li><input type="checkbox" checked disabled> Done for 0.2.0: the temporary PLAY INTRO / PLAY ENDING buttons are gone from the title screen.</li>
 <li><input type="checkbox" disabled> Solving the Apex now plays the launch scene and returns to the map (done in code; needs a play test).
 </li>
-<li><input type="checkbox" disabled> The notebook's glyph page has room for 16 glyphs: once all 17 are seen, the 17th sits on a fifth row that runs into the list of colours and verbs at the foot of the page (src/ui/notebook.ts, drawGlyphs). Still true in the code.</li>
+<li><input type="checkbox" disabled> The notebook's glyph page has room for 16 glyphs: once all 17 are seen, the 17th sits on a fifth row that runs into the list of colours and verbs at the foot of the page (src/ui/notebook.ts, drawGlyphs). Still true in the code (checked 2026-12-24).</li>
 <li><input type="checkbox" disabled> Japanese, Korean and Chinese: no serif face ships with the game, so on a system without one (Noto Serif, Yu Mincho, Batang, SimSun and the like) the text falls back to a sans face.</li>
-<li><input type="checkbox" disabled> Murals: six rooms on floors 0–3 have one; floors 4 and up have none, so the later signs are not "seen before they are used" as the design asks.</li>
-<li><input type="checkbox" checked disabled> Done: add each finished floor to the game: <code>src/levels/floorN.ts</code>, registration in <code>TIERS</code>, and move counts in <code>tests/shortest.ts</code>.
-</li></ul>
+<li><input type="checkbox" checked disabled> Done: the murals on floors 0–3 are no longer the only place signs are shown; since 0.3.0 the notebook's Rules pages explain every colour, verb and effect, filling in as rooms are solved.</li>
+<li><input type="checkbox" disabled> Browser only: about 57 "AudioContext was not allowed to start" warnings at load, before the first key or click (<code>src/audio/audio.ts</code> <code>boot()</code>). Harmless, and Electron is fine; fixing it means starting the audio after the first input.</li>
+</ul>
+<h2>Floors 5–8: for the owner to judge in play</h2>
+<ul>
+<li><input type="checkbox" disabled> The Guest (6-3): its yellow crystal is decorative. The Long Night (6-6) ends with 14 presses of E.</li>
+<li><input type="checkbox" disabled> The Ferry Hour (7-5) is borderline (you never change a sentence yourself), and Silhouette's (7-1) last 3 moves are a corridor added for length.</li>
+<li><input type="checkbox" disabled> The Sluice (7-6, 37 moves, harder than the exam): the owner is collecting other players' feedback before deciding whether to ease it; one option is to let you push ROCK in yourself instead of having the automaton shove it.</li>
+</ul>
 <h2>Floors 0–4</h2>
 <ul>
 <li><input type="checkbox" disabled> Rooms the owner complained about that still have no good replacement:
@@ -64,13 +68,14 @@ input{margin-right:.35rem;vertical-align:-1px}
 </li></ul>
 <h2>Builds and release</h2>
 <ul>
+<li><input type="checkbox" disabled> The deeper-rules work (17 new rooms and everything since 0.3.5) is pushed on branch deeper-rules but not released or merged to main. Next release when the owner says.</li>
 <li><input type="checkbox" checked disabled> Done: version 0.3.5 (smooth zoom-out on the map) and 0.3.0, the notebook's Rules pages in place of the murals, released publicly on GitHub (Windows installer, Linux x64 and Raspberry Pi arm64) and the web version redeployed (2026-12-23).</li>
 <li><input type="checkbox" checked disabled> Done: version 0.2.0, the hex game with the journal murals, released publicly on GitHub (Windows installer, Linux x64 and Raspberry Pi arm64) and the web version redeployed (2026-12-22 evening).</li>
 <li><input type="checkbox" checked disabled> Done for 0.2.0: "Every floor open" is off by default (a switch in Settings turns it on).
 </li>
 <li><input type="checkbox" checked disabled> Done (committed with 0.2.0): the 8-1 sand (<code>src/levels/floor8.ts</code>), the row of carved stones now the same sandstone in every room (<code>src/render/room.ts</code>), and these documents.
 </li>
-<li><input type="checkbox" disabled> No Mac build has been made yet (the build script for it exists).
+<li><input type="checkbox" disabled> No Mac build has been made yet (the build script for it exists; still none among the releases on 2026-12-24).
 </li>
 <li><input type="checkbox" checked disabled> Done: committed and pushed as c8dd2ad on light-grammar (2026-12-22 13:20).
 </li>
@@ -80,16 +85,33 @@ input{margin-right:.35rem;vertical-align:-1px}
 </li></ul>
 <h2>Docs</h2>
 <ul>
-<li><input type="checkbox" disabled> <b>Full design-doc update:</b> the owner will ask for it after the next round of changes. Known stale parts: the notebook section (now Glyphs, Items, Rules, Scrapbook; the murals were removed), Controls (Rules zoom keys, RB zoom-out on the map), Keeping players from getting stuck, Build order, Still to build, and the appendix's mural scene ids (43 panels were cut).</li>
+<li><input type="checkbox" checked disabled> Done 2026-12-23: design doc brought to 168 pages: the new rooms, the engine rulings, map wedge art, splash and title details, the rebuilt Rules pages and the deeper world in nine languages.</li>
+<li><input type="checkbox" disabled> <b>Full design-doc update:</b> the owner will ask for it after the next round of changes. Known stale parts, not covered by the 2026-12-23 pass: the notebook section (now Glyphs, Items, Rules, Scrapbook; the murals were removed), Controls (Rules zoom keys, RB zoom-out on the map), Keeping players from getting stuck, Build order, Still to build, and the appendix's mural scene ids (43 panels were cut).</li>
 <li><input type="checkbox" checked disabled> Done 2026-12-22: design doc brought up to date with the code: a new outline of every room near the front (elements and abilities, first appearances marked); all 70 room pictures and the Apex picture retaken from the game; Examine, the notebook as built, controls, save slots, languages, the colour-blind aid, critters, carvings on stones and inlays, releases; the Apex's last step corrected; PDF reprinted.</li>
 <li><input type="checkbox" checked disabled> Done: The Bolted Hall's (1-7) picture in the design doc shows the room as built.
 </li></ul>
 <h2>Ideas for later</h2>
 <ul>
 <li><input type="checkbox" disabled> <b>Nested rooms:</b> go through a door and find it leads to a strange room with a few more doors of its own, like map rooms nested inside a floor (owner, 2026-12-24). Today a door only opens and shuts, and a map room only leaves its white sentences standing on its floor; this would need a door that leads into a small cluster of rooms, with its own place on the map and its own saved progress.</li>
+<li><input type="checkbox" disabled> <b>Co-op:</b> a lady archaeologist companion who walks the room, controlled by a second player (owner, 2026-12-24). Simple model: each player moves freely and pushes things, every move by either player is one world turn, and the room ends when both have left by the stair. Online play with voice chat would come later. <b>Owner's decision 2026-12-24:</b> wait on co-op until the puzzles are worked on more.</li>
 </ul>
 <h2>Open questions for the owner</h2>
 <ul>
+<li><input type="checkbox" disabled> <b>Rules note wording:</b> read the 22 new effect rows on the Rules pages (all verbatim in <code>scratch/agents/rules/REPORT.md</code>; screenshots rules-1..5.png). Possible nit: "crocodile water". Left out on purpose as spoilers: the grating that shelters the beetle (4-n1), the burning crate that sinks (8-n8), the water clock (5-n1); left out because no solution shows them: crocodile basking, cold sleepers standing still.</li>
+<li><input type="checkbox" disabled> <b>Translations for a native reader:</b> the Rules notes were trimmed so every language fits in 4 spreads (Russian 5); each trim is listed was → now in <code>scratch/agents/rules-i18n/REPORT.md</code>. Also unsure: the Cinder word in de, es, pt and ru, and "Light the long way round" (5-n5) translated with "light" as a verb (<code>scratch/agents/tr-new/REPORT.md</code>).</li>
+<li><input type="checkbox" disabled> 7-n3 is called "Bastet" and its new piece is the cat. Under "titles never name the trick" that may be too close.</li>
+<li><input type="checkbox" disabled> Map art: floor 7's right strip is narrow; floor 8's barque figures are small.</li>
+<li><input type="checkbox" disabled> <b>Floor 3 crocodile room</b> (v7 "Kom Ombo", <code>scratch/agents/n3e/</code>): the croc is never essential as it stands. It would need a new rule (water holding a live croc can't be filled; what enters is eaten without filling) <i>and</i> a plate only the croc can hold; the rule alone is not enough (without the croc it still solves). Declined overnight; the 3-n2 slot is empty.</li>
+<li><input type="checkbox" disabled> Puzzle designer suggestions from the GUI audit (<code>scratch/agents/gui/REPORT.md</code>):
+<ul>
+<li>a "Prove pieces" button: re-solve with each movable piece locked or removed, and list the ones the room doesn't need;</li>
+<li>Esc with nothing left to cancel leaves the editor for the room list; stop at the editor instead?</li>
+<li>the Tools group (inlay, rail) is buried at the bottom of the palette, and the rail's caption is cut off;</li>
+<li>the inlay sheet shows the carving row's tiny "×", which there means cancel;</li>
+<li>a new room's id stays "draft" unless changed in Details, so every saved room has id "draft"; default it from the name or ask on first Save?</li>
+</ul>
+</li>
+<li><input type="checkbox" disabled> Small things from the QA sweep: the credits quote "The first lesson is the last move: step out of the light." is commented as from the first room but now only echoes the Apex; the credits' Type line leaves out Space Grotesk (used only for the Sonder wordmark); the map's corner "♦ VYSE" sits over the floor art on lower floors with no backing.</li>
 <li><input type="checkbox" disabled> Should the floating sentence labels above crystals go too, the way the bottom-bar light symbols did? (They show for about two seconds when a sentence forms; a crystal in the Examine viewer shows what it is saying.)
 </li></ul>
 <h2>Housekeeping</h2>
@@ -102,8 +124,28 @@ input{margin-right:.35rem;vertical-align:-1px}
 <ul>
 <li><input type="checkbox" disabled> In its next version, point the app's "report an issue" link at the public SimCaste-releases page; the old link goes to the private repository.
 </li></ul>
-<h2>Done today (for reference)</h2>
+<h2>Done (2026-12-23/24)</h2>
 <ul>
+<li class="done"><input type="checkbox" disabled checked> 17 new rooms for the deeper rules (cat, crocodile, float, sun shaft, cinder, thaw, skating, watching Eye, fused glass, filter, sleeper light and more), placed by difficulty across floors 2–8: 88 rooms in all. The list is in <code>docs/VYSE New Rooms.md</code>. Quick rooms and deeper tests pass 88/88.</li>
+<li class="done"><input type="checkbox" disabled checked> Engine rulings: the croc eats first and snaps up food; crocs spare crocs and burning coal; no walking into another I or VYSE; the Eye ignores sealed crystals; a relit cinder in water makes steam. 3-9 Inundation re-solved: 38 moves as expected.</li>
+<li class="done"><input type="checkbox" disabled checked> Map art for the wedges of the leaning floors.</li>
+<li class="done"><input type="checkbox" disabled checked> Splash: town lights, cog railway, cars, hawk, meteor, satellite, snow glints, spindrift, scan pings.</li>
+<li class="done"><input type="checkbox" disabled checked> Title: distant camp fire, sand slipping down the stone, a bat, a moth at the crystal.</li>
+<li class="done"><input type="checkbox" disabled checked> Notebook Rules pages regenerated for the deeper world (22 new effect rows, the new rooms in every list) and paginated: 4 spreads (Russian 5); a section run onto another page repeats its heading.</li>
+<li class="done"><input type="checkbox" disabled checked> Translations complete: 684 lines in each of the nine languages, trimmed so the Rules pages paginate cleanly; scrapbook notes fit in ru, it, fr, ko, ja.</li>
+<li class="done"><input type="checkbox" disabled checked> QA fixes: "a ice / a apex" grammar of the "He is … now" lines, the notebook items row, scrapbook clipping, the footer over the binding panels, the Go to room label for the Apex.</li>
+<li class="done"><input type="checkbox" disabled checked> Puzzle designer GUI audit and fixes: draft/built hex offsets in trimmed rooms, stray hexes on fast drags, wall brush around pieces, carried pieces return, save on close, palette search, help, trim spare stone, floor jump keys; wall-sign chips toggle off.</li>
+<li class="done"><input type="checkbox" disabled checked> Gold pyramid-tip mouse pointer, which comes back when the mouse moves after a controller; full screen and window size remembered.</li>
+<li class="done"><input type="checkbox" disabled checked> Cats easier to see: a cool rim of light, blue-black fur with sheen, eye glints, brighter collar; the sleeping cat redrawn as a resting Bastet.</li>
+<li class="done"><input type="checkbox" disabled checked> The Mooring (4-n1): no plate under the cat; a cat in a grating sits up on the bars and holds no plate (27 moves unchanged).</li>
+<li class="done"><input type="checkbox" disabled checked> Room air: a draught toward open stairs bends flames and smoke, roof leaks, motes take a beam's colour, frost breath, alien lights flicker; flyers and the wall beetle leave instead of vanishing.</li>
+<li class="done"><input type="checkbox" disabled checked> Developer moved up a level, to the main menu and the pause menu (dev builds); long menus and Settings close their lines up to fit the screen.</li>
+<li class="done"><input type="checkbox" disabled checked> Design document: 168 pages.</li>
+<li class="done"><input type="checkbox" disabled checked> Answered: the dragonfly over deadly water is fine (owner, 2026-12-24).</li>
+</ul>
+<h2>Done (2026-12-22/23)</h2>
+<ul>
+<li class="done"><input type="checkbox" disabled checked> Floors 5–8 and the Apex built and in the game: The Crystal Sanctum (7 rooms), Hall of the Sleepers (6), The Shadow Engine (7), The Benben Stair (5, with the pacing sand in The Chart Room) and the Apex (floor 9, one room; solving it plays the launch scene). The temporary PLAY INTRO / PLAY ENDING buttons are gone from the title.</li>
 <li class="done"><input type="checkbox" disabled checked> The journal murals were removed (the owner found them too hard to follow). In their place the notebook has Rules pages: each colour of light and its verb, which word wins and the order of a step, one example sentence per verb, clashes and how they resolve, and 18 things VYSE saw happen, drawn with the game's own icons. Rows fill in from the rooms solved, with a dot on new ones; = / &minus;, the wheel, a click or the triggers zoom. The full lists are in <code>docs/sentences.html</code> and <code>docs/sentences_summary.html</code>, made by <code>tools/sentences-harvest.ts</code> and <code>tools/sentences-doc.mjs</code>.</li>
 <li class="done"><input type="checkbox" disabled checked> Map: hold RB (or Tab) to zoom out to the whole pyramid. Notebook: LB and RB only turn pages; "Items met with" is now "Items".</li>
 <li class="done"><input type="checkbox" disabled checked> Examine: RB or Tab brings what VYSE faces close in a 3D viewer in the game's own style (anything, walls and floors too); turn it with the stick, arrow keys or a drag; wheel zooms; right-click or long-press examines any hex; a crystal shows what it is saying. It replaced Read the light and turning a tablet over.
