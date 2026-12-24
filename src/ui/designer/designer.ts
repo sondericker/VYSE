@@ -132,6 +132,10 @@ export class DesignerScene implements Scene, Host {
   private hits: Hit[] = [];
   /** The on-screen button the d-pad has moved to (its middle and name), pressed with A: the pointer, for a controller. */
   private bf: { x: number; y: number; title: string } | null = null;
+  /** The palette entry the ring goes to when the palette is next drawn (LB RB LT RT pick it). */
+  private bfWant: Entry | null = null;
+  /** A palette entry the ring rests on: it becomes the brush once the ring has stayed a moment (passing over picks nothing). */
+  private bfRest: { title: string; at: number } | null = null;
   private px = -1; private py = -1;
   private hoverAt = 0; private hoverTip: Hit | null = null;
   private boxes = { room: { x: 0, y: 0, w: 0, h: 0 }, pal: { x: 0, y: 0, w: 0, h: 0 }, ins: { x: 0, y: 0, w: 0, h: 0 }, list: { x: 0, y: 0, w: 0, h: 0 } };
@@ -420,6 +424,7 @@ export class DesignerScene implements Scene, Host {
     const i = list.indexOf(this.brush);
     this.pick(list[(((i < 0 ? 0 : i + by) % list.length) + list.length) % list.length]);
     this.palWant = this.brush;
+    if (this.padOn) this.bfWant = this.brush;   // the one box goes with it
     this.toast(this.brush.label);
   }
   private shownPalette(): Entry[] {
@@ -1164,6 +1169,8 @@ export class DesignerScene implements Scene, Host {
         const m = mid(next);
         m.y -= this.reveal(next);
         this.bf = { x: m.x, y: m.y, title: next.title ?? "" }; this.px = m.x; this.py = m.y; audio.sfx("move");
+        // in the palette the ring is the brush: what it rests on is picked (not what it passes over on its way)
+        this.bfRest = next.area === "pal" ? { title: next.title ?? "", at: performance.now() + 330 } : null;
       }
       return true;
     }
@@ -1186,8 +1193,9 @@ export class DesignerScene implements Scene, Host {
     const h = this.bfHit();
     if (!h) { this.bf = null; return; }
     f.x = h.x + h.w / 2; f.y = h.y + h.h / 2; this.px = f.x; this.py = f.y;
+    if (this.bfRest && this.bfRest.title === f.title && performance.now() >= this.bfRest.at) { this.bfRest = null; h.on?.(); }
     const u = app.u;
-    c.save(); c.strokeStyle = rgba(TEAL, 0.95); c.lineWidth = Math.max(2, u * 2); c.shadowColor = TEAL; c.shadowBlur = u * 8;
+    c.save(); c.strokeStyle = rgba(GOLD, 0.95); c.lineWidth = Math.max(2, u * 2); c.shadowColor = GOLD; c.shadowBlur = u * 8;
     c.beginPath(); c.roundRect(h.x - u * 3, h.y - u * 3, h.w + u * 6, h.h + u * 6, u * 5); c.stroke(); c.restore();
   }
 
@@ -1305,6 +1313,7 @@ export class DesignerScene implements Scene, Host {
     const e = last && list.includes(last) ? last : list.find((q) => q.group === g)!;
     this.pick(e);
     this.palWant = e;
+    if (this.padOn) this.bfWant = e;
     this.toast(`${g}: ${e.label}`);
   }
   /** MENU → Go to the next problem: the cursor jumps to the hex it concerns. */
@@ -1844,10 +1853,14 @@ export class DesignerScene implements Scene, Host {
         }
         // every entry is a hit, those out of view too, so the d-pad can go on to them (a click only lands in view)
         this.hit({ x: cx, y: cy, w: cs, h: cs + capH, on: () => this.pick(e), title: e.label, tip: e.tip });
+        if (this.bfWant === e) { this.bfWant = null; this.bf = { x: cx + cs / 2, y: cy + (cs + capH) / 2, title: e.label }; }
         if (cy + cs + capH < list.y || cy > list.y + list.h) return;
         const on = this.brush === e, hov = inBox({ x: cx, y: cy, w: cs, h: cs + capH }, this.px, this.py) && inBox(list, this.px, this.py);
-        c.fillStyle = on ? rgba(GOLD, 0.22) : hov ? rgba(GOLD, 0.1) : "rgba(255,255,255,0.025)";
-        c.strokeStyle = on ? rgba(GOLD, 0.95) : rgba(GOLD, hov ? 0.5 : 0.12); c.lineWidth = Math.max(1, u * (on ? 1.6 : 0.8));
+        // the brush wears the same box as the controller's ring (one box, not two); with the ring away on a button
+        // it keeps only a faint one
+        const ringAway = this.padOn && !!this.bf && !(this.bf.x >= cx && this.bf.x < cx + cs && this.bf.y >= cy && this.bf.y < cy + cs + capH);
+        c.fillStyle = on ? rgba(GOLD, ringAway ? 0.08 : 0.22) : hov ? rgba(GOLD, 0.1) : "rgba(255,255,255,0.025)";
+        c.strokeStyle = on ? rgba(GOLD, ringAway ? 0.35 : 0.95) : rgba(GOLD, hov ? 0.5 : 0.12); c.lineWidth = Math.max(1, u * (on ? 2 : 0.8));
         c.beginPath(); c.roundRect(cx, cy, cs, cs + capH, u * 4); c.fill(); c.stroke();
         c.drawImage(iconOf(e, Math.round(cs - u * 6), alien), cx + u * 3, cy + u * 1);
         c.font = `600 ${u * 8}px ${FONT_DISPLAY}`; c.fillStyle = on ? "#fff3cf" : "rgba(214,200,170,0.8)"; c.textAlign = "center"; c.textBaseline = "middle";
