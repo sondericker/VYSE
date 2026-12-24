@@ -212,7 +212,20 @@ export class DesignerScene implements Scene, Host {
     this.listening = false;
     app.go(scene);
   }
+  /**
+   * Leaving work not saved to a file asks first (Stay is the choice already lit, so a second Esc or B only closes the
+   * question). The room is kept as a draft in the list either way.
+   */
+  private confirmLeave(what: string, go: () => void) {
+    if (!this.dirty) { go(); return; }
+    openChoice(`Leave ${what}?`, `"${this.d.name || "Untitled"}" has changes not saved to a puzzle file. It stays under Your drafts in the room list, but only Save keeps it as a file.`,
+      [["Leave", go], ["Save…", () => this.save(false)], ["Stay", () => {}, "main"]], () => this.sheetClosed());
+  }
+  private backToRooms() {
+    this.confirmLeave("this room", () => { audio.sfx("back"); this.persist(); this.dirty = false; this.closeReplay(); this.mode = "setup"; this.setupCol = "list"; this.buildList(); });
+  }
   private quit() {
+    if (this.dirty) { this.confirmLeave("the designer", () => { this.dirty = false; this.quit(); }); return; }
     this.persist();
     if (this.back) { this.leaveTo(this.back()); return; }
     import("../title").then((m) => this.leaveTo(new m.TitleScene()));
@@ -807,7 +820,7 @@ export class DesignerScene implements Scene, Host {
       if (this.result) { this.result = null; return; }
       if (this.pasting) { this.pasting = false; return; }
       if (this.sel) { this.sel = null; return; }
-      audio.sfx("back"); this.persist(); this.mode = "setup"; this.buildList(); return;
+      this.backToRooms(); return;
     }
     if (ctrl) {
       if (code === "KeyZ") shift ? this.redo() : this.undo();
@@ -1336,7 +1349,7 @@ export class DesignerScene implements Scene, Host {
     if (this.spare) add("Trim spare stone", () => { const q = this.spare; if (q) { this.resizeRoom(-q.l, -q.t, -q.r, -q.b); this.toast(`Spare stone trimmed. Undo (${padName("VIEW")}) puts it back.`); } });
     add("Open a puzzle file…", () => this.openFile(), { gap: true });
     add("Copy as TypeScript…", () => this.exportTS());
-    add("Back to the rooms", () => { audio.sfx("back"); this.persist(); this.closeReplay(); this.mode = "setup"; this.setupCol = "list"; this.buildList(); }, { gap: true });
+    add("Back to the rooms", () => this.backToRooms(), { gap: true });
     add("Help", () => (this.help = true));
     add("Leave the designer", () => this.quit());
     this.padMenu = { at: 0, items };
@@ -1794,7 +1807,7 @@ export class DesignerScene implements Scene, Host {
     right("SAVE", () => this.save(false), { tip: (this.file ? `Save to ${this.file}` : "Save as a new puzzle file") + " (Ctrl+S)" });
     right("OPEN", () => this.openFile(), { tip: "Open a puzzle file (Ctrl+O)" });
     right("DETAILS", () => this.openDetailsSheet(), { tip: "Name, hint, notes, carvings, flags, size, the sun boat's pace (D)" });
-    right("ROOMS", () => { this.persist(); this.mode = "setup"; this.buildList(); }, { tip: "New room, open a room, your drafts (Esc)" });
+    right("ROOMS", () => this.backToRooms(), { tip: "New room, open a room, your drafts (Esc)" });
     c.font = `italic 500 ${u * 15}px ${FONT_TEXT}`; c.fillStyle = "rgba(127,217,204,0.9)"; c.textAlign = "left"; c.textBaseline = "middle";
     let s = where;
     while (c.measureText(s).width > x - u * 30 && s.length > 8) s = s.slice(0, -2);
