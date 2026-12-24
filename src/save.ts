@@ -1,5 +1,5 @@
 import { ALL_LEVELS, gates } from "./levels";
-import type { LevelDef } from "./core/level";
+import { trimMap, type LevelDef } from "./core/level";
 import { isDevBuild } from "./devmode";
 // Progress and settings, kept in the browser's (or the desktop shell's) local storage.
 export interface SaveData {
@@ -102,12 +102,17 @@ export function eraseSlot(i: number) {
   try { localStorage.removeItem(slotKey(i)); } catch { /* ignore */ }
 }
 
-/** The parts of a room that make the puzzle: a new name or hint changes nothing, a new map or legend does. */
+/**
+ * The parts of a room that make the puzzle: a new name or hint changes nothing, a new map or legend does. Stone that
+ * nothing can reach is not the puzzle: the map is taken as it is built (spare stone trimmed), with blank as stone, so
+ * a room's outer stone can be cut back or thickened without its solvers losing it.
+ */
 function shape(d: LevelDef): string {
-  const t = JSON.stringify([d.map, d.legend ?? {}, d.carved ?? [], d.rail ?? "", d.every ?? 0, d.mapRoom ?? false]);
+  const { map } = trimMap(d.map), w = Math.max(...map.map((r) => r.length));
+  const t = JSON.stringify([map.map((r) => r.padEnd(w, " ").replaceAll(" ", "#")), d.legend ?? {}, d.carved ?? [], d.rail ?? "", d.every ?? 0, d.mapRoom ?? false]);
   let h = 2166136261;
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
-  return (h >>> 0).toString(36);
+  return "v2:" + (h >>> 0).toString(36);   // "v2:": marks made the way above, not from the map as written
 }
 // Rooms rebuilt after the 2026-12-21 test build, for saves made before rooms carried a mark.
 const REBUILT = ["0-7", "0-8", "1-4", "1-5", "1-6", "2-4", "2-5", "2-6", "2-7", "3-2", "3-6", "3-8", "3-9", "4-3", "4-5", "4-7", "4-8", "4-9", "4-10"];
@@ -117,7 +122,8 @@ function forgetRebuilt() {
   const marks: Record<string, string> = {};
   for (const d of ALL_LEVELS) {
     marks[d.id] = shape(d);
-    const changed = old ? old[d.id] !== undefined && old[d.id] !== marks[d.id] : REBUILT.includes(d.id);
+    // a mark from before marks were made this way cannot be compared: the room is taken as unchanged
+    const was = old?.[d.id], changed = old ? was !== undefined && was.startsWith("v2:") && was !== marks[d.id] : REBUILT.includes(d.id);
     if (changed) { delete save.solved[d.id]; delete save.law[d.id]; }
   }
   save.marks = marks;
