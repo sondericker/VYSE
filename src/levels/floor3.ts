@@ -4,7 +4,7 @@ import { LevelDef } from "../core/level";
 // Maps are the ones in docs/VYSE Design Document (sections 17 to 20).
 export const FLOOR3: LevelDef[] = [
   {
-    id: "3-1", name: "Riverbank", type: "lesson", first: true,
+    id: "4-1", name: "Riverbank", type: "lesson", first: true,
     hint: "Walk where you are spoken of.",
     discovery: "Boat means float; you can float by walking inside a sentence.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "ROCK IS PUSH"],
@@ -24,7 +24,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-2", name: "The Ford", type: "development",
+    id: "4-2", name: "The Ford", type: "development",
     hint: "A stone that floats is still a stone.",
     discovery: "Rocks told to float will not fill the river, but a row of them can be shoved across it, each push driving the far one deeper. Drown the word that names them and every floating rock sinks where it stands; the ones on dry land stay. Drown it too soon and the rocks can no longer be pushed.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -54,7 +54,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-3", name: "Porter's Beat", type: "twist",
+    id: "4-3", name: "Porter's Beat", type: "twist",
     hint: "The porters share one word.",
     discovery: "A walking statue is a weight. It stops dead the moment its own body stands between its crystal and WALK, and every statue named by that sentence stops with it: one porter can be the brake that leaves the other on its plate.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -80,7 +80,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-4", name: "Still Water", type: "twist",
+    id: "4-4", name: "Still Water", type: "twist",
     hint: "Some stones should not sink.",
     discovery: "A rock that floats stays whole on the water, and a whole rock is tall: it casts a shadow on the river. A rock that sinks just becomes more floor.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "ROCK IS PUSH"],
@@ -106,7 +106,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-5", name: "The Ember", type: "development",
+    id: "4-5", name: "The Ember", type: "development",
     hint: "Never touch the ember; touch what touches it.",
     discovery: "Bare hands can't push coal, but a rock pushed into it moves it. Coal pushed into water boils it into steam, which you can walk through. Boiling comes before devouring.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "ROCK IS PUSH"],
@@ -127,7 +127,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-6", name: "Hot Spring", type: "twist",
+    id: "4-6", name: "Hot Spring", type: "twist",
     hint: "Not every pool should boil.",
     discovery: "Steam is the one tall thing you can stand inside: in a cloud the light finds the cloud, not you, and everything past it is shadow. But a cloud cuts every beam it stands in, the ones you need too, so the pool on the stair's line must be sunk, not boiled, and a coal rides low between two rocks: the front one sinks into the near pool, the back one shields you while the coal goes on to the far one.",
     carved: ["VYSE IS I", "WATER IS DEVOURS", "ROCK IS PUSH"],
@@ -154,7 +154,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-n1", name: "The Lumber Wharf", type: "twist",
+    id: "4-n1", name: "The Lumber Wharf", type: "twist",
     newRules: ["float", "croc"],
     hint: "The river keeps the order you give it.",
     discovery: "Whatever floats, the crocodile shoves ahead of it, and at the end of its run things stack against the bank. A stone floats only while ROCK IS FLOAT holds; a raft crossing that beam takes the word, and every floating stone sinks where it lies. So the stone must stop one short of the end, and the raft that drowns it comes last.",
@@ -177,7 +177,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-7", name: "The Storeroom", type: "development",
+    id: "4-7", name: "The Storeroom", type: "development",
     hint: "Light the way, one crate at a time.",
     discovery: "Fire spreads one crate per turn along touching wood, so crates you can push by hand carry fire where a coal can't go. Burnt wood is coal: low, so light passes.",
     carved: ["VYSE IS I"],
@@ -199,7 +199,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-8", name: "The Kiln", type: "lesson",
+    id: "4-8", name: "The Kiln", type: "lesson",
     hint: "It is only hot while the light finds it first.",
     discovery: "Light makes the first tall thing it reaches HOT: too hot for bare hands, but step in front and the heat is yours. A hot thing that walks into water boils it instead of drowning, but its own cloud then shades it, so it boils its way across only while it walks toward the light. Nothing that walks from your side can do that, so the statue across the river must. Its clouds would cut the stair's light, so at the right moment you take its heat: it sinks where it stands, and the stair's crossing stays whole.",
     carved: ["VYSE IS I", "WATER IS DEVOURS", "ROCK IS PUSH"],
@@ -228,7 +228,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "3-9", name: "Inundation", type: "exam",
+    id: "4-9", name: "Inundation", type: "exam",
     hint: "A cloud listens only while the light finds it first.",
     discovery: "A cloud in a beam takes the name. Named PUSH it can be walked out of the river and steered, but only toward its crystal, while it stays first in the light, and a cloud that steals PUSH leaves the rocks unmovable: the stones must be laid before the cloud is made.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "STATUE IS HOT"],

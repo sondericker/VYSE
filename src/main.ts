@@ -41,10 +41,10 @@ const fonts = [
 async function boot() {
   try { await Promise.all(fonts.map((f) => document.fonts.load(f))); } catch { /* fall back to system fonts */ }
   const canvas = document.getElementById("game") as HTMLCanvasElement;
-  // ?room=0-3&moves=EEN opens a chamber directly, ?map opens the map: for screenshots and checks
+  // ?room=1-3&moves=EEN opens a chamber directly, ?map opens the map: for screenshots and checks
   const q = new URLSearchParams(isDevBuild() ? location.search : "");
   // ?json={...} plays a room given in the address itself (a LevelDef), for trying pieces out
-  const def = q.has("json") ? { id: "0-1", name: "Trial", ...JSON.parse(q.get("json")!) } : ALL_LEVELS.find((l) => l.id === q.get("room"));
+  const def = q.has("json") ? { id: "1-1", name: "Trial", ...JSON.parse(q.get("json")!) } : ALL_LEVELS.find((l) => l.id === q.get("room"));
   if (q.has("solved")) for (const id of q.get("solved")!.split(",")) save.solved[id] = 9;
   const first = q.has("intro") ? new IntroScene() : q.has("end") ? new EndScene() : def ? new PlayScene(def, q.get("moves") ?? "") : q.has("map") ? new MapScene(q.get("map") || null) : q.has("title") ? new TitleScene() : new SplashScene();
   if (q.has("inspect")) first.key?.("Tab", false);

@@ -36,10 +36,8 @@ export const TIERS: Tier[] = [
 export const ALL_LEVELS: LevelDef[] = TIERS.flatMap((t) => t.rooms);
 type Solved = Record<string, number>;
 
-/** The floor number a player sees: floors count from 1, though the room codes start at 0. */
+/** The floor number a player sees (TIERS index 0 is Floor 1, and its rooms are 1-1, 1-2 ...). */
 export const floorNo = (n: number): number => n + 1;
-/** A room's code as a player sees it, "0-5" shown as "1-5" (the Apex's F codes as they are). */
-export const shownId = (id: string): string => id.replace(/^\d+/, (d) => String(+d + 1));
 export const tierOf = (id: string): Tier => TIERS.find((t) => t.rooms.some((r) => r.id === id)) ?? TIERS[0];
 
 /** A floor is open when enough of the one below is solved, and any room it insists on. */
@@ -56,8 +54,8 @@ export function tierOpen(n: number, solved: Solved): boolean {
 
 /** Rooms that wait for particular others. Everything else waits only for its floor's first room. */
 const AFTER: Record<string, string[]> = {
-  "0-3": ["0-2"], "0-4": ["0-2"], "0-5": ["0-2"], "0-6": ["0-2"], "0-7": ["0-2"],
-  "2-5": ["2-4"], "2-6": ["2-4"], "2-8": ["2-4"],
+  "1-3": ["1-2"], "1-4": ["1-2"], "1-5": ["1-2"], "1-6": ["1-2"], "1-7": ["1-2"],
+  "3-5": ["3-4"], "3-6": ["3-4"], "3-8": ["3-4"],
 };
 export function roomOpen(id: string, solved: Solved): boolean {
   if (id in solved || gates.open) return true;
@@ -65,6 +63,6 @@ export function roomOpen(id: string, solved: Solved): boolean {
   if (!tierOpen(t.n, solved)) return false;
   const first = t.rooms.find((r) => r.first);
   if (first && first.id !== id && !(first.id in solved)) return false;
-  if (id === "0-8" && t.rooms.filter((r) => r.id in solved).length < 5) return false;
+  if (id === "1-8" && t.rooms.filter((r) => r.id in solved).length < 5) return false;
   return (AFTER[id] ?? []).every((q) => q in solved);
 }

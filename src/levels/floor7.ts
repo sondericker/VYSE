@@ -3,7 +3,7 @@ import { LevelDef } from "../core/level";
 // Floor 7, The Shadow Engine: shadows are things. Designer f7, reviewer r7 (2026-12-21).
 export const FLOOR7: LevelDef[] = [
   {
-    id: "7-1", name: "Silhouette", type: "lesson", first: true,
+    id: "8-1", name: "Silhouette", type: "lesson", first: true,
     hint: "The river remembers where the light was not.",
     discovery: "SHADOW IS STOP: every shadow is a wall on dry floor, but over water it is a bridge (shaded water does not drown). The automaton paces the torch lane; stand on the lane behind it and it walks out over the river on your shadow, stopping wherever your shadow meets dry ground. Step off the lane and the shadow vanishes, letting it walk on over the dry island; step back on to bridge the next channel. Ferry it to the far bank, where it stands in the door's light, then walk back onto the lane (which pins it there) and through the door.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -35,7 +35,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-2", name: "The Lent Name", type: "lesson",
+    id: "8-2", name: "The Lent Name", type: "lesson",
     hint: "What the light takes, the other side can give back.",
     discovery: "SCARAB TAKES VYSE: while the VYSE tablet stands in the cyan light the scarab has your name and you stand frozen. The scarab can push the tablet out of the light from its side, and your name comes home. Nameless you are still a weight: push the tablet into the light from a plate and your frozen body holds the scarab's gate open. The scarab pushes the tablet out onto a plate in a pocket you cannot reach, which opens your gate. Hand the name across twice more.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -65,7 +65,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-n3", name: "Bastet", type: "development",
+    id: "8-n3", name: "Bastet", type: "development",
     newRules: ["cat", "sun"],
     hint: "She hunts what she can see, and sleeps where the sun finds her.",
     discovery: "The scarab walks home to the daylight the moment the sun touches it, and the cat walks at any scarab she can see, falling asleep the moment she steps into sunlight. Let the scarab out and the cat glimpses it through her western eye, wanders out and falls asleep on the wrong sunlit hex. So the stone that held the scarab back must be pushed on into that western sightline, and your body must stand in the sunbeam ahead of the scarab, holding it still on the one hex where the cat sees it through the plate, until she has stepped into the sun on her plate; then stand aside and let the scarab walk home onto the other plate.",
@@ -93,7 +93,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-3", name: "The Escapement", type: "development",
+    id: "8-3", name: "The Escapement", type: "development",
     hint: "It only takes your place from in front of you.",
     discovery: "Stand in the cyan light and the scarab takes your name: you freeze, it moves on your keys. You are freed only when the automaton walks into the light between you and the crystal; then it freezes, the scarab takes its walk and walks on the way you last moved it. The mirrors make the light cross the automaton's path twice, so it can free you twice: stand past the far crossing to aim the scarab at the first gate, then between the crossings to aim it at the second, holding each plate as the scarab passes, and finally step in front of the frozen automaton to take the scarab onto the stair.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -125,7 +125,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-4", name: "Lantern Court", type: "twist",
+    id: "8-4", name: "Lantern Court", type: "twist",
     hint: "The lamps decide who walks.",
     discovery: "The shadow has taken your name: only things standing in light (you included) move on your keys, and anything in another's shadow, or with its back to a wall, stays put. A rock in the cyan base beam gives your name back, but then SHADOW takes the rock's solidity and every shadow is a wall, so the stair, which lies in the statue's shadow, can't be reached any more. Jam the rock against the statue while you walk, climb the north-east lane to the stair (in the nook your back is to the wall, so you stop moving), then steer the rock alone down through the subject light and up into the base beam.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -151,7 +151,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-n2", name: "The Aten's Hands", type: "development",
+    id: "8-n2", name: "The Aten's Hands", type: "development",
     newRules: ["light"],
     hint: "The light keeps whatever it finds standing in it.",
     discovery: "LIGHT IS STOP wakes the moment you step out of the crystal’s line, and every beam hardens into a wall around whatever stands in it: each automaton is caged wherever it happens to be. The gallery automaton must be caged on the crossing, where its body is the only shadow on the light wall you have to walk up toward the torch; the north automaton must be caged on its plate, so the river gate stays open while you walk the whole torch bridge. Their walks are out of step, so first stand in the north automaton’s path and turn it early to bring it into step, then lift the lid, stand in the line, and step out on the beat when both stand where the light must hold them.",
@@ -184,7 +184,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-5", name: "The Ferry Hour", type: "development",
+    id: "8-5", name: "The Ferry Hour", type: "development",
     hint: "A slab makes a better boat than a door.",
     discovery: "A shut gate is a tall slab, so in the torch light it casts a shadow west over the river, and under SHADOW IS STOP a shadow on water is a bridge. But the only thing that opens the gate is the automaton crossing its plate, and the plate sits in the red base: the moment the gate opens, SHADOW IS STOP is cut and there is no bridge. Time your walk so you step into the open gate as the automaton crosses the plate (a gate can't shut on you), then step west onto the water: as the automaton walks on, the gate shuts behind you, the sentence returns, and the slab's shadow carries you over, but only until the automaton comes back round, eight beats later.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -211,7 +211,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-n4", name: "The Shadow Ford", type: "development",
+    id: "8-n4", name: "The Shadow Ford", type: "development",
     newRules: ["light"],
     hint: "Ice keeps only as long as its shade does.",
     discovery: "SHADOW IS COLD and LIGHT IS HOT: whatever stands at the lamp end of a channel throws its shadow down the water, and the shadow freezes it, but the moment the shade is gone the light melts it again. Stand on a lamp-end ledge and you freeze the channel; step onto the ice and you slide to the far end, where your shadow is gone and the ice cracks under you, so step off at once. That ride is the quick way west along the top channel. The middle channel has no lamp, so nothing can freeze it: it needs a footing. Push both tablets east, park one on the top ledge so its shadow holds the top channel frozen, and shove the other onto that ice: it skids down into the dark channel and sinks, a footing. Skid after it, step onto the next ledge, ride that channel west as it cracks, step onto the last ledge and ride east to the bank.",
@@ -234,7 +234,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-6", name: "The Sluice", type: "development",
+    id: "8-6", name: "The Sluice", type: "development",
     hint: "Whatever you lead walks on the way you led it.",
     discovery: "Whatever stands still in the cyan light casts its shadow along the lane and over the river, and SHADOW IS STOP makes that shadow a bridge on water and a wall on dry ground. The automaton crosses that light on its beat but never stops there; ROCK TAKES (whatever the light finds) would freeze it, but its row never brings it to the crossing. Stand in the light at the lane and, when its walk carries it into the cyan tip, it takes your name: lead it down onto the crossing line and it walks on that way. If you push ROCK into the tip yourself you end up beside the crystal, and every way back to the river crosses the cyan light, which now takes your name the moment you step in; so lay the tablet in front of it as it climbs and it shoves the word into the tip. The moment the sentence forms the whole lane becomes a wall, so be at the river end before then: the light takes your name, then the automaton takes your place, freezes, and its shadow carries you across.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -261,7 +261,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-n5", name: "The Cataract Steps", type: "twist",
+    id: "8-n5", name: "The Cataract Steps", type: "twist",
     newRules: ["light"],
     hint: "What sinks can still throw one last shadow.",
     discovery: "The same law as the Shadow Ford: shade freezes, light melts. The top channel has a ledge only at the far west, so sink the east tablet in it to make a footing on the east side. Shove the next tablet over that footing onto the second channel’s east ledge, where it holds the ice; then push it on, down into the third channel, which the two pillars keep in the dark, and it sinks as a second footing. That spends the holder, so fetch the last tablet and walk it down the same road: onto the first footing, onto the ledge, onto the second footing, and over the edge into the bottom channel. It sinks, and for one turn its shadow freezes the channel behind it; step down onto its grave and your own shadow keeps the ice, then ride it west as it cracks and step off to the stair.",
@@ -284,7 +284,7 @@ export const FLOOR7: LevelDef[] = [
     },
   },
   {
-    id: "7-7", name: "The Engine Breathes", type: "exam", exam: true,
+    id: "8-7", name: "The Engine Breathes", type: "exam", exam: true,
     hint: "Mind which way it last looked.",
     discovery: "The automaton paces behind a shut gate, and each time it crosses the red light it cuts SHADOW IS STOP: the sentence breathes. The cyan light runs along the lane over the river, and STATUE TAKES whatever stands in it first: step into it at the river's edge and the statue takes your name. Frozen, you steer the statue (it has no other way to move) onto the plate, and the gate opens. The automaton walks down into the light between you and the crystal: now the statue takes from it instead, it freezes there, and you wake up in its shadow, which lies over the river as a bridge. But the statue has taken the automaton's walk too, and it walks on the way it last faced. If its beat crosses the red light the sentence keeps breathing and the bridge drops out from under you; turn it to face along the plate's row (a push against the wall turns it) before the automaton arrives, and the bridge holds.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],

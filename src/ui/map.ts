@@ -1309,7 +1309,7 @@ export class MapScene implements Scene {
 // ------------------------------------------------------------ the high floors on the map
 // Above the Barque each hall is its own place (design document, section 9): the Sanctum's quartz pillars; the
 // Sleepers' standing coffins and cold lamps; the Engine's ribbed lungs; the bridge's lit consoles. (The walls behind
-// them are painted in src/render/mural.ts.) Floors 0-4 never come here.
+// them are painted in src/render/mural.ts.) Floors 1-5 never come here.
 
 /** What stands between the doors, floor by floor. */
 function highPillar(c: C, A: number, px: number, top: number, yF: number, u: number, now: number, k: number) {

@@ -1,4 +1,4 @@
-// Every room can be finished, in exactly the number of moves the design document gives (3-9 excepted: see its note).
+// Every room can be finished, in exactly the number of moves the design document gives (4-9 excepted: see its note).
 import { describe, expect, it } from "vitest";
 import { ALL_LEVELS } from "../src/levels";
 import { buildState } from "../src/core/level";
@@ -13,6 +13,6 @@ describe("rooms", () => {
     it(`${l.id} ${l.name}: ${SHORTEST[l.id]} moves`, () => {
       const r = solve(buildState(l, LAW[l.id] ?? []), 3e6);
       expect([r.solved, r.moves.length]).toEqual([true, SHORTEST[l.id]]);
-    }, l.id === "3-9" ? 900000 : SLOW.includes(l.id) ? 420000 : 180000);   // 3-9 explores 1.6M positions: minutes on a busy machine
+    }, l.id === "4-9" ? 900000 : SLOW.includes(l.id) ? 420000 : 180000);   // 4-9 explores 1.6M positions: minutes on a busy machine
   }
 });

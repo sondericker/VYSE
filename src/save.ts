@@ -1,6 +1,7 @@
 import { ALL_LEVELS, gates } from "./levels";
 import { trimMap, type LevelDef } from "./core/level";
 import { isDevBuild } from "./devmode";
+import { IDS, rekey, renumber } from "./ids";
 // Progress and settings, kept in the browser's (or the desktop shell's) local storage.
 export interface SaveData {
   solved: Record<string, number>; // room id -> fewest moves
@@ -37,19 +38,20 @@ export interface SaveData {
   slot?: number;                   // the save slot in use, 0..SLOTS-1
   time?: number;                   // seconds played in this slot
   savedAt?: number;                // when this slot's progress last changed (ms since 1970)
+  ids?: number;                    // the room-code numbering this progress is kept in (src/ids.ts); missing = the old, from 0
 }
 
 /** How many save slots there are. */
 export const SLOTS = 3;
 /** The parts of a save that belong to one slot; everything else (sound, controls, language ...) is shared. */
-const PROGRESS = ["solved", "last", "stairs", "ended", "seen", "used", "rulesShown", "names", "law", "marks", "time", "savedAt"] as const;
+const PROGRESS = ["solved", "last", "stairs", "ended", "seen", "used", "rulesShown", "names", "law", "marks", "time", "savedAt", "ids"] as const;
 /** What says the slot has moved on: not the clock, nor the room marks a new build of the game rewrites. */
-const MOVED = PROGRESS.filter((k) => k !== "time" && k !== "savedAt" && k !== "marks" && k !== "rulesShown");
+const MOVED = PROGRESS.filter((k) => k !== "time" && k !== "savedAt" && k !== "marks" && k !== "rulesShown" && k !== "ids");
 const slotKey = (i: number) => `vyse.slot.${i}`;
 
 const KEY = "vyse.save.v2"; // the square-floor game kept its progress under another name
 const fresh = (): SaveData => ({
-  solved: {}, last: null, stairs: [], ended: false, seen: [], used: [], rulesShown: [], names: {}, law: {}, scribe: false, openAll: false,
+  solved: {}, ids: IDS, last: null, stairs: [], ended: false, seen: [], used: [], rulesShown: [], names: {}, law: {}, scribe: false, openAll: false,
   master: 0.8, sfx: 0.8, music: 0.6, ambience: 0.7, bgMute: true,
   shake: true, motes: true, hints: true, prompts: true, pace: 1, backDiag: false,
 });
@@ -57,16 +59,26 @@ const fresh = (): SaveData => ({
 export let save: SaveData = fresh();
 
 const pick = (o: any, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
-const freshProgress = () => ({ ...pick(fresh(), PROGRESS), time: 0, savedAt: undefined, marks: undefined });
+const freshProgress = () => ({ ...pick(fresh(), PROGRESS), time: 0, savedAt: undefined, marks: undefined, ids: IDS });
+/** Progress kept with the old room codes (floors from 0), moved to the codes of now; anything else as it is. */
+function renumbered(p: any): any {
+  if (!p || typeof p !== "object" || (p.ids ?? 1) >= IDS) return p;
+  const q = { ...p, ids: IDS };
+  if (p.solved) q.solved = rekey(p.solved);
+  if (p.law) q.law = rekey(p.law);
+  if (p.marks) q.marks = rekey(p.marks);
+  if (typeof p.last === "string") q.last = renumber(p.last);
+  return q;
+}
 
 export function loadSave() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) save = { ...fresh(), ...JSON.parse(raw) };
+    if (raw) save = { ...fresh(), ...renumbered(JSON.parse(raw)) };
     const i = save.slot = Math.max(0, Math.min(SLOTS - 1, save.slot ?? 0));
     const slot = localStorage.getItem(slotKey(i));
     // a save from before there were slots keeps its progress in the main record: it becomes the first slot
-    if (slot) Object.assign(save, freshProgress(), JSON.parse(slot));
+    if (slot) Object.assign(save, freshProgress(), renumbered(JSON.parse(slot)));
     else if (raw && started(save)) save.savedAt ??= Date.now();
   } catch { /* private mode: play without saving */ }
   gates.open = !!save.openAll && isDevBuild();
@@ -82,8 +94,9 @@ export function slots(): SlotInfo[] {
   return Array.from({ length: SLOTS }, (_, i) => {
     let p: Partial<SaveData> = {};
     if (i === save.slot) p = save;
-    else try { p = JSON.parse(localStorage.getItem(slotKey(i)) ?? "{}"); } catch { /* unreadable: empty */ }
-    const ids = Object.keys(p.solved ?? {}), floors = [...ids, p.last ?? ""].map((id) => parseInt(id)).filter((n) => !Number.isNaN(n));
+    else try { p = renumbered(JSON.parse(localStorage.getItem(slotKey(i)) ?? "{}")); } catch { /* unreadable: empty */ }
+    // a room code's first number is its floor as shown (from 1); the slot keeps the floor's index (from 0)
+    const ids = Object.keys(p.solved ?? {}), floors = [...ids, p.last ?? ""].map((id) => parseInt(id) - 1).filter((n) => !Number.isNaN(n));
     return { slot: i, started: started(p), rooms: ids.length, floor: floors.length ? Math.max(...floors) : 0, ended: !!p.ended, time: p.time ?? 0, savedAt: p.savedAt ?? 0 };
   });
 }
@@ -92,7 +105,7 @@ export function useSlot(i: number) {
   storeSave();
   save.slot = i;
   let p = {};
-  try { p = JSON.parse(localStorage.getItem(slotKey(i)) ?? "{}"); } catch { /* empty */ }
+  try { p = renumbered(JSON.parse(localStorage.getItem(slotKey(i)) ?? "{}")); } catch { /* empty */ }
   Object.assign(save, freshProgress(), p);
   forgetRebuilt();
 }
@@ -115,7 +128,7 @@ function shape(d: LevelDef): string {
   return "v2:" + (h >>> 0).toString(36);   // "v2:": marks made the way above, not from the map as written
 }
 // Rooms rebuilt after the 2026-12-21 test build, for saves made before rooms carried a mark.
-const REBUILT = ["0-7", "0-8", "1-4", "1-5", "1-6", "2-4", "2-5", "2-6", "2-7", "3-2", "3-6", "3-8", "3-9", "4-3", "4-5", "4-7", "4-8", "4-9", "4-10"];
+const REBUILT = ["1-7", "1-8", "2-4", "2-5", "2-6", "3-4", "3-5", "3-6", "3-7", "4-2", "4-6", "4-8", "4-9", "5-3", "5-5", "5-7", "5-8", "5-9", "5-10"];
 /** A room whose puzzle has changed since this save last saw it counts as unsolved. */
 function forgetRebuilt() {
   const old = save.marks;

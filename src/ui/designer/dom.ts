@@ -2,7 +2,7 @@
 // wants real text fields, so these are HTML laid over the canvas, dressed in the game's panels, gold and type.
 import { LevelDef } from "../../core/level";
 import { NOUNS, SIGNS } from "../../core/words";
-import { TIERS, floorNo, shownId } from "../../levels";
+import { TIERS, floorNo } from "../../levels";
 import { Draft, ROOM_TYPES, carvingError } from "./model";
 import { save, setSolved } from "../../save";
 import { isUpdated, restoreRoom } from "../../localrooms";
@@ -370,7 +370,7 @@ export function openImport(read: (text: string) => LevelDef[], take: (def: Level
     try {
       found = read(area.value);
       if (found.length > 1 && pick.style.display === "none") {
-        pick.replaceChildren(...found.map((r, i) => el("option", { value: String(i) }, `${shownId(r.id)}  ${r.name}`)));
+        pick.replaceChildren(...found.map((r, i) => el("option", { value: String(i) }, `${r.id}  ${r.name}`)));
         pick.style.display = "";
         err.textContent = `${found.length} rooms found: choose one, then Import again.`;
         return;

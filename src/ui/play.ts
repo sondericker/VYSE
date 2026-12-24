@@ -230,7 +230,7 @@ export class PlayScene implements Scene {
     if (this.trial) return;
     const best = save.solved[this.def.id];
     if (best === undefined || this.moves < best) save.solved[this.def.id] = this.moves;
-    for (const w of [...this.worked, ...(this.def.id === "1-8" ? ["VYSE"] : [])]) if (!save.used.includes(w)) save.used.push(w);
+    for (const w of [...this.worked, ...(this.def.id === "2-8" ? ["VYSE"] : [])]) if (!save.used.includes(w)) save.used.push(w);
     if (this.def.mapRoom) save.law[this.def.id] = this.s.sentences.filter((m) => m.formed && m.color === "white").flatMap((m) => m.subj.flatMap((a) => (a.noun ? m.obj.map((o) => `${a.noun} MUST ${o.sign}`) : [])));
     storeSave();
   }
@@ -480,7 +480,7 @@ export class PlayScene implements Scene {
     }
 
     // ---- the very first room says how to move, until you do
-    if (this.def.id === "0-1" && this.moves === 0 && !s.won) {
+    if (this.def.id === "1-1" && this.moves === 0 && !s.won) {
       c.textAlign = "center";
       c.globalAlpha = 0.55 + 0.35 * Math.sin(now * 2.4);
       c.font = `600 ${u * 13}px ${FONT_DISPLAY}`;

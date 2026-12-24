@@ -4,7 +4,7 @@ import { LevelDef } from "../core/level";
 // Maps are the ones in docs/VYSE Design Document (sections 17 to 20).
 export const FLOOR0: LevelDef[] = [
   {
-    id: "0-1", name: "The Breach", type: "lesson", first: true,
+    id: "1-1", name: "The Breach", type: "lesson", first: true,
     hint: "Six ways to walk, and one way up.",
     discovery: "You can move in six directions, and the laws of a room are carved into its walls.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -23,7 +23,7 @@ export const FLOOR0: LevelDef[] = [
     },
   },
   {
-    id: "0-2", name: "Named", type: "lesson",
+    id: "1-2", name: "Named", type: "lesson",
     hint: "Stay where the light can see you.",
     discovery: "You are I only while a crystal's light touches you. Step out of it and you are no one; light is a road, and you change roads where two beams cross.",
     carved: ["STAIR IS UP"],
@@ -47,7 +47,7 @@ export const FLOOR0: LevelDef[] = [
     },
   },
   {
-    id: "0-3", name: "The Scribe's Hand", type: "lesson",
+    id: "1-3", name: "The Scribe's Hand", type: "lesson",
     hint: "The scribes wrote from the other side.",
     discovery: "A sentence starts at the crystal's tip, not on the left.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -69,7 +69,7 @@ export const FLOOR0: LevelDef[] = [
     },
   },
   {
-    id: "0-4", name: "Cornerstone", type: "development",
+    id: "1-4", name: "Cornerstone", type: "development",
     hint: "Some words are worth more as stones.",
     discovery: "A tablet is also a block: push a word into a beam and the sentence it crosses ends. A rock's own sentence can freeze it.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -93,7 +93,7 @@ export const FLOOR0: LevelDef[] = [
     },
   },
   {
-    id: "0-5", name: "Rubble", type: "twist",
+    id: "1-5", name: "Rubble", type: "twist",
     hint: "A stone obeys only while it is spoken of.",
     discovery: "A rock named by touch obeys only while a beam touches it, and only toward the crystal that names it; stand between them and the name jumps to you. Pushed sideways it leaves the beam, so it gets one sideways shove and then lies still for good. A stone in a crystal's base beam silences it, and one stone can be silencing two: move it and both wake, the one that speaks to the rubble you need gone and the one that puts a lid on the stair. The same stone, still named, has its one sideways shove left: spend it to put the stone back across the second crystal's beam.",
     carved: ["VYSE IS I"],
@@ -124,7 +124,7 @@ export const FLOOR0: LevelDef[] = [
     },
   },
   {
-    id: "0-6", name: "The Lamp Room", type: "twist",
+    id: "1-6", name: "The Lamp Room", type: "twist",
     hint: "The name goes to whoever stands first in the light.",
     discovery: "A name given by touch belongs to the first tall thing in the light. Step that thing out of the light and the name slides down the beam to the next one.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -143,7 +143,7 @@ export const FLOOR0: LevelDef[] = [
     },
   },
   {
-    id: "0-7", name: "The High Landing", type: "twist",
+    id: "1-7", name: "The High Landing", type: "twist",
     hint: "Someone has to be the way up.",
     discovery: "Anything can be I, even the stair, and it walks through bars you can't. But the word STAIR can only stand in one light at a time: once the stair is I it is no longer UP. Anything can be UP too: stand in the UP light and let the stair walk onto you.",
     carved: ["VYSE IS I"],
@@ -168,7 +168,7 @@ export const FLOOR0: LevelDef[] = [
     },
   },
   {
-    id: "0-8", name: "The Threshold", type: "exam",
+    id: "1-8", name: "The Threshold", type: "exam",
     hint: "It keeps its distance.",
     discovery: "Make the stair I and it runs from you, step for step, and it pushes words as you do, even where you cannot go. Let it write ROCK IS PUSH in its vault and shove the stone out, but never push the stone yourself: it jams the only way. The stone lands in the lamp light ahead of the STAIR word and takes the name; walk it out so the name slides back. The stair is STOP: you can never step onto it, so stand against a wall and let it step onto you.",
     carved: ["VYSE IS I", "STAIR IS UP"],

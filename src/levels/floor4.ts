@@ -4,7 +4,7 @@ import { LevelDef } from "../core/level";
 // speak only while that light is on them. The Eye of Ra is killing light, and blue light makes things for good.
 export const FLOOR4: LevelDef[] = [
   {
-    id: "4-1", name: "Torchbearer", type: "lesson", first: true,
+    id: "5-1", name: "Torchbearer", type: "lesson", first: true,
     hint: "Its own light tells it to move.",
     discovery: "A sleeping crystal speaks only while plain light is on it. A torch whose light wakes a crystal that names it can be pushed, but only along rows whose crystal answers, never back (you would stand in its light). The stair stands in the very light that wakes the stair crystal: light it from the near side of the stair, or your own body puts it to sleep when you step on.",
     carved: ["VYSE IS I"],
@@ -30,7 +30,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "4-2", name: "Kindling", type: "development",
+    id: "5-2", name: "Kindling", type: "development",
     hint: "The fire you lay is the wall you leave.",
     discovery: "Heat lights a brazier for good, and a lit brazier wakes the crystals beside it. Burnt crates are coal, too hot for bare hands, until something tells the coal it is not.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -54,7 +54,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "4-3", name: "Eye of Ra", type: "lesson",
+    id: "5-3", name: "Eye of Ra", type: "lesson",
     hint: "One fire, two works.",
     discovery: "Killing light burns whoever is I, and it burns wood: a crate in the beam is coal by the end of the turn, too hot to touch. Coal beside the cold brazier lights it, and the brazier wakes the stair crystal; coal pushed (by a rock) through the grille into the water boils it to steam, which the Eye cannot see through. The coal can only travel toward the Eye, so burn the crate by the brazier first, then drive it all the way to the water.",
     carved: ["VYSE IS I", "ROCK IS PUSH"],
@@ -79,7 +79,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "4-4", name: "Dawn Patrol", type: "twist",
+    id: "5-4", name: "Dawn Patrol", type: "twist",
     hint: "The sun waits for no one.",
     discovery: "The barque's light wakes each crystal it passes for a turn or two. Anything solid on its rail stops it, and a stopped sun keeps its crystal talking.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -106,7 +106,7 @@ export const FLOOR4: LevelDef[] = [
     rail: "1,3 2,3 3,3 4,3 5,3 6,3 7,3 8,3 9,3 10,3",
   },
   {
-    id: "4-5", name: "The Quarry", type: "development",
+    id: "5-5", name: "The Quarry", type: "development",
     hint: "Not every rock is in your way.",
     discovery: "Blue light says BECOMES, and what it makes stays made. Aimed through a sign it names every rock, including the one that has been shading the corridor from the Eye. Change that rock into something else first (a torch still casts a shadow), then name every rock and the one in your way turns to water.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -131,7 +131,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "4-6", name: "Star Wells", type: "lesson",
+    id: "5-6", name: "Star Wells", type: "lesson",
     hint: "The well remembers which way you were going.",
     discovery: "A star-well sends whatever steps or is pushed into it out beyond its twin, still heading the same way. Which way the rock goes in decides where it lands.",
     carved: ["VYSE IS I", "STAIR IS UP", "ROCK IS PUSH"],
@@ -151,7 +151,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "4-7", name: "The Vigil", type: "twist",
+    id: "5-7", name: "The Vigil", type: "twist",
     hint: "A light can keep itself lit.",
     discovery: "GLOW wakes the sleeping crystals beside a thing. The stair stands in the torch light, so stepping on it puts the GLOW crystal to sleep: something glowing must sit against that crystal to keep it awake. The rock in the beam glows by touch, but push it out of the beam and the ROCK tablet behind it names every rock: both rocks glow, one keeps the vigil, one wakes the stair. Free the sign too early and the rock parked by the green crystal wakes it: ROCK IS NOT PUSH.",
     carved: ["VYSE IS I", "ROCK IS PUSH"],
@@ -181,7 +181,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "4-8", name: "Blue Hour", type: "development",
+    id: "5-8", name: "Blue Hour", type: "development",
     hint: "What blue makes, it makes for good.",
     discovery: "Whatever the blue light reaches first becomes a torch facing the way the light was going, and stays one. The stair crystal sits in a nook that only light running north-west can reach, so the torch must be made in the mirror ray, not in the straight run. While the blue is live, stepping where it runs makes you a torch: plug the straight run with a second rock (a west torch, for good) only after the north-west torch is made, then push that torch into the nook line.",
     carved: ["VYSE IS I", "ROCK IS PUSH", "TORCH IS PUSH"],
@@ -206,7 +206,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "4-n1", name: "The Mooring", type: "twist",
+    id: "5-n1", name: "The Mooring", type: "twist",
     newRules: ["sun", "cat"],
     hint: "The cat only ever pushes a beetle away from itself.",
     discovery: "The boat's light walks a beetle toward the boat, and the cat bats a beetle away from itself but cannot reach one through a grating. A beetle pushed into the grated mouth below the cat is stuck there until the boat's light pulls it out sideways; the cat drops into the mouth after it, so a beetle shoved straight back into the alley lies ahead of the cat, which herds it up into the top nook and sits staring at it. Only then send the second beetle up the sunlit road: with one beetle already as near, the cat sits torn, and the beetle crawls in under the bars of the cat's own grating and on into the other nook.",
@@ -234,7 +234,7 @@ export const FLOOR4: LevelDef[] = [
     every: 2,
   },
   {
-    id: "4-9", name: "The Jackal's Hour", type: "twist",
+    id: "5-9", name: "The Jackal's Hour", type: "twist",
     hint: "Send him where you cannot go.",
     discovery: "The jackal takes your name whenever its walk crosses the beam nearer the crystal than you; your keys move it, and when it steps out of the beam it walks on the way you sent it, and gives the name back. Walking, it shoves rocks: two patrols carry the rock onto the far plate, then a third sends the jackal over the other plate while you wait at the gate.",
     carved: ["STAIR IS UP", "ROCK IS PUSH"],
@@ -258,7 +258,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "4-10", name: "Twelve Hours of Night", type: "exam",
+    id: "5-10", name: "Twelve Hours of Night", type: "exam",
     hint: "Even the sun can be kept waiting.",
     discovery: "The barque wakes the blue crystal for one turn each loop, and blue light turns the first tall thing on its line to stone for good: the pacing jackal, or you. Let the first sunrise come early and the jackal sets in the corridor mouth. Stand on the rail to hold the sun until the jackal reaches the end of its walk, so it sets where it shades the corridor from the Eye. Then cross the first Eye in the barque shadow and keep off the blue line when the sun comes round.",
     carved: ["VYSE IS I", "STAIR IS UP"],

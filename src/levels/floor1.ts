@@ -4,7 +4,7 @@ import { LevelDef } from "../core/level";
 // Maps are the ones in docs/VYSE Design Document (sections 17 to 20).
 export const FLOOR1: LevelDef[] = [
   {
-    id: "1-1", name: "Gallery of Offerings", type: "lesson", first: true,
+    id: "2-1", name: "Gallery of Offerings", type: "lesson", first: true,
     hint: "Beetles cast no shadow.",
     discovery: "Light passes over low things and names the first tall thing it meets. A rock on the plate opens the gate but steals the stair's name (the rock becomes UP); the scarab holds the plate and the light goes over it.",
     carved: ["VYSE IS I", "SCARAB IS PUSH", "ROCK IS PUSH"],
@@ -25,7 +25,7 @@ export const FLOOR1: LevelDef[] = [
     },
   },
   {
-    id: "1-2", name: "The Offering Table", type: "development",
+    id: "2-2", name: "The Offering Table", type: "development",
     hint: "Weigh your words.",
     discovery: "Tablets are weights too, and every tablet is part of some sentence: the right weight is the word you can best afford to lose.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -50,7 +50,7 @@ export const FLOOR1: LevelDef[] = [
     },
   },
   {
-    id: "1-3", name: "The Painted Hall", type: "development",
+    id: "2-3", name: "The Painted Hall", type: "development",
     hint: "Some feet leave no shadow.",
     discovery: "The rock beside the plate looks like the weight it wants, and pushing the scarab west shoves it on: the gate opens, but the rock is tall, cuts ROCK IS PUSH and freezes everything. Every other way of shifting it lands it in the light or needs you standing in it. The scarab is low: walk it all the way round the rock, across the beam (it leaves no shadow), and onto the plate from the far side.",
     carved: ["VYSE IS I", "STAIR IS UP", "SCARAB IS PUSH"],
@@ -71,7 +71,7 @@ export const FLOOR1: LevelDef[] = [
     },
   },
   {
-    id: "1-4", name: "Weighing of the Heart", type: "twist",
+    id: "2-4", name: "Weighing of the Heart", type: "twist",
     hint: "A gate weighs what stands in it.",
     discovery: "A shut gate is tall: it takes the name the light was carrying. Open it and the name runs on to the stone behind. A gate never closes on something standing in it, so the stone can hold it open for you; leave the scale only in ways the stone can't follow, or stand in the light in front of it so it stops listening, then slip in as it steps out onto the second scale.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -96,7 +96,7 @@ export const FLOOR1: LevelDef[] = [
     },
   },
   {
-    id: "1-5", name: "The Obelisk", type: "twist",
+    id: "2-5", name: "The Obelisk", type: "twist",
     hint: "The light speaks to the first tall thing it meets.",
     discovery: "TALL decides who the light names: a tall beetle in front steals the name, so it walks; a low one is passed over, so the rock behind walks over it; and a tall beetle behind the named rock is a wall it can't walk through. Your own body in the TALL crystal's base beam switches TALL off.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -121,7 +121,7 @@ export const FLOOR1: LevelDef[] = [
     },
   },
   {
-    id: "1-6", name: "The Cage", type: "twist",
+    id: "2-6", name: "The Cage", type: "twist",
     hint: "Small enough to slip in. Too big to stay.",
     discovery: "A quality can come later: a scarab slips into the bars while it is low, and a thing that grows tall inside a grille bursts it for good. Stand in the TALL light to keep the beetle small while you push it in; later, where your body can't reach the light, move the word itself.",
     carved: ["VYSE IS I", "STAIR IS UP", "SCARAB IS PUSH"],
@@ -144,7 +144,7 @@ export const FLOOR1: LevelDef[] = [
     },
   },
   {
-    id: "1-7", name: "The Bolted Hall", type: "twist",
+    id: "2-7", name: "The Bolted Hall", type: "twist",
     hint: "What the light holds, it keeps.",
     discovery: "A door shut by touch holds itself shut: shut, it is tall, so the light keeps touching it. An open door is low, so touch can never shut it. Shut every door by sign, let the touching light catch the one you need, then unsay the sign: only the latched door stays shut.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -171,7 +171,7 @@ export const FLOOR1: LevelDef[] = [
     },
   },
   {
-    id: "1-8", name: "The Cartouche", type: "exam", required: true,
+    id: "2-8", name: "The Cartouche", type: "exam", required: true,
     hint: "Someone carved your name before you arrived.",
     discovery: "Two bodies that move as one can be separated by walls, and a closed gate is a wall too.",
     carved: ["SCARAB IS I", "STAIR IS UP"],

@@ -4,7 +4,7 @@ import { LevelDef } from "../core/level";
 // Maps are the ones in docs/VYSE Design Document (sections 17 to 20).
 export const FLOOR2: LevelDef[] = [
   {
-    id: "2-1", name: "Hall of Bronze", type: "development", first: true,
+    id: "3-1", name: "Hall of Bronze", type: "development", first: true,
     hint: "A crystal reads, too.",
     discovery: "A mirror bends either half of a sentence. Set it behind the crystal and the crystal reads a different word; take it away and the word comes back.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -31,7 +31,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-2", name: "The Bronze Gallery", type: "development",
+    id: "3-2", name: "The Bronze Gallery", type: "development",
     hint: "One voice, two listeners.",
     mural: ["TURN"],
     discovery: "The rock and the statue fill one narrow passage, so they only move together and both must be PUSH at once: a prism forks the sentence to name two subjects. Set it where it falls easiest and one branch names the rock by touch; the stones move once, then you stand in that branch, your body takes the name, and they stick. The rock needs its word, the ROCK tablet, on a branch that never crosses your path.",
@@ -58,7 +58,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-3", name: "The Mute Crystal", type: "twist",
+    id: "3-3", name: "The Mute Crystal", type: "twist",
     hint: "Speak about the speaker.",
     discovery: "A crystal is a tall thing, so another crystal's tip can name it. Named 𓀀, it walks when you walk, even behind grilles where you can't follow, and its sentence sweeps along with it.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -85,7 +85,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-4", name: "Verdigris", type: "lesson",
+    id: "3-4", name: "Verdigris", type: "lesson",
     hint: "Look at what shines through an open door.",
     discovery: "Green says IS NOT and beats carving. By touch it opens one door, and the DOOR word behind that door then opens every door, the lid on STAIR IS NOT UP among them. A crystal whose base reads through a door holds that door open once it is open, so the word can be moved across to it while the door stands open. Your own body in the doorway (green takes nothing from you) then ends every green sentence at once and the stair rises.",
     carved: ["VYSE IS I", "STAIR IS UP", "DOOR IS SHUT", "ROCK IS PUSH"],
@@ -115,7 +115,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-5", name: "The Ferryman's Toll", type: "twist",
+    id: "3-5", name: "The Ferryman's Toll", type: "twist",
     hint: "Pay before you cross.",
     discovery: "A door in green light that says SHUT opens and shuts every beat, and anything that shines through it shines only on the open beats. The rock is I only through that door, so it moves on every other step of yours; and the moment you stand in the door's light yourself, the door stops for good. The rock must be home before you go through.",
     carved: ["VYSE IS I", "STAIR IS UP", "DOOR IS SHUT"],
@@ -148,7 +148,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-n1", name: "The Granary", type: "development",
+    id: "3-n1", name: "The Granary", type: "development",
     newRules: ["cat"],
     hint: "What it cannot eat, it plays with.",
     discovery: "The cat looks along lines as light does, so it sees the beetle in the bronze and walks the corridor to sit by the mirror. While SCARAB IS PUSH the cat cannot catch the beetle; it bats it ahead instead. Herd the beetle along the cat's corridor from the mirror end. At the far end it has nowhere left to go: the cat pounces, eats it on the plate, and sits there holding the gate open.",
@@ -174,7 +174,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-6", name: "The Assessors", type: "twist",
+    id: "3-6", name: "The Assessors", type: "twist",
     hint: "A witness can shelter a thief.",
     discovery: "Green by touch takes I from the first one in its light and no one else: whoever stands behind is safe. You and the rock move as one, so freezing one of you is the only way to part you; and a crystal that cannot read its word accuses no one.",
     carved: ["VYSE IS I", "ROCK IS I", "STAIR IS UP"],
@@ -205,7 +205,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-7", name: "Thoth's Lodge", type: "twist",
+    id: "3-7", name: "Thoth's Lodge", type: "twist",
     hint: "To stop a sentence, you need a body.",
     discovery: "A CLEAR VYSE is glass: a beam passes through him to what stands behind, so he can push a rock away from the crystal that names it. But glass can't cut a beam either, and the only thing left that can end his clearness is the rock he pushed, brought back into the light that makes him clear.",
     carved: ["VYSE IS I", "STAIR IS UP"],
@@ -233,7 +233,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-8", name: "The Last Stone", type: "twist",
+    id: "3-8", name: "The Last Stone", type: "twist",
     hint: "Every law has one stone it doesn't reach.",
     discovery: "A green sentence about one touched thing makes an exception to a red rule about all of them.",
     carved: ["VYSE IS I", "STAIR IS UP", "ROCK IS I"],
@@ -254,7 +254,7 @@ export const FLOOR2: LevelDef[] = [
     },
   },
   {
-    id: "2-9", name: "The Cog", type: "twist",
+    id: "3-9", name: "The Cog", type: "twist",
     hint: "Nothing passes without leaving a mark.",
     discovery: "A coil of rope turns whatever it is shoved past: one pass, one notch, always the same way round. The road it takes is the answer.",
     carved: ["VYSE IS I", "STAIR IS UP"],

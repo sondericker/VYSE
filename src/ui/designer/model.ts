@@ -1,5 +1,6 @@
 // The puzzle designer's own picture of a room: a grid of hexes, each a tile with a stack of pieces on it, plus the
 // room's words. It reads any LevelDef and writes one back in the style of src/levels/floorN.ts.
+import { renumber } from "../../ids";
 import { LevelDef, buildState, parseCarving } from "../../core/level";
 import { DIR_NAMES, DIR_OF } from "../../core/hex";
 import { State, has, isTall, isFlat } from "../../core/sim";
@@ -467,7 +468,7 @@ export function tryBuild(d: Draft): { s: State | null; def: LevelDef; error: str
 // ---------------------------------------------------------------- the puzzle file
 
 export const FILE_FORMAT = "vyse-room";
-export const FILE_VERSION = 1;
+export const FILE_VERSION = 2;   // 2: room codes count floors from 1 (src/ids.ts); a version 1 file's codes are moved over
 
 /** A room as a self-contained puzzle file (.vyse; .vyse.json before): see docs/puzzle-file-format.md. */
 export interface PuzzleFile {
@@ -499,8 +500,9 @@ export const isPuzzleFile = (v: any): v is PuzzleFile => !!v && typeof v === "ob
 export function fromFile(f: PuzzleFile): Draft {
   if (!isPuzzleFile(f)) throw new Error("not a VYSE room file");
   if (f.version > FILE_VERSION) throw new Error(`made by a newer designer (version ${f.version})`);
-  const d = fromDef(f.room, Math.max(0, Math.min(9, Math.round(+f.artPreview) || 0)), f.floorLaw ?? []);
-  d.origin = f.source ?? undefined;
+  const old = (f.version ?? 1) < 2;
+  const d = fromDef(old ? { ...f.room, id: renumber(f.room.id ?? "") } : f.room, Math.max(0, Math.min(9, Math.round(+f.artPreview) || 0)), f.floorLaw ?? []);
+  d.origin = (old && f.source ? renumber(f.source) : f.source) ?? undefined;
   d.notes = f.notes ?? "";
   d.solve = f.solve ?? undefined;
   d.created = f.created; d.modified = f.modified;

@@ -3,7 +3,7 @@ import { LevelDef } from "../core/level";
 // Floor 6, Hall of the Sleepers: night, echoes and the slow time of sleepers. Designer f6, reviewer r6 (2026-12-21).
 export const FLOOR6: LevelDef[] = [
   {
-    id: "6-1", name: "The Night Watch", type: "lesson", first: true,
+    id: "7-1", name: "The Night Watch", type: "lesson", first: true,
     hint: "The guards can only name what they can see.",
     discovery: "A night crystal casts darkness, not light: any word beam that enters a dark hex ends there, and the first tall thing in the darkness is dark itself. A green IS NOT I beam cannot name a VYSE who stands in the dark, so push the night crystal through a guarded doorway ahead of you, with its darkness falling back on you, and follow it. Below, the crystal stands in STAIR IS UP and its darkness cuts the stair beam wherever it is parked, except where the darkness ends on the speaking crystal itself: night on a crystal does nothing.",
     carved: ["VYSE IS I", "ROCK IS PUSH"],
@@ -34,7 +34,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-2", name: "The Long Gallery", type: "lesson",
+    id: "7-2", name: "The Long Gallery", type: "lesson",
     hint: "Even a stone can take a breath for you.",
     discovery: "Nothing here says VYSE IS I: you are I only while a red tip names you by touch, and VYSE IS ECHO lets the name linger for three more moves after you leave the light. The night crystal cuts the middle beam, so the rows of light are too far apart until a rock corks the darkness. The rock can reach that corner only along the top gallery, and nothing can push it down out of the top row. Step out of the gallery light behind it and the rock takes your name and walks one step down for you, while your own echo carries you back into the light.",
     carved: ["VYSE IS ECHO", "ROCK IS PUSH", "STAIR IS UP"],
@@ -58,7 +58,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-3", name: "The Guest", type: "twist",
+    id: "7-3", name: "The Guest", type: "twist",
     hint: "The house was here before you.",
     discovery: "VYSE sits on the stair in the path of a night beam, and his body is what stops it. Behind him the darkness would cut WATER IS NOT DEVOURS, and the pool would swallow the sleeper and the UP tablet it is pushing. Left alone, the pulsing sentence walks the sleeper, the sleeper shoves UP into the crystal that speaks to the stair, and on the same step its own body plugs the second night beam that was cutting that crystal. STAIR IS UP forms under VYSE on turn 14. Any step he takes at any point ruins it.",
     carved: ["VYSE IS I", "WATER IS DEVOURS"],
@@ -95,7 +95,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-4", name: "Night Crossing", type: "development",
+    id: "7-4", name: "Night Crossing", type: "development",
     hint: "A sleeper is never in a hurry.",
     discovery: "SLEEPER IS I, so the sleeper walks with you, but a sleeper moves only on every second turn; on the others it stays where it is. The light that keeps you afloat (this VYSE IS FLOAT) runs along the river and two night beams cut it unless something tall stands in them. First let the sleeper shove the loose tablet east along the top gallery and into the second darkness, where it stays; a wait or a step into the wall moves you and the sleeper on different beats. Then bring the sleeper back to the first darkness and cross on its rhythm: three steps on and one step back keeps it ducking in and out of the darkness in time with you, and VYSE IS ECHO carries you between the moments it shields you. A rock named I would move on every key and could never keep that time.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "SLEEPER IS I", "VYSE IS ECHO"],
@@ -116,7 +116,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-n1", name: "The Ferryman", type: "lesson",
+    id: "7-n1", name: "The Ferryman", type: "lesson",
     newRules: ["resonance"],
     hint: "One light wakes another.",
     discovery: "A red beam that reaches a sleeping red crystal wakes it, and the woken crystal speaks for itself. Walk the sleeper out of the gallery's line and the relay at its end wakes as I: it walks with every step you take east or west, carrying its sentence. Walk into a wall and it moves while you stand still. Bring it to FLOAT for the first ford, then to UP on the very step you reach the stair.",
@@ -145,7 +145,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-5", name: "The Far Bank", type: "development",
+    id: "7-5", name: "The Far Bank", type: "development",
     hint: "Not every light wishes you well.",
     discovery: "The light behind you keeps you afloat (this VYSE IS FLOAT), and VYSE IS ECHO carries it a few steps after a night beam cuts it. But a yellow crystal on the far bank shines back along the river: this VYSE PULSES FLOAT. Yellow says IS on even turns and IS NOT on odd ones, and its IS NOT strips your float, echo or no echo, so wherever the yellow can see you, you drown at the end of an odd turn. Darkness is your shield: a night beam between you and the far bank hides you from it. The loose tablet starts corking the second night beam; let the sleeper shove it off so that darkness falls across the river, then go back to the first night beam and cross on the sleeper's slow rhythm. Past the shield the yellow finds you again, so step onto the last stretch of water on an even turn, when the pulse holds you up, and onto the bank before the odd one. A rock named I would move on every key and could never keep the sleeper's time.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "SLEEPER IS I", "VYSE IS ECHO"],
@@ -168,7 +168,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-n10", name: "The Mourner", type: "lesson",
+    id: "7-n10", name: "The Mourner", type: "lesson",
     newRules: ["filter"],
     hint: "The yellow light already stops it on every other beat.",
     discovery: "The carving walks the mourner. The yellow light's IS NOT half holds it still on every other beat. Cyan glass keeps only the green, so STATUE IS NOT WALK shines on every beat and beats the carving: the mourner stops. The red beam has no green or blue in it, so the same glass laid across it cuts STAIR IS UP. A body standing in the yellow cuts the sentence, so the carving walks it on every beat. The glass is the brake, your body the release: let it walk into the first fire and step out of the light, cross in its shadow, then release it from below, where the mirror bends the same light down to you, until it stands in the second fire.",
@@ -202,7 +202,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-n2", name: "The Night Porters", type: "development",
+    id: "7-n2", name: "The Night Porters", type: "development",
     newRules: ["sleeperLight"],
     hint: "The lamp hurries those it touches.",
     discovery: "A sleeper in lamplight moves every turn; in the dark, only every other turn. Two sleepers walk single file through the lamp's line, so the lit one gains on the one behind it. Choose when they are lit, and set the gap between them so that both cork the night beams on the same beat.",
@@ -235,7 +235,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-n5", name: "The Sentinel", type: "development",
+    id: "7-n5", name: "The Sentinel", type: "development",
     newRules: ["watch", "sleeperLight"],
     hint: "A glance takes less than a stare.",
     discovery: "Here every crystal is alive (CRYSTAL IS I), so the watching Eye turns toward the nearest living thing, and its fire burns the first living thing on the line it faces. The door's crystal stands on the Eye's south-east line with your own name, VYSE IS I, right behind it. Let the sleeper look in for a single beat: step it into the Eye's sight on a beat when the lamp will let it step straight back. The Eye glances, burns the door's crystal, and turns away before it reaches yours. Then stand on the Eye's other line, in front of the crystal that says STAIR IS UP, and walk the sleeper into the Eye's sight for good. It stares, burns your name, and you stand there with no name. Your keys still move the sleeper, and when the stair's crystal is the nearest living thing, the Eye turns on it and its fire breaks on your body. While it stares at you, slip the sleeper across the line it has left and onto the stair.",
@@ -273,7 +273,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-n4", name: "The Hunting Gallery", type: "development",
+    id: "7-n4", name: "The Hunting Gallery", type: "development",
     newRules: ["fair", "filter"],
     hint: "Open the door before you need it.",
     discovery: "The west cat chases the beetle down the gallery and bats it along, and the beetle shoves the cyan pane ahead of it. Glass does not stop a sentence, it changes its verb: where the pane crosses the red STAIR IS UP the stair goes dead for a turn, and where it crosses the yellow WATER PULSES DEVOURS the river holds still (IS NOT) for a turn, but the herd rolls on to the east door, and when the pane cuts DOOR IS SHUT the door (an ECHO thing) opens three turns later; the east cat cannot get past the pane and the two cats sit frozen with the pane in the wrong place. Two cats batting one beetle from both sides cancel each other for good. So cut the door's sentence yourself, three turns ahead, so that the east cat steps into the doorway just as the pane reaches the yellow beam: the cats freeze nose to nose with the glass in the beam and the cat holding its door open, the river is calm for good and you cross.",
@@ -311,7 +311,7 @@ export const FLOOR6: LevelDef[] = [
     },
   },
   {
-    id: "6-6", name: "The Long Night", type: "exam", exam: true,
+    id: "7-6", name: "The Long Night", type: "exam", exam: true,
     hint: "Not every step is yours to take.",
     discovery: "The loose night crystal beside you casts its darkness onto your own hex, so the light that keeps you afloat (this VYSE IS FLOAT) cannot name you until the sleeper shoves the crystal away east. Wherever it stands in the gallery its darkness falls across the river, except over the one gap in the grille, where a wall swallows it; on the way, its body briefly corks the fixed night beam. Park it there, bring the sleeper back to the fixed beam, and cross on the sleeper's rhythm with VYSE IS ECHO carrying you between its beats. The stair is watched by a green guard: this VYSE IS NOT I, and green beats your echo. Step onto the stair anyway. You freeze, but your keys still wake the sleeper on its beats, and it shoves the crystal on until the darkness falls on the guard's own I tablet. The green sentence breaks, VYSE IS I returns, and you win. A rock named I would move on every key and could never keep the sleeper's time.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "SLEEPER IS I", "VYSE IS ECHO"],

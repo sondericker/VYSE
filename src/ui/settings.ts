@@ -4,7 +4,7 @@ import { audio } from "../audio/audio";
 import { resetSave, save, SaveData, setSolved, storeSave } from "../save";
 import { SHORTEST } from "../../tests/shortest";
 import { bar, Menu, MenuItem } from "./common";
-import { TIERS, gates, floorNo, shownId } from "../levels";
+import { TIERS, gates, floorNo } from "../levels";
 import { PADDLES, first, paddle, restoreDefaults } from "../input";
 import { BindPage } from "./controls";
 import { LANGS, everyLang, lang, t, tk } from "../i18n";
@@ -173,7 +173,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
     { label: tk("Back"), select: () => developer(4) },
   ], index);
   const goRoom = (f: (typeof TIERS)[number], at: number) => show(`${f.n === 9 ? "The Apex" : "Floor " + floorNo(f.n)}`, [
-    ...f.rooms.map((r) => ({ label: `${shownId(r.id)}  ${r.name}`, select: () => { import("./play").then((m) => app.go(new m.PlayScene(r))); } })),
+    ...f.rooms.map((r) => ({ label: `${r.id}  ${r.name}`, select: () => { import("./play").then((m) => app.go(new m.PlayScene(r))); } })),
     { label: tk("Back"), select: () => goFloor(at) },
   ]);
   // every action can be rebound, on the keyboard and on a controller, on pages of their own (see controls.ts)

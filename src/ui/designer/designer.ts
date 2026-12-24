@@ -9,7 +9,7 @@ import { LevelDef, buildState, sealMap, trimMap } from "../../core/level";
 import { RULES } from "../../core/rules";
 import { Event, Input, State, clone, step } from "../../core/sim";
 import { NOUNS, SIGNS, VERB, isSign } from "../../core/words";
-import { TIERS, tierOf, floorNo, shownId } from "../../levels";
+import { TIERS, tierOf, floorNo } from "../../levels";
 import { RoomView, drawClause, clauseWidth, inForce } from "../../render/room";
 import { hexPath } from "../../render/pieces";
 import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, TEAL, rgba } from "../../render/theme";
@@ -30,11 +30,20 @@ import { Entry, FieldId, GROUPS, PALETTE, colorsFor, fieldsFor, kindLabel } from
 import type { SolveSays } from "./solve.worker";
 import { PadBtn, PadReader, padName } from "./pad";
 
+import { IDS, renumber } from "../../ids";
+
 const STORE = "vyse.designer.v1";
 interface Saved { d: Draft; at: number; file?: string | null }
-interface Store { drafts: Record<string, Saved>; last?: string }
-const loadStore = (): Store => { try { return { drafts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") }; } catch { return { drafts: {} }; } };
-const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* full or private: drafts live only in memory */ } };
+interface Store { drafts: Record<string, Saved>; last?: string; ids?: number }
+const loadStore = (): Store => {
+  try {
+    const s: Store = { drafts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") };
+    // drafts kept with the old room codes (floors from 0) take the codes of now
+    if ((s.ids ?? 1) < IDS) for (const v of Object.values(s.drafts)) { v.d.id = renumber(v.d.id); if (v.d.origin) v.d.origin = renumber(v.d.origin); }
+    return s;
+  } catch { return { drafts: {} }; }
+};
+const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify({ ...s, ids: IDS })); } catch { /* full or private: drafts live only in memory */ } };
 
 interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string>; saveAs?(name: string, text: string): Promise<string | null>; openAny?(): Promise<{ path: string; text: string } | null>; opened?(): Promise<{ path: string; text: string } | null>; onOpen?(fn: (f: { path: string; text: string }) => void): void }
 const roomsApi = (): RoomsApi | null => (window as any).vyse?.rooms ?? null;
@@ -1010,7 +1019,7 @@ export class DesignerScene implements Scene, Host {
     for (const t of TIERS) {
       if (!t.rooms.length) continue;
       rows.push({ label: `Floor ${t.n === 9 ? "F" : floorNo(t.n)} · ${t.name}`, head: true, open: () => {} });
-      for (const r of t.rooms) rows.push({ label: `${shownId(r.id)}   ${r.name}`, sub: r.type ?? "", open: () => this.openBuilt(r) });
+      for (const r of t.rooms) rows.push({ label: `${r.id}   ${r.name}`, sub: r.type ?? "", open: () => this.openBuilt(r) });
     }
     this.listRows = rows;
     this.listAt = Math.max(0, Math.min(this.listAt, rows.length - 1));

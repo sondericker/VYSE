@@ -5,7 +5,7 @@ import { LevelDef } from "../core/level";
 // Rings throw what slides into them out of their twin, still sliding.
 export const FLOOR5: LevelDef[] = [
   {
-    id: "5-1", name: "The Choir", type: "lesson", first: true,
+    id: "6-1", name: "The Choir", type: "lesson", first: true,
     hint: "What sings together can be silenced together.",
     discovery: "A clear crystal speaks in the colour of the plain light that reaches it, and colours add: red and blue make magenta, GIVES. VYSE GIVES ICE makes every ice block slide with each of your steps. Stand in the blue light and the crystal turns red and says nothing, so the ice stops; let the red light be blocked and it turns blue, VYSE BECOMES ICE. The stair stands in the red light, so the choir must be silenced for good, with an ice block left in the blue light, before you step on it.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -31,7 +31,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-2", name: "The Watchman", type: "development",
+    id: "6-2", name: "The Watchman", type: "development",
     hint: "Listen before you step.",
     discovery: "The choir (VYSE GIVES ICE) gets its blue light across a sealed lane where a jackal paces. Every fourth turn the jackal stands in the blue light and the crystal falls silent for one beat, so the ice keeps still on that step and slides on every other. You cannot reach the blue light yourself: the jackal's beat is the only clutch. Build the floes with the ice in time with the beat, cross, and step onto the stair (which stands in the red light) on a silent beat, or you become ice.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -57,7 +57,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-n3", name: "The Ice House", type: "development",
+    id: "6-n3", name: "The Ice House", type: "development",
     newRules: ["caught", "condense"],
     hint: "What holds the light holds the water.",
     discovery: "A lamp's light stops at the first ice or fog it meets, and whatever catches it glows and wakes the sleeping crystal beside it. The lit lock ice wakes ICE IS NOT PUSH: stand in its beam so your own shadow falls on it, then push it into the lake. The fog both hides the stair's light and keeps the lake calm, so it must be condensed last: carry the far ice to the end of the gallery while the fog still stands, cross back, and slide the near ice into the fog from the near side.",
@@ -89,7 +89,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-3", name: "The Far Shore", type: "development",
+    id: "6-3", name: "The Far Shore", type: "development",
     hint: "The lake is only far from you.",
     discovery: "One blue lamp, split by a prism, sings in two crystals: with the red it wakes the choir (VYSE GIVES ICE, every ice slides with your steps), and on the far shore it mutes the stair (STAIR GIVES UP says nothing). An ice parked in the blue light silences the choir and wakes the stair at once, so you can walk without tilting. Pushed into the ring by hand, an ice comes out of the far ring still sliding and stops there against the wall; wake the choir and your own steps tip it into the lake. The ice that slides over the last floe onto the stair stands in the blue light itself: the stair speaks, the ice is I, and it wins for you. You never cross.",
     carved: ["VYSE IS I", "WATER IS DEVOURS"],
@@ -122,7 +122,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-4", name: "The Winter Ford", type: "development",
+    id: "6-4", name: "The Winter Ford", type: "development",
     hint: "Every stone wants to sink.",
     discovery: "ROCK IS COLD (red only: the crystal is clear, and an ice block stands in the blue light). A cold rock pushed onto water freezes the water under it and around it, so it rides on the ice it makes; pushed again it slides over its own floes to the next open water, two hexes a push. Follow it and you slide until its back stops you: the stone is your icebreaker and your brake. But a rock that comes to rest in the red light cuts the light it is cold by, so it sinks there and becomes a hex of land, the one place on the lake where you can stop. The ice by the blue lamp is a decoy: push it into the lake and the blue light mixes the crystal to magenta, ROCK GIVES COLD says nothing, and the stones only sink.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "ROCK IS PUSH"],
@@ -148,7 +148,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-n5", name: "The Slow Match", type: "development",
+    id: "6-n5", name: "The Slow Match", type: "development",
     newRules: ["cinder", "thaw", "skating"],
     hint: "Light the long way round.",
     discovery: "A fuse of crates runs round the room to the ice that stands in the stair's sentence, but one crate is missing, at the top of a frozen lane. A burning coal can't go up the lane (it melts the ice ahead of it and drowns), but a coal drowned in the pool stays as a cinder, which skates up the lane into the gap; when the fire reaches the gap it lights the cinder again and the fire runs on to the ice. The fire also thaws the lane's top floe as it passes, so light the far end of the fuse first, then drown the coal and send its ember up the short way before the fire gets there the long way.",
@@ -172,7 +172,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-5", name: "The Scriptorium", type: "twist",
+    id: "6-5", name: "The Scriptorium", type: "twist",
     hint: "Your name is not where you are.",
     discovery: "TABLET IS I: the keys move the words, not you. You walk only while your name stands in the second crystal's light, and the stair is only a stair while UP stands in the third crystal's light, but every key moves both words at once. Line them both up where the walls hold them, walk as far as the words allow, and then let the I word fall into the gap: TABLET IS I is gone, the words stay where they are, and you walk on alone. Drop it a step too early and the words are stranded wrong.",
     carved: [],
@@ -202,7 +202,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-n1", name: "The Envoy", type: "development",
+    id: "6-n1", name: "The Envoy", type: "development",
     newRules: ["watch", "thaw", "waterClock"],
     hint: "It always turns the shorter way.",
     discovery: "The Eye turns one notch a turn toward the nearest I, the shorter way, and its fire melts the first ice it meets: both ice blocks on the plates sit in its path, so any turn through east or west shuts the gate in the stair's sentence. To make it look north-east at the ice in the sentence, you must lead it the long way round, through the west, with the scarab, and first walk a spare ice into the western line so that it melts instead of the plate's. Your own body on the scarab's sentence is the clutch: stand in the line to hold the scarab still and keep the Eye on you, step out to let the scarab move on.",
@@ -234,7 +234,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-6", name: "The Loom", type: "development",
+    id: "6-6", name: "The Loom", type: "development",
     hint: "Light has more to say than you hear.",
     discovery: "A splitting prism fans the white lamp into red, green and blue, and a clear crystal says whatever colour reaches it. Red on the upper crystal: ROCK IS PUSH. Blue on the lower one: ROCK BECOMES STAIR, every rock, for good. The obvious first push sets the prism where the blue strikes at once: both rocks turn to stairs, the rock behind the grille no longer shades the last crystal, the green reaches it and VYSE IS NOT I. So first move the loose rock into the row (red, with the prism further east), then push the prism back west along the row yourself: when the blue speaks your own body is the shade that keeps the green away, and you walk along the green light onto the new stair.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
@@ -266,7 +266,7 @@ export const FLOOR5: LevelDef[] = [
     },
   },
   {
-    id: "5-7", name: "The Crystal Heart", type: "exam", exam: true,
+    id: "6-7", name: "The Crystal Heart", type: "exam", exam: true,
     hint: "Every door is also a window.",
     discovery: "The blue light reaches the choir through the ring pair, so anything standing in either ring silences it. You start on the far shore beside the far ring, which holds an ice: pushing it into the river frees the ring, wakes the choir and carries you through to the near room. From the far shore your steps still tilt the room's ice, so you work it by remote control, going back and forth through the rings (each passage silences the choir for a moment). The stair stands in the red light, so you can only take it once the choir is silent for good, and nothing can stand in the blue light on your side. The seal: a ring will not take you while its twin is occupied. Step onto the far ring at the very moment an ice slides into the near ring, and you both stop where you are: the ice holds the near ring shut, the choir falls silent for good, and the floes carry you to the stair.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
