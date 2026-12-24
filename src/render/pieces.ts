@@ -342,14 +342,8 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
         for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; rim[i ? "lineTo" : "moveTo"](Math.cos(a) * R * 0.84, Math.sin(a) * R * 0.84); }
         rim.closePath(); c.strokeStyle = "rgba(246,226,186,0.75)"; c.lineWidth = lw * 0.55; c.stroke(rim);
         // the hand, palm out, fingers up
-        const hand = new Path2D(), k = R * 0.62;
-        const fing = (x: number, top: number, wd: number) => hand.roundRect((x - wd / 2) * k, top * k, wd * k, (0.15 - top) * k, (wd / 2) * k);
-        fing(-0.33, -0.62, 0.2); fing(-0.11, -0.78, 0.2); fing(0.11, -0.74, 0.2); fing(0.32, -0.55, 0.19);
-        hand.roundRect(-0.44 * k, -0.08 * k, 0.86 * k, 0.78 * k, 0.24 * k);
-        // the thumb, out to the side
-        const thumb = new Path2D(); thumb.roundRect(-0.09 * k, -0.42 * k, 0.19 * k, 0.5 * k, 0.095 * k);
-        c.save(); c.translate(-0.42 * k, 0.28 * k); c.rotate(-0.7); shape(c, thumb, "#f1e2c0", lw * 0.55); c.restore();
-        shape(c, hand, "#f1e2c0", lw * 0.55);
+        const k = R * 0.62, [hand, thumb] = stopHand(k);
+        shape(c, thumb, "#f1e2c0", lw * 0.55); shape(c, hand, "#f1e2c0", lw * 0.55);
         // the creases of the palm
         c.strokeStyle = "rgba(120,60,30,0.45)"; c.lineWidth = lw * 0.4; c.beginPath(); c.moveTo(-0.3 * k, 0.2 * k); c.quadraticCurveTo(0, 0.1 * k, 0.3 * k, 0.16 * k); c.stroke();
         c.restore();
@@ -532,8 +526,34 @@ function ink(c: C, g: string) {
   return m;
 }
 /** A sign, as a hieroglyph (or, for the ship's own words, a drawn mark), inked with a full brush and fitted inside a square of `size`. */
+/** The raised hand of the stop sign, palm out, fingers up, centred on (0, 0) at scale k: the palm and fingers, then the thumb. */
+function stopHand(k: number): [Path2D, Path2D] {
+  const hand = new Path2D();
+  const fing = (x: number, top: number, wd: number) => hand.roundRect((x - wd / 2) * k, top * k, wd * k, (0.15 - top) * k, (wd / 2) * k);
+  fing(-0.33, -0.62, 0.2); fing(-0.11, -0.78, 0.2); fing(0.11, -0.74, 0.2); fing(0.32, -0.55, 0.19);
+  hand.roundRect(-0.44 * k, -0.08 * k, 0.86 * k, 0.78 * k, 0.24 * k);
+  // the thumb, out to the side: drawn turned, about the base of the palm
+  const thumb = new Path2D(), a = -0.7, cx = -0.42 * k, cy = 0.28 * k, ca = Math.cos(a), sa = Math.sin(a);
+  const m = new DOMMatrix([ca, sa, -sa, ca, cx, cy]), t0 = new Path2D(); t0.roundRect(-0.09 * k, -0.42 * k, 0.19 * k, 0.5 * k, 0.095 * k);
+  thumb.addPath(t0, m);
+  return [hand, thumb];
+}
+/** A flat hexagon of radius r about (x, y), a corner at the top. */
+function hexAt(x: number, y: number, r: number): Path2D {
+  const h = new Path2D();
+  for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; h[i ? "lineTo" : "moveTo"](x + Math.cos(a) * r, y + Math.sin(a) * r); }
+  h.closePath(); return h;
+}
+
 export function drawSign(c: C, s: Sign, x: number, y: number, size: number, fill: string) {
   c.save(); c.fillStyle = c.strokeStyle = fill; c.lineCap = c.lineJoin = "round";
+  if (s === "STOP") {
+    // go no further: a raised hand in a hexagon, the same sign that bars a stair
+    c.lineWidth = Math.max(1.2, size * 0.075); c.stroke(hexAt(x, y, size * 0.44));
+    const [hand, thumb] = stopHand(size * 0.36);
+    c.translate(x + size * 0.01, y - size * 0.02); c.fill(hand); c.fill(thumb);
+    c.restore(); return;
+  }
   const g = GLYPH[s];
   if (g) {
     const m = ink(c, g), px = size * m.k; c.font = `${px}px ${FONT_HIERO}`; c.textAlign = "center"; c.textBaseline = "alphabetic";
