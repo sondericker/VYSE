@@ -7,6 +7,7 @@ import { TIERS, Tier, roomOpen, tierOpen } from "../levels";
 import { drawEnt } from "../render/sprites";
 import { hallLife } from "../render/critters/scenes";
 import { hallMural, stairGuardian } from "../render/mural";
+import { wedgeArt } from "./mapart";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, mixHex, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
 import { arrows, first } from "../input";
@@ -677,6 +678,8 @@ export class MapScene implements Scene {
         c.restore();
         c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
       }
+      // where the walls lean out, the wedges of wall past the painting have paintings of their own (src/ui/mapart.ts)
+      if (lean) wedgeArt(c, { n: tier.n, alien: A, half, wide: bh, stair: st0 && inward(tier.n) ? st0.xBot : 0, wall: pal.wall }, X(0), my, u, this.paintU, now, here ? 0.92 : 0.8);
     }
 
     // the lintel band over the painted frieze

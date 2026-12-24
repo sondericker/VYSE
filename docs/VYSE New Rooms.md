@@ -6,6 +6,7 @@
 |---|---|---|---|---|
 | 2-n1 | The Granary | Floor 2, chamber 6 (after 2-5) | cat | 39 |
 | 3-n1 | The Lumber Wharf | Floor 3, chamber 7 (after 3-6) | float, croc | 40 |
+| 4-n1 | The Mooring | Floor 4, chamber 9 (after 4-8) | sun, cat | 27 |
 | 5-n3 | The Ice House | Floor 5, chamber 3 (after 5-2) | caught, condense | 32 |
 | 5-n5 | The Slow Match | Floor 5, chamber 6 (after 5-4) | cinder, thaw, skating | 37 |
 | 5-n1 | The Envoy | Floor 5, chamber 8 (after 5-5) | watch, thaw, waterClock | 26 |

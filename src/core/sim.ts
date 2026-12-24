@@ -848,7 +848,7 @@ function intents(s: State, ev: Event[], moved: Map<Ent, Dir>): Mover[] {
       const ahead = landing(s, e.x, e.y, e.dir), d = (ahead && wet(s, ahead.x, ahead.y) ? e.dir : turn(e.dir, 3)) as Dir;
       const to = has(e, Q.DEVOURS) ? landing(s, e.x, e.y, d) : undefined;
       const food = to && wet(s, to.x, to.y) ? s.ents.filter((o) => !o.dead && o !== e && o.x === to.x && o.y === to.y && o.kind !== "croc"
-        && !(isFlat(o) && o.kind !== "sand") && !has(o, Q.FLOAT)) : [];
+        && !(isFlat(o) && o.kind !== "sand") && !has(o, Q.FLOAT) && !has(o, Q.HOT)) : [];
       if (food.length) {
         for (const o of food) o.dead = true;
         const room = canMove(s, e, d, false);
@@ -1054,7 +1054,12 @@ function heat(s: State, ev: Event[]): void {
       if (o.kind === "ice" || o.kind === "floe") change(o, "water", ev);
       else if (o.kind === "wood") change(o, "coal", ev);
       else if (o.kind === "brazier" && !o.burning) { o.burning = true; ev.push({ t: "change", id: o.id, x: o.x, y: o.y, from: "brazier", to: "brazier" }); }
-      else if (o.kind === "coal" && o.out && !quenched.has(o)) { o.out = undefined; ev.push({ t: "change", id: o.id, x: o.x, y: o.y, from: "coal", to: "coal" }); fired("cinder"); }
+      else if (o.kind === "coal" && o.out && !quenched.has(o)) {
+        // a cinder warmed where it lies in water flares, hisses the water to steam and goes out again
+        const w = entsAt(s, o.x, o.y).find((q) => q.kind === "water");
+        if (w) { change(w, "steam", ev); ev.push({ t: "change", id: o.id, x: o.x, y: o.y, from: "coal", to: "coal" }); fired("cinder"); continue; }
+        o.out = undefined; ev.push({ t: "change", id: o.id, x: o.x, y: o.y, from: "coal", to: "coal" }); fired("cinder");
+      }
       else if (RULES.glass && o.kind === "sand") { change(o, "glass", ev); fired("glass"); }
     } else if (chill[i] && o.kind === "water") change(o, "floe", ev);
     else if (RULES.condense && chill[i] && o.kind === "steam") { change(o, "water", ev); fired("condense"); }
@@ -1107,7 +1112,8 @@ function effects(s: State, ev: Event[]): void {
       let fed = false;
       for (const b of here) {
         if (b.dead || b === a || (isFlat(b) && b.kind !== "sand" && b.kind !== "stair")) continue;
-        if (b.kind === "croc" && a.kind !== "croc") continue;   // the river does not eat its crocodile
+        if (b.kind === "croc") continue;   // the river does not eat its crocodile, nor one crocodile another
+        if (a.kind === "croc" && has(b, Q.HOT)) continue;   // and no crocodile takes a burning coal
         if (has(b, Q.FLOAT)) { if (b.kind === "wood" && !(b.given & Q.FLOAT)) fired("float"); continue; }
         kill(b, "devour", ev);
         fed = true;
