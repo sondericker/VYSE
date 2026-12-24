@@ -23,11 +23,11 @@ handed over to be placed in the pyramid. The designer never writes into the game
 ```json
 {
   "format": "vyse-room",
-  "version": 1,
-  "room": { "id": "1-1", "name": "The Antechamber", "map": ["#####", "#@.>#", "#####"], "legend": {}, "carved": ["VYSE IS I", "STAIR IS UP"] },
+  "version": 2,
+  "room": { "id": "2-1", "name": "The Antechamber", "map": ["#####", "#@.>#", "#####"], "legend": {}, "carved": ["VYSE IS I", "STAIR IS UP"] },
   "artPreview": 1,
   "floorLaw": [],
-  "source": "1-1",
+  "source": "2-1",
   "notes": "Free text.",
   "solve": { "solvable": true, "moves": 14, "moveList": ["E", "E", "SE"], "states": 5321, "richness": 3, "capped": false, "at": "2026-12-23T10:00:00.000Z" },
   "created": "2026-12-23T09:00:00.000Z",
@@ -38,9 +38,9 @@ handed over to be placed in the pyramid. The designer never writes into the game
 | Field | What it is |
 | --- | --- |
 | `format` | Always `"vyse-room"`. This is how the designer recognises the file. |
-| `version` | The file layout's version, now `1`. A newer designer may add fields; an older one refuses a file whose version is higher than its own. |
+| `version` | The file layout's version, now `2`. A newer designer may add fields; an older one refuses a file whose version is higher than its own. Version 2 (24 December 2026): room codes count floors from 1, as the game shows them (`1-5` is the fifth room of Floor 1). A version 1 file's codes (`room.id`, `source`) counted from 0 and are moved over when it opens (`0-5` becomes `1-5`). |
 | `room` | The room itself: a `LevelDef` exactly as in `src/levels/floorN.ts` (`id`, `name`, `map`, `legend`, `carved`, `mural`, `hint`, `discovery`, `type`, `first`, `required`, `exam`, `mapRoom`, `rail`, `every`). The map and legend use the same letters as the game's rooms. Carvings with `@x,y` are floor inlays. |
-| `artPreview` | The floor (0–9, 9 being the Apex) whose stone and art the room was shown in while it was designed. **A preview only.** It does not say where the room goes: it can be switched at any time in the designer (Q / E, or the Art row), and the art will usually be set again when the room is placed in the pyramid. |
+| `artPreview` | The floor, counted from 0 inside the file (0 is Floor 1, 8 is Floor 9, 9 the Apex), whose stone and art the room was shown in while it was designed. **A preview only.** It does not say where the room goes: it can be switched at any time in the designer (Q / E, or the Art row), and the art will usually be set again when the room is placed in the pyramid. |
 | `floorLaw` | White sentences that hold on the room's floor (as `LAW` in `tests/shortest.ts`), such as `"SAND MUST WALK"`. Empty for most rooms. |
 | `source` | The id of the game room it was started from (`"4-3"`), or `null` for a room made from nothing. The game's room is not changed. |
 | `notes` | The designer's own notes: ideas, where you would like it placed, what it teaches. Free text. |
