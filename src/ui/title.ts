@@ -1070,7 +1070,9 @@ export class TitleScene implements Scene {
       const n = this.menu.items.length;
       const headH = this.menu.title ? u * 76 : 0;
       // a long page closes its lines up rather than run off the foot of the screen
-      const step = this.menu.title ? fitStep(n, h - u * 150 - headH, u * 42, u) : u * 42;
+      // the main menu keeps to the sand below the pyramid's foot, closing its lines up when there are many
+      const foot = h - u * 46 - app.safe.b, ground = G.base + u * 34;
+      const step = this.menu.title ? fitStep(n, h - u * 150 - headH, u * 42, u) : Math.max(u * 26, fitStep(n, foot - ground, u * 42, u));
       let top: number;
       if (this.menu.title) {
         // a page of its own: a plate over the middle of the picture, rising over the title when the page is long
@@ -1080,7 +1082,7 @@ export class TitleScene implements Scene {
         const half = Math.max(u * 290, this.menu.extent + u * 60);
         c.fillStyle = `rgba(4,5,11,${0.4 * a3})`; c.fillRect(0, 0, w, h);
         panel(c, cx - half, top - u * 52, half * 2, hgt + u * 96, u, a3);
-      } else top = h - u * 46 - app.safe.b - (n - 1) * step + (1 - a3) * u * 10;
+      } else top = foot - (n - 1) * step + (1 - a3) * u * 10;
       c.globalAlpha = a3;
       this.menu.draw(c, cx, top, u, now, dt, step);
       c.globalAlpha = a3;
