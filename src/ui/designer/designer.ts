@@ -18,8 +18,7 @@ import { C, Scene, body, diamond, drawSky, fit, goldFill, keyHints, ornament, pa
 import { PlayScene } from "../play";
 import { behaviorFor } from "./behaviors";
 import { ALL_LEVELS } from "../../levels";
-import { markRoom, save as progress, setSolved } from "../../save";
-import { SHORTEST } from "../../../tests/shortest";
+import { markRoom, setSolved } from "../../save";
 import { isUpdated, updateRoom } from "../../localrooms";
 import { Host, closeSheet, downloadText, openAbout, openChoice, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
 import { drawPiece, drawTile, iconOf } from "./icons";
@@ -1359,14 +1358,6 @@ export class DesignerScene implements Scene, Host {
     if (this.replay) add("Back to editing", () => this.closeReplay(), { note: padName("B") });
     add("Play the room", () => this.play(), { note: "the game itself" });
     if (this.gameRoom()) add("Update room in game…", () => this.toGame(), { note: `room ${this.d.origin}: update it, or play it as it is` });
-    { const game = this.gameRoom();
-      if (game && game in progress.solved) add("Mark the room unsolved", () => { setSolved(game, null); this.toast(`Room ${shownId(game)} is unsolved in the game again.`); }, { note: `best ${progress.solved[game]} moves` });
-      else add("Mark the room solved", () => {
-        if (!game) return;
-        const moves = this.result?.solvable ? this.result.moves : null;
-        setSolved(game, moves ?? SHORTEST[game] ?? 0);
-        this.toast(`Room ${shownId(game)} is marked solved in the game.`, true);
-      }, { dim: !game, note: game ? `room ${shownId(game)}, in the game` : "only a game room" }); }
     add("Solve", () => this.solve(), { note: "the shortest way" });
     if (this.kept && !this.replay) add("Step through the solution", () => this.openReplay());
     if (this.result && this.result.solvable === null) { const st = this.result.states; add("Search 4× deeper", () => this.solve(Math.min(40_000_000, st * 4))); }

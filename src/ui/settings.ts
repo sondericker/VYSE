@@ -1,7 +1,8 @@
 // The settings: one menu whose lines change as you walk between its pages.
 import { app } from "../app";
 import { audio } from "../audio/audio";
-import { resetSave, save, SaveData, storeSave } from "../save";
+import { resetSave, save, SaveData, setSolved, storeSave } from "../save";
+import { SHORTEST } from "../../tests/shortest";
 import { bar, Menu, MenuItem } from "./common";
 import { TIERS, gates, floorNo, shownId } from "../levels";
 import { PADDLES, first, paddle, restoreDefaults } from "../input";
@@ -148,6 +149,18 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
     { label: "Go to room", select: () => goFloor() },
     flag("Unlock every room", "openAll", () => { gates.open = !!save.openAll; }),
     flag("Show every notebook entry", "devNotebook"),
+    // the room being played, solved or not in the save (a fresh mark takes the room's shortest)
+    {
+      label: "Current room solved",
+      value: () => { const d = roomHere(); return !d ? "Not in a room" : d.id in save.solved ? t("On") : t("Off"); },
+      adjust: () => {
+        const d = roomHere();
+        if (!d) { audio.sfx("off"); return; }
+        const on = !(d.id in save.solved);
+        setSolved(d.id, on ? SHORTEST[d.id] ?? 0 : null);
+        audio.sfx(on ? "on" : "off");
+      },
+    },
     {
       label: "Mark new-rule rooms on the map", value: () => (save.devMarks !== false ? t("On") : t("Off")),
       adjust: () => { save.devMarks = save.devMarks === false; storeSave(); audio.sfx(save.devMarks ? "on" : "off"); },
