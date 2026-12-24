@@ -1174,7 +1174,7 @@ export class MapScene implements Scene {
     const fresh = newRules(def);
     if (fresh.length) {
       // (dev builds) what is new in the chosen room, after its state, with the gem its door wears
-      const gx = tx + slide + nw + u * 20 + Math.min(c.measureText(state).width, w) + u * 22, line = "NEW RULES  ·  " + fresh.join(", ").toUpperCase();
+      const gx = tx + slide + nw + u * 20 + Math.min(c.measureText(state).width, w) + u * 22, line = "NEW RULES  ·  " + fresh.map((r) => r.replace(/([a-z])([A-Z])/g, "$1 $2")).join(", ").toUpperCase();
       c.fillStyle = TEAL; diamond(c, gx, sy + u * 56, u * 3.6, 1.25); c.fill();
       c.font = `600 ${u * 10}px ${FONT_DISPLAY}`; c.fillStyle = rgba(TEAL, 0.95);
       spacedLeft(c, line, gx + u * 10, sy + u * 57, u * 1.6 * fit(c, line, Math.max(u * 60, (narrow ? w - u * 30 : w - u * 230) - gx - u * 10), u * 1.6));

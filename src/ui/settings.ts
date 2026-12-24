@@ -156,7 +156,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
   ], index);
   // any room, played at once (as ?room= does on the dev server)
   const goFloor = (index = 0) => show("Go to room", [
-    ...TIERS.filter((f) => f.rooms.length).map((f, i) => ({ label: `${f.n === 9 ? "The Apex" : "Floor " + f.n} · ${f.name}`, select: () => goRoom(f, i) })),
+    ...TIERS.filter((f) => f.rooms.length).map((f, i) => ({ label: f.n === 9 ? f.name : `Floor ${f.n} · ${f.name}`, select: () => goRoom(f, i) })),
     { label: tk("Back"), select: () => developer(4) },
   ], index);
   const goRoom = (f: (typeof TIERS)[number], at: number) => show(`${f.n === 9 ? "The Apex" : "Floor " + f.n}`, [

@@ -155,7 +155,7 @@ export class Scrapbook {
       N(30, 526, 200, 32, -0.01, NOTE.sphinx, 15);
       K(350, 420, 200, 172, 0.02, 22, HEAD.rods, DATE.rods, BODY.rods);
       // the right page: the Third Pyramid, and what became of its king
-      K(600, 36, 216, 150, -0.02, 23, HEAD.sarc, DATE.four, BODY.sarc);
+      K(600, 64, 216, 122, -0.02, 23, HEAD.sarc, DATE.four, BODY.sarc);  // below the section headings, not over them
       P("chamber", 806, 128, 106, 0.045, "corners");
       P("sarcophagus", 596, 262, 170, 0.03, "tape");
       N(706, 240, 206, 50, 0.01, NOTE.south, 15);

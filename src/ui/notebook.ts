@@ -476,9 +476,11 @@ export class Notebook {
   /** The things met with: a grid of small pictures, and the one chosen drawn large, with what he made of it. */
   private drawItems(c: C, u: number, x0: number, y0: number, W: number, H: number, now: number, text: (s: string, x: number, y: number, size: number, col: string) => void) {
     const NOTE = new Map(ITEMS.map(([k, n, d]) => [k, [n, d]]));
+    // the rows close up a little once there are more things than the page holds at the full spacing
+    const rows = Math.ceil(this.items.length / ICOLS), pitch = Math.min(92, rows > 1 ? (H / u - 158) / (rows - 1) : 92);
     this.items.forEach((it, i) => {
-      const cx = x0 + W * 0.25 + ((i % ICOLS) - (ICOLS - 1) / 2) * u * 74, cy = y0 + u * 108 + Math.floor(i / ICOLS) * u * 92;
-      this.hits.push({ x: cx - u * 36, y: cy - u * 40, w: u * 72, h: u * 88, f: () => { this.j = i; audio.sfx("page"); } });
+      const cx = x0 + W * 0.25 + ((i % ICOLS) - (ICOLS - 1) / 2) * u * 74, cy = y0 + u * 108 + Math.floor(i / ICOLS) * u * pitch;
+      this.hits.push({ x: cx - u * 36, y: cy - u * 40, w: u * 72, h: u * Math.min(88, pitch), f: () => { this.j = i; audio.sfx("page"); } });
       if (i === this.j) { c.fillStyle = "rgba(184,69,47,0.14)"; c.beginPath(); c.arc(cx, cy, u * 35, 0, 6.283); c.fill(); c.strokeStyle = "rgba(184,69,47,0.6)"; c.lineWidth = u * 2; c.stroke(); }
       drawItem(c, it.e, cx, cy - u * 2, u * 46, now, true);
       const small = t(SHORT[it.kind] ?? NOTE.get(it.kind)![0]);
