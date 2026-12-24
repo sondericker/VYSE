@@ -12,7 +12,7 @@
 import { DIR_OF, Dir } from "./hex";
 import { RULES } from "./rules";
 import { Color, Kind, isNoun, isSign } from "./words";
-import { Carving, Ent, FLOOR, GRILLE, LINTEL, State, VOID, WALL, linger, settle } from "./sim";
+import { Carving, Ent, FLOOR, GRILLE, LINTEL, State, VOID, WALL, linger, settle, warmUp } from "./sim";
 
 export interface LevelDef {
   id: string;
@@ -159,6 +159,7 @@ export function buildState(def0: LevelDef, floorLaw: string[] = []): State {
     },
   };
   settle(s);
+  warmUp(s);   // what touches fire is already melted, boiled or lit
   linger(s);   // what the light says at the start already echoes
   return s;
 }

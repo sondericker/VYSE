@@ -1021,13 +1021,21 @@ function slide(s: State, e: Ent, dir: Dir, ev: Event[]): void {
   }
 }
 
+/** A room as it opens has already felt its fires (RULES.warmStart): one round of heat, before the first move. */
+export function warmUp(s: State): void {
+  if (!RULES.warmStart) return;
+  const ev: Event[] = [];
+  heat(s, ev, false);   // heat only: cold things freeze nothing until the first turn
+  if (ev.length) { effects(s, ev); settle(s); }
+}
+
 /** Hot things boil the water they stand in, melt ice, light braziers and set fire to wood. */
-function heat(s: State, ev: Event[]): void {
+function heat(s: State, ev: Event[], coldToo = true): void {
   const hot = s.ents.filter((e) => !e.dead && has(e, Q.HOT));
-  const cold = s.ents.filter((e) => !e.dead && has(e, Q.COLD));
+  const cold = coldToo ? s.ents.filter((e) => !e.dead && has(e, Q.COLD)) : [];
   const fire = s.segs.filter((g) => g.half === "fire" && g.n > 0);
-  const shade = (s.shadeQ & Q.HOT) !== 0, shadeCold = RULES.shadowCold && (s.shadeQ & Q.COLD) !== 0;
-  const lq = RULES.light && s.lit ? s.litQ ?? 0 : 0;
+  const shade = (s.shadeQ & Q.HOT) !== 0, shadeCold = coldToo && RULES.shadowCold && (s.shadeQ & Q.COLD) !== 0;
+  const lq = (RULES.light && s.lit ? s.litQ ?? 0 : 0) & (coldToo ? ~0 : ~Q.COLD);
   if (!hot.length && !cold.length && !fire.length && !shade && !shadeCold && !(lq & (Q.HOT | Q.COLD))) return;
   const warm = new Uint8Array(s.w * s.h), chill = new Uint8Array(s.w * s.h);
   for (const h of hot) for (const i of around(s, h.x, h.y)) warm[i] = 1;

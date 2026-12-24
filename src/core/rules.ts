@@ -20,6 +20,7 @@ export const RULES = {
   glass: true,        // heat fuses sand into glass, which is low, fixed and clear: a carving under it still holds
   resonance: true,    // a crystal's beam wakes a sleeping crystal of its own colour that it strikes
   croc: true,
+  warmStart: true,    // a room opens with its heat already done: what touches fire is melted, boiled or lit before the first move
   sealed: true,       // the room's rules are built of real tablets and crystals in walled alcoves under the room, not carved on a plaque         // the crocodile swims its water, eats what shares its hex, basks three turns when fed
 };
 export type RuleId = keyof typeof RULES;
