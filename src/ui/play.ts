@@ -17,7 +17,7 @@ import { Notebook, bookParam, meet } from "./notebook";
 import { rulesFresh } from "./rules";
 import { Examine, ExamineTarget } from "./examine";
 import { TouchPad, icon } from "./touch";
-import { Device, binds, short } from "../input";
+import { Device, binds, label, short } from "../input";
 
 /** Six ways: Q E, A D, Z X and the number pad. W and S, and the up and down arrows, zigzag straight up and down a column. */
 const MOVE: Record<string, Dir> = {
@@ -459,7 +459,7 @@ export class PlayScene implements Scene {
     c.fillText(`${upper(t("Moves"))}  ${this.moves}`, app.safe.l + u * 28, touch ? app.safe.t + u * 48 : h - u * 24);
     if (this.trial) {
       c.font = `600 ${u * 11}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.75); c.textAlign = "left";
-      c.fillText("DESIGNER TEST PLAY  ·  ESC FOR THE MENU", app.safe.l + u * 28, app.safe.t + u * 26);
+      c.fillText(`DESIGNER TEST PLAY  ·  ${app.input === "pad" ? label("b9") : "ESC"} FOR THE MENU`, app.safe.l + u * 28, app.safe.t + u * 26);
     }
     if (save.prompts) keycaps(c, prompts(app.input), w - u * 28, h - u * 24, u, w - u * 200);
 

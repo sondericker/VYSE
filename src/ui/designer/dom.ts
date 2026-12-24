@@ -7,6 +7,7 @@ import { Draft, ROOM_TYPES, carvingError } from "./model";
 import { save, setSolved } from "../../save";
 import { isUpdated, restoreRoom } from "../../localrooms";
 import { SHORTEST } from "../../../tests/shortest";
+import { padName } from "./pad";
 
 export interface Host {
   readonly draft: Draft;
@@ -85,6 +86,7 @@ function style() {
 .vd-root .vd-pf { outline: 2px solid #f0d48a !important; outline-offset: 2px; box-shadow: 0 0 14px rgba(240,212,138,0.55) !important; scroll-margin: 16px 0 64px; }
 .vd-padhint { position: sticky; bottom: -24px; margin: 14px -20px -24px; padding: 8px 16px; background: rgba(6,7,14,0.97);
   border-top: 1px solid rgba(240,212,138,0.25); font: 600 11px "Cinzel", serif; letter-spacing: 0.12em; color: rgba(206,194,166,0.85); }
+.vd-padhint.flat { position: static; margin: 14px -22px -20px; }
 .vd-padhint b { color: #f0d48a; border: 1px solid rgba(240,212,138,0.45); border-radius: 3px; padding: 1px 5px; margin: 0 4px 0 10px; font-weight: 600; }
 .vd-padhint b:first-child { margin-left: 0; }
 .vd-osk { position: fixed; z-index: 22; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(720px, 96vw); padding: 14px 16px; }
@@ -93,7 +95,11 @@ function style() {
 .vd-osk .line::after { content: "▏"; color: #f0d48a; }
 .vd-osk .keys { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
 .vd-osk .k { font: 600 14px "Cinzel", serif; color: #f0d48a; text-align: center; padding: 7px 0; border: 1px solid rgba(240,212,138,0.3); border-radius: 3px; background: rgba(240,212,138,0.05); cursor: pointer; }
-.vd-osk .k.wide { grid-column: span 2; font-size: 11px; letter-spacing: 0.1em; }
+.vd-osk .keys.wide { margin-top: 5px; }
+.vd-osk .k.wide { font-size: 11px; letter-spacing: 0.1em; }
+.vd-osk .say { margin-top: 10px; font: 600 11px "Cinzel", serif; letter-spacing: 0.12em; color: rgba(206,194,166,0.85); }
+.vd-osk .say b { color: #f0d48a; border: 1px solid rgba(240,212,138,0.45); border-radius: 3px; padding: 1px 5px; margin: 0 4px 0 10px; font-weight: 600; }
+.vd-osk .say b:first-child { margin-left: 0; }
 .vd-osk .k.on { background: rgba(240,212,138,0.3); color: #fff3cf; border-color: #f0d48a; box-shadow: 0 0 10px rgba(240,212,138,0.4); }
 .vd-osk .k.lit { color: #bff5ee; border-color: rgba(63,214,196,0.6); }
 .vd-pick { position: fixed; z-index: 22; padding: 6px; max-height: 50vh; min-width: 160px; }
@@ -277,7 +283,7 @@ export function openDetails(host: Host): { refresh: () => void } {
       box.onchange = () => { setSolved(game, box.checked ? (save.solved[game] ?? SHORTEST[game]) : null); };
       body.append(el("label", { class: "vd-check" }, box, game in save.solved ? `Solved (best ${save.solved[game]} moves)` : "Solved"));
       body.append(el("div", { class: "vd-note" }, isUpdated(game) ? "The game plays your updated version of this room." : "The game plays its own version of this room."));
-      const row = el("div", { class: "vd-row" }, button("Go to it in the game…", () => host.toGame(), "small"));
+      const row = el("div", { class: "vd-row" }, button("Update room in game…", () => host.toGame(), "small"));
       if (isUpdated(game)) row.append(button("Put back the game's own room", () => { restoreRoom(game); host.restored(game); render(); }, "small"));
       body.append(row);
     }
@@ -305,11 +311,13 @@ function carvingRow(text: string, set: (v: string | null) => void, d: Draft): HT
     raw.oninput = () => set(raw.value);
     return el("div", { class: "vd-row" }, raw, del);
   }
-  const noun = el("select", {}, ...NOUNS.map((n) => el("option", { selected: n === parts.noun }, n)));
-  const verb = el("select", {}, ...VERBS.map(([v, c]) => el("option", { selected: v === parts.verb, style: `color: ${BEAM[c]}` }, v)));
+  // in alphabetical order, to be found quickly
+  const abc = (xs: readonly string[]) => [...xs].sort((a, b) => a.localeCompare(b));
+  const noun = el("select", {}, ...abc(NOUNS).map((n) => el("option", { selected: n === parts.noun }, n)));
+  const verb = el("select", {}, ...[...VERBS].sort(([a], [b]) => a.localeCompare(b)).map(([v, c]) => el("option", { selected: v === parts.verb, style: `color: ${BEAM[c]}` }, v)));
   const obj = el("select", {},
-    el("optgroup", { label: "Signs" }, ...SIGNS.map((n) => el("option", { selected: n === parts.obj }, n))),
-    el("optgroup", { label: "Nouns" }, ...NOUNS.map((n) => el("option", { selected: n === parts.obj }, n))));
+    el("optgroup", { label: "Signs" }, ...abc(SIGNS).map((n) => el("option", { selected: n === parts.obj }, n))),
+    el("optgroup", { label: "Nouns" }, ...abc(NOUNS).map((n) => el("option", { selected: n === parts.obj }, n))));
   const at = el("input", { type: "text", value: parts.at ?? "", placeholder: "x,y", title: "A hex to cut it into the floor (x,y), or empty" });
   const paint = () => { verb.style.color = BEAM[VERBS.find(([v]) => v === verb.value)![1]]; };
   paint();
@@ -340,7 +348,7 @@ export function openExport(ts: string, note: string, done: () => void) {
   box.append(el("div", { class: "vd-h" }, "Copy as TypeScript"), button("Close", () => close(), "small vd-x"), said, area,
     el("div", { class: "vd-row", style: "justify-content: flex-end; margin-top: 12px" }, button("Copy", copy, "main")));
   copy();
-  area.focus(); area.setSelectionRange(0, 0);
+  area.focus(); area.setSelectionRange(0, 0); area.scrollTop = 0;
 }
 
 export function downloadText(name: string, text: string, type = "application/json") {
@@ -509,7 +517,7 @@ function ring(e: HTMLElement | null) {
   ringOf(e).scrollIntoView({ block: "nearest" });
 }
 /** The nearest field from the ring in a direction: rows first going up and down, the same row going sideways. */
-function nearest(from: HTMLElement, list: HTMLElement[], dir: string): HTMLElement | null {
+function nearest(from: HTMLElement, list: HTMLElement[], dir: string, loose = false): HTMLElement | null {
   const a = ringOf(from).getBoundingClientRect();
   const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
   let best: HTMLElement | null = null, bd = Infinity;
@@ -523,14 +531,18 @@ function nearest(from: HTMLElement, list: HTMLElement[], dir: string): HTMLEleme
       const dx = b.right < a.left ? a.left - b.right : b.left > a.right ? b.left - a.right : 0;
       d = Math.max(0, ahead) * 1 + dx * 0.4 + Math.abs(by - ay) * 0.2;
     } else {
-      const ahead = dir === "right" ? b.left - a.right : a.left - b.right;
-      if (ahead < -4) continue;
+      // (loose: another line, so only its middle need lie that way)
+      const ahead = loose ? (dir === "right" ? bx - ax : ax - bx) - 4 : dir === "right" ? b.left - a.right : a.left - b.right;
+      if (ahead < -4 || (loose && ahead <= 0)) continue;
       const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      if (overlap < Math.min(a.height, b.height) * 0.3) continue;
+      if (!loose && overlap < Math.min(a.height, b.height) * 0.3) continue;
+      if (loose && Math.abs(by - ay) > Math.max(a.height, b.height) * 2.5) continue;
       d = ahead + Math.abs(by - ay) * 2 + Math.abs(bx - ax) * 0.01;
     }
     if (d < bd) { bd = d; best = e; }
   }
+  // nothing that way on the same line (buttons wrapped onto two lines): the nearest that way on another line
+  if (!best && !loose && (dir === "left" || dir === "right")) return nearest(from, list, dir, true);
   return best;
 }
 
@@ -544,7 +556,8 @@ export function sheetPadSync(pad: boolean, hint: string) {
   }
   if (!padHint || padHint.parentElement !== root || padHint.dataset.text !== hint) {
     padHint?.remove();
-    padHint = el("div", { class: "vd-padhint" });
+    // stuck to the foot of a sheet that scrolls (Details); at the foot of one that does not (a centred box)
+    padHint = el("div", { class: "vd-padhint" + (/(auto|scroll)/.test(getComputedStyle(root).overflowY) ? "" : " flat") });
     padHint.dataset.text = hint;
     // "A|choose  B|close" → key caps and words
     for (const part of hint.split("  ")) { const [k, v] = part.split("|"); padHint.append(el("b", {}, k), v ?? ""); }
@@ -578,7 +591,12 @@ export function sheetPad(b: string): boolean {
     if (main) main.click(); else closeSheet();
     return true;
   }
-  if (b === "LB" || b === "RB") { root.scrollBy({ top: (b === "RB" ? 1 : -1) * root.clientHeight * 0.7 }); return true; }
+  if (b === "LB" || b === "RB") {
+    // a text only to read (Copy as TypeScript) scrolls itself; else the sheet does
+    const ta = root.querySelector<HTMLTextAreaElement>("textarea[readonly]"), s = ta && ta.scrollHeight > ta.clientHeight ? ta : root;
+    s.scrollBy({ top: (b === "RB" ? 1 : -1) * s.clientHeight * 0.7 });
+    return true;
+  }
   if ((b === "left" || b === "right") && tag === "INPUT" && type === "number") {
     const n = e as HTMLInputElement, v = (parseInt(n.value) || 0) + (b === "right" ? 1 : -1);
     const lo = n.min !== "" ? +n.min : -Infinity, hi = n.max !== "" ? +n.max : Infinity;
@@ -634,11 +652,15 @@ function openKeyboard(f: HTMLInputElement | HTMLTextAreaElement, owner: HTMLElem
   const num = f.tagName === "INPUT" && (f as HTMLInputElement).type === "number";
   const multi = f.tagName === "TEXTAREA";
   let caps = !num && (f.value === "" || f.value === f.value.toUpperCase());
-  const specials = [{ id: "caps", label: "CAPS" }, { id: "space", label: "SPACE" }, { id: "back", label: "⌫ RUB OUT" }, ...(multi ? [{ id: "nl", label: "NEW LINE" }] : []), { id: "done", label: "DONE" }];
+  // PASTE: what was copied elsewhere (a room to import, say), which no one would spell out a key at a time
+  const specials = [{ id: "caps", label: "CAPS" }, { id: "space", label: "SPACE" }, { id: "back", label: "⌫ RUB OUT" }, ...(multi ? [{ id: "nl", label: "NEW LINE" }] : []), ...(num ? [] : [{ id: "paste", label: "PASTE" }]), { id: "done", label: "DONE" }];
   const box = el("div", { class: "vd-root vd-panel vd-osk" });
   const line = el("div", { class: "line" });
   const keys = el("div", { class: "keys" });
-  box.append(line, keys);
+  const wide = el("div", { class: "keys wide", style: `grid-template-columns: repeat(${specials.length}, 1fr)` });
+  const say = el("div", { class: "say" });
+  for (const [k, v] of [[padName("A"), "type"], [padName("X"), "rub out"], [padName("Y"), "space"], [padName("LT"), "caps"], [padName("B"), "done"]]) say.append(el("b", {}, k), v);
+  box.append(line, keys, wide, say);
   const cells: { id: string; node: HTMLElement; row: number; col: number }[] = [];
   OSK_ROWS.forEach((row, ri) => [...row].forEach((ch, ci) => {
     const node = el("div", { class: "k" }, ch);
@@ -647,7 +669,7 @@ function openKeyboard(f: HTMLInputElement | HTMLTextAreaElement, owner: HTMLElem
   let col = 0;
   for (const s of specials) {
     const node = el("div", { class: "k wide" }, s.label);
-    keys.append(node); cells.push({ id: s.id, node, row: OSK_ROWS.length, col }); col += 2;
+    wide.append(node); cells.push({ id: s.id, node, row: OSK_ROWS.length, col }); col += 2;
   }
   let at = { row: 1, col: 0 };
   const cell = () => cells.find((c) => c.row === at.row && c.col <= at.col && (c.id.length === 1 ? c.col === at.col : at.col < c.col + 2)) ?? cells[0];
@@ -667,6 +689,9 @@ function openKeyboard(f: HTMLInputElement | HTMLTextAreaElement, owner: HTMLElem
     else if (id === "back") put(f.value.slice(0, -1));
     else if (id === "nl") put(f.value + "\n");
     else if (id === "done") close();
+    else if (id === "paste") {
+      navigator.clipboard?.readText().then((t) => { if (t) put(f.value + (multi ? t : t.replace(/\s*\n\s*/g, " "))); }, () => { line.textContent = f.value + "   (nothing could be pasted)"; });
+    }
     else if (num && !/\d/.test(id)) return;
     else put(f.value + (caps ? id.toUpperCase() : id));
   };

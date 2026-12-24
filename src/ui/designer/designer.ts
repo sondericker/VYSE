@@ -38,7 +38,9 @@ const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringif
 interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string>; opened?(): Promise<{ path: string; text: string } | null>; onOpen?(fn: (f: { path: string; text: string }) => void): void }
 const roomsApi = (): RoomsApi | null => (window as any).vyse?.rooms ?? null;
 
-interface Hit { x: number; y: number; w: number; h: number; on?: () => void; right?: () => void; tip?: string; title?: string }
+/** `area`: drawn inside the palette's list or the inspector, which scroll: there only the part in view can be clicked
+ *  (the d-pad may go on to the rest, and it is scrolled into view). */
+interface Hit { x: number; y: number; w: number; h: number; on?: () => void; right?: () => void; tip?: string; title?: string; area?: "pal" | "ins" }
 type Box = { x: number; y: number; w: number; h: number };
 const inBox = (b: Box, x: number, y: number) => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
 
@@ -624,7 +626,7 @@ export class DesignerScene implements Scene, Host {
       const def = ALL_LEVELS.find((l) => l.id === game)!;
       this.leaveTo(new PlayScene(def));
     };
-    openChoice(`Go to room ${game} in the game`, isUpdated(game)
+    openChoice(`Update room ${game} in the game`, isUpdated(game)
       ? "The game already plays an updated version of this room. Update it again with what is here now, or play it as it is?"
       : "Update the game's room with what is here now, or play the game's own room as it is? You can put the game's own room back later in Details.",
       [["Cancel", () => {}], ["Play it as it is", () => go(false)], ["Update the room and go", () => go(true), "main"]],
@@ -863,7 +865,7 @@ export class DesignerScene implements Scene, Host {
     if (this.help) { this.help = false; return; }
     for (let i = this.hits.length - 1; i >= 0; i--) {
       const h = this.hits[i];
-      if (x >= h.x && y >= h.y && x < h.x + h.w && y < h.y + h.h) {
+      if (this.hitAt(h, x, y)) {
         if (e.button === 2) h.right?.(); else if (e.button === 0 && h.on) { audio.sfx("move"); h.on(); this.palDrag = this.mode === "edit" && inBox(this.boxes.pal, x, y); }
         return;
       }
@@ -993,7 +995,11 @@ export class DesignerScene implements Scene, Host {
 
   // ------------------------------------------------------------ drawing helpers
 
-  private hit(h: Hit) { this.hits.push(h); return h; }
+  /** The scrolling area being drawn, if any: its hits are marked with it. */
+  private hitArea: "pal" | "ins" | undefined;
+  private hit(h: Hit) { h.area ??= this.hitArea; this.hits.push(h); return h; }
+  /** Can a hit be clicked where the pointer is: not in a scrolling area, or inside the part of it in view. */
+  private hitAt(h: Hit, x: number, y: number) { return x >= h.x && y >= h.y && x < h.x + h.w && y < h.y + h.h && (!h.area || inBox(this.boxes[h.area], x, y)); }
   private btn(c: C, label: string, x: number, y: number, on: () => void, o: { w?: number; tip?: string; title?: string; on?: boolean; dim?: boolean; main?: boolean; size?: number } = {}): number {
     const u = app.u, size = o.size ?? 11;
     c.font = `600 ${u * size}px ${FONT_DISPLAY}`;
@@ -1062,28 +1068,73 @@ export class DesignerScene implements Scene, Host {
 
   /** Clickable things on screen now, for the d-pad: the buttons, the palette, the art arrows. */
   private padTargets() { return this.hits.filter((h) => h.on && h.w > 0 && h.h > 0); }
+  /** Is a hit's middle in view (a hit in the palette or the inspector can be scrolled away)? */
+  private hitShown(h: Hit) { return !h.area || inBox(this.boxes[h.area], h.x + h.w / 2, h.y + h.h / 2); }
+  /** The hit the lit ring is on. */
+  private bfHit(): Hit | undefined {
+    const f = this.bf;
+    if (!f) return undefined;
+    const all = this.padTargets();
+    return all.find((k) => f.x >= k.x && f.y >= k.y && f.x < k.x + k.w && f.y < k.y + k.h && (k.title ?? "") === f.title)
+      ?? all.filter((k) => (k.title ?? "") === f.title).sort((a, b) => Math.hypot(a.x + a.w / 2 - f.x, a.y + a.h / 2 - f.y) - Math.hypot(b.x + b.w / 2 - f.x, b.y + b.h / 2 - f.y))[0];
+  }
+  /** Scroll the palette or the inspector so a hit in it is wholly in view: how far it moved up the screen. */
+  private reveal(h: Hit): number {
+    if (!h.area) return 0;
+    const box = this.boxes[h.area], u = app.u;
+    const pal = h.area === "pal", was = pal ? this.palScroll : this.insScroll, max = pal ? this.palMax : this.insMax;
+    let to = was;
+    // (going up the palette, its group's name above the row shows too)
+    const above = pal ? u * 30 : u * 4;
+    if (h.y < box.y + above) to = was - (box.y + above - h.y);
+    else if (h.y + h.h > box.y + box.h - u * 4) to = was + (h.y + h.h - (box.y + box.h - u * 4));
+    to = Math.max(0, Math.min(max, to));
+    if (pal) this.palScroll = to; else this.insScroll = to;
+    return to - was;
+  }
   /** The d-pad goes from button to button, A presses the one lit, B or the stick goes back to the room. */
   private buttonPad(b: PadBtn, down: boolean, dpad: boolean): boolean {
     const dir = this.dirOf(b);
     // while A or X is held (a line, a box, a piece carried) or a paste is placed, the d-pad moves the cursor as ever
     if (!this.bf && (this.padHold || this.pasting || this.grab)) return false;
     if (dir && dpad) {
-      const all = this.padTargets();
+      const cur = this.bfHit();
+      // what is scrolled out of view counts only from inside its own area: the d-pad scrolls the palette (or the
+      // inspector) on, and never jumps from the top bar into a part of it out of sight
+      const all = this.padTargets().filter((h) => h !== cur && (this.hitShown(h) || (cur?.area && h.area === cur.area)));
       if (!all.length) return true;
       const mid = (h: Hit) => ({ x: h.x + h.w / 2, y: h.y + h.h / 2 });
       let next: Hit | undefined;
       if (!this.bf) next = all.find((h) => h.title === "ROOMS") ?? all[0];
       else {
         const f = this.bf;
-        let best = Infinity;
-        for (const h of all) {
-          const m = mid(h), along = (m.x - f.x) * dir[0] + (m.y - f.y) * dir[1], across = Math.abs((m.x - f.x) * dir[1]) + Math.abs((m.y - f.y) * dir[0]);
-          if (along <= app.u * 4) continue;
-          const score = along + across * 2.5;
-          if (score < best) { best = score; next = h; }
-        }
+        const nearestOf = (list: Hit[]) => {
+          const side = (lo: number, len: number, at: number) => Math.max(0, lo - at, at - (lo + len));
+          const ways = list.map((h) => {
+            // along: how far on that way; across: how far to the side of the ring the button's edge is (none if it
+            // spans the ring: a wide box)
+            const m = mid(h);
+            return { h, along: (m.x - f.x) * dir[0] + (m.y - f.y) * dir[1], across: dir[0] ? side(h.y, h.h, f.y) : side(h.x, h.w, f.x) };
+          }).filter((k) => k.along > app.u * 4
+            // at an edge of the screen's parts, nothing far off to the side (down from the inspector is not the
+            // palette); up always finds the top bar
+            && !(dir[1] >= 0 && k.across > k.along * 3));
+          if (!ways.length) return undefined;
+          if (dir[1]) {
+            // up and down go to the nearest row first, then to what in it is nearest the ring
+            const row = Math.min(...ways.map((k) => k.along)) + app.u * 14;
+            return ways.filter((k) => k.along <= row).sort((p, q) => p.across - q.across || p.along - q.along)[0].h;
+          }
+          return ways.sort((p, q) => p.along + p.across * 2.5 - (q.along + q.across * 2.5))[0].h;
+        };
+        // inside the palette or the inspector, the next thing in it that way comes first: it scrolls on to its end
+        next = (cur?.area ? nearestOf(all.filter((h) => h.area === cur.area)) : undefined) ?? nearestOf(all);
       }
-      if (next) { const m = mid(next); this.bf = { x: m.x, y: m.y, title: next.title ?? "" }; this.px = m.x; this.py = m.y; audio.sfx("move"); }
+      if (next) {
+        const m = mid(next);
+        m.y -= this.reveal(next);
+        this.bf = { x: m.x, y: m.y, title: next.title ?? "" }; this.px = m.x; this.py = m.y; audio.sfx("move");
+      }
       return true;
     }
     if (!this.bf) return false;
@@ -1091,7 +1142,7 @@ export class DesignerScene implements Scene, Host {
     if (!down) return true;
     if (b === "B") { this.bf = null; this.px = this.py = -1e5; return true; }
     if (b === "A") {
-      const f = this.bf, h = this.padTargets().find((k) => f.x >= k.x && f.y >= k.y && f.x < k.x + k.w && f.y < k.y + k.h);
+      const h = this.bfHit();
       if (h?.on) { audio.sfx("move"); h.on(); }
       return true;
     }
@@ -1102,9 +1153,7 @@ export class DesignerScene implements Scene, Host {
     const f = this.bf;
     if (!f) return;
     if (!this.padOn || this.mode !== "edit" || this.replay || this.props || this.padMenu) { if (!this.padOn || this.mode !== "edit") this.bf = null; return; }
-    const all = this.padTargets();
-    const h = all.find((k) => f.x >= k.x && f.y >= k.y && f.x < k.x + k.w && f.y < k.y + k.h && (k.title ?? "") === f.title)
-      ?? all.filter((k) => (k.title ?? "") === f.title).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0];
+    const h = this.bfHit();
     if (!h) { this.bf = null; return; }
     f.x = h.x + h.w / 2; f.y = h.y + h.h / 2; this.px = f.x; this.py = f.y;
     const u = app.u;
@@ -1188,6 +1237,7 @@ export class DesignerScene implements Scene, Host {
     if (this.pasting) { this.pasting = false; return; }
     if (this.sel) { this.sel = null; return; }
     if (this.tool === "select") { this.setTool("paint"); return; }
+    if (this.search) { this.clearSearch(); this.toast("The whole palette again."); return; }
     this.toast(`Nothing to cancel. ${padName("MENU")} opens the menu: play, solve, save, details, the rooms.`);
   }
   /** RS ← →: turn what stands on the cursor's hex (as the wheel does over it), else the brush. */
@@ -1244,7 +1294,7 @@ export class DesignerScene implements Scene, Host {
     const add = (label: string, on: () => void, o: { dim?: boolean; gap?: boolean; note?: string } = {}) => items.push({ label, on, ...o });
     if (this.replay) add("Back to editing", () => this.closeReplay(), { note: padName("B") });
     add("Play the room", () => this.play(), { note: "the game itself" });
-    if (this.gameRoom()) add("Go to it in the game…", () => this.toGame(), { note: `room ${this.d.origin}: update it or not` });
+    if (this.gameRoom()) add("Update room in game…", () => this.toGame(), { note: `room ${this.d.origin}: update it, or play it as it is` });
     add("Solve", () => this.solve(), { note: "the shortest way" });
     if (this.kept && !this.replay) add("Step through the solution", () => this.openReplay());
     if (this.result && this.result.solvable === null) { const st = this.result.states; add("Search 4× deeper", () => this.solve(Math.min(40_000_000, st * 4))); }
@@ -1261,6 +1311,8 @@ export class DesignerScene implements Scene, Host {
     add("Clear the box", () => this.deleteSel(), { dim: !this.sel });
     add("Choose the whole room", () => { this.tool = "select"; this.sel = { x0: 0, y0: 0, x1: this.d.w - 1, y1: this.d.h - 1 }; });
     add("Properties of the brush and the hex", () => { this.props = true; this.insAt = 0; }, { gap: true, note: padName("RS") });
+    add("Search the palette…", () => this.padSearch(), { note: this.search ? `now: ${this.search}` : "type a name" });
+    if (this.search) add("Show the whole palette", () => this.clearSearch());
     add("Go to the next problem", () => this.nextProblem(), { dim: !this.probs.length });
     if (this.spare) add("Trim spare stone", () => { const q = this.spare; if (q) { this.resizeRoom(-q.l, -q.t, -q.r, -q.b); this.toast(`Spare stone trimmed. Undo (${padName("VIEW")}) puts it back.`); } });
     add("Open a puzzle file…", () => this.openFile(), { gap: true });
@@ -1505,7 +1557,22 @@ export class DesignerScene implements Scene, Host {
     this.drawPadMenu(c, w, h);
     // the search box sits over the palette's head
     this.searchUi?.place(u * 14, topH + u * 50, palW - u * 28, u * 28, app.dpr, !this.help);
+    // a controller cannot click into the search box: the d-pad stops on it, and A asks for a name with the keyboard on screen
+    if (this.padOn) this.hit({ x: u * 14, y: topH + u * 50, w: palW - u * 28, h: u * 28, on: () => this.padSearch(), title: "SEARCH" });
   }
+  /** The palette's search, from a controller: a name typed on the keyboard on screen; the first match is the brush. */
+  private padSearch() {
+    openPrompt("Search the palette", "Part of a piece's name. The palette shows only what matches, and the first match becomes the brush. Leave it empty to see the whole palette again.", this.search, (v) => {
+      const was = this.search;
+      this.search = v; this.palScroll = 0;
+      const first = v ? this.shownPalette()[0] : undefined;
+      if (v && !first) { this.search = was; return "Nothing by that name."; }
+      if (this.searchUi) this.searchUi.input.value = v;
+      if (first) { this.pick(first); this.palWant = first; this.toast(`Brush: ${first.label}. ${padName("B")}, back in the room, shows the whole palette again.`); }
+      return null;
+    }, () => app.canvas.focus());
+  }
+  private clearSearch() { this.search = ""; if (this.searchUi) this.searchUi.input.value = ""; this.palWant = this.brush; }
 
   /** Grid lines, the rail, the selection, the cursor and what the brush would put down. */
   private drawOverlay(c: C, v: RoomView, now: number) {
@@ -1730,6 +1797,7 @@ export class DesignerScene implements Scene, Host {
     let y = list.y + u * 4 - this.palScroll;
     let want: number | null = null;
     const alien = TIERS[this.d.floor]?.alien ?? 0;
+    this.hitArea = "pal";
     for (const g of GROUPS) {
       const items = shown.filter((e) => e.group === g);
       if (!items.length) continue;
@@ -1742,6 +1810,8 @@ export class DesignerScene implements Scene, Host {
           if (cy < list.y) want = this.palScroll - (list.y - cy) - u * 30;
           else if (cy + cs + capH > list.y + list.h) want = this.palScroll + (cy + cs + capH - list.y - list.h) + u * 10;
         }
+        // every entry is a hit, those out of view too, so the d-pad can go on to them (a click only lands in view)
+        this.hit({ x: cx, y: cy, w: cs, h: cs + capH, on: () => this.pick(e), title: e.label, tip: e.tip });
         if (cy + cs + capH < list.y || cy > list.y + list.h) return;
         const on = this.brush === e, hov = inBox({ x: cx, y: cy, w: cs, h: cs + capH }, this.px, this.py) && inBox(list, this.px, this.py);
         c.fillStyle = on ? rgba(GOLD, 0.22) : hov ? rgba(GOLD, 0.1) : "rgba(255,255,255,0.025)";
@@ -1752,11 +1822,10 @@ export class DesignerScene implements Scene, Host {
         const cap = e.label.replace(/ crystal$| torch$| filter$/i, "").toUpperCase();
         fit(c, cap, cs - u * 4);
         c.fillText(cap, cx + cs / 2, cy + cs + capH / 2 - u * 2);
-        const top = Math.max(cy, list.y), bot = Math.min(cy + cs + capH, list.y + list.h);
-        if (bot > top) this.hit({ x: cx, y: top, w: cs, h: bot - top, on: () => this.pick(e), title: e.label, tip: e.tip });
       });
       y += Math.ceil(items.length / cols) * (cs + capH + u * 4) + u * 8;
     }
+    this.hitArea = undefined;
     if (!shown.length) this.text(c, "Nothing by that name.", b.x + b.w / 2, list.y + u * 40, 16, "rgba(226,212,184,0.6)", true, "center");
     c.restore();
     this.palMax = Math.max(0, y + this.palScroll - list.y - list.h + u * 10);
@@ -1828,6 +1897,7 @@ export class DesignerScene implements Scene, Host {
     c.fillStyle = "rgba(8,9,18,0.86)"; c.fillRect(b.x, b.y, b.w, b.h);
     c.fillStyle = rgba(GOLD, 0.25); c.fillRect(b.x, b.y, Math.max(1, u), b.h);
     this.boxes.ins = b;
+    this.hitArea = "ins";
     c.save(); c.beginPath(); c.rect(b.x, b.y, b.w, b.h); c.clip();
     const x = b.x + u * 16, w = b.w - u * 32;
     let y = b.y + u * 14 - this.insScroll;
@@ -1936,6 +2006,7 @@ export class DesignerScene implements Scene, Host {
       if (!list.length) { this.text(c, "No sentence holds.", x, y, 15, "rgba(226,212,184,0.6)"); y += u * 24; }
       for (const q of list) clauseRow(q);
     }
+    this.hitArea = undefined;
     this.insRows = this.rowsNext;
     if (this.props && this.padOn && !this.replay) {
       this.insAt = Math.max(0, Math.min(this.insRows.length - 1, this.insAt));
@@ -2042,7 +2113,7 @@ export class DesignerScene implements Scene, Host {
 
   private drawTip(c: C, w: number, h: number, now: number) {
     if (this.help || sheetOpen() || this.padOn) return;
-    const hit = [...this.hits].reverse().find((k) => this.px >= k.x && this.py >= k.y && this.px < k.x + k.w && this.py < k.y + k.h);
+    const hit = [...this.hits].reverse().find((k) => this.hitAt(k, this.px, this.py));
     if (hit !== this.hoverTip) { this.hoverTip = hit ?? null; this.hoverAt = now; }
     if (!hit?.tip || now - this.hoverAt < 0.45) return;
     const u = app.u, maxW = u * 300;
@@ -2073,7 +2144,7 @@ export class DesignerScene implements Scene, Host {
     spaced(c, pad ? "THE DESIGNER'S CONTROLLER" : "THE DESIGNER'S KEYS", x + bw / 2, y + u * 40, u * 6);
     ornament(c, x + bw / 2, y + u * 66, u * 160, u);
     const padCols: [string, [string, string][]][][] = [[
-      ["In the room", [["Stick", "Move the hex cursor (hold to run; the d-pad too while A is held)"], ["D-pad", "Go from button to button on screen; " + P("A") + " presses, " + P("B") + " or the stick goes back"], [P("A"), "Paint the brush; hold and move to paint a line"], [`Hold ${P("A")} on a piece`, "Move to carry it, let go to put it down"], [P("X"), "Erase (hold and move to erase a line)"], [P("Y"), "Eyedrop: take what is on the hex as the brush"], [P("B"), "Cancel: put back, stop, clear the box (never leaves)"], [P("VIEW"), "Undo (redo is in the menu)"]]],
+      ["In the room", [["Stick", "Move the hex cursor (hold to run)"], ["D-pad", `From button to button: ${P("A")} presses, ${P("B")} goes back`], ["D-pad in the palette", "Scrolls it; the search box opens a keyboard"], [P("A"), "Paint the brush; hold and move to paint a line"], [`Hold ${P("A")} on a piece`, "Move to carry it, let go to put it down"], [P("X"), "Erase (hold and move to erase a line)"], [P("Y"), "Eyedrop: take what is on the hex as the brush"], [P("B"), "Cancel: put back, stop, clear the box (never leaves)"], [P("VIEW"), "Undo (redo is in the menu)"]]],
       ["The brush", [[`${P("LB")}  ·  ${P("RB")}`, "Previous / next thing in the palette"], [`${P("LT")}  ·  ${P("RT")}`, "Previous / next group: tiles, figures, crystals …"], ["RS ←  ·  →", "Turn what is on the hex, else the brush"], ["RS ↑  ·  ↓", "Its next colour, else the brush's"]]],
       ["Tools", [[P("LS"), "Paint tool  ·  select tool (hold A for a box)"], [P("RS"), "Properties: ↑ ↓ a row, ← → change it"], [P("MENU"), "Menu: play, solve, save, details, copy, paste …"]]],
     ], [
