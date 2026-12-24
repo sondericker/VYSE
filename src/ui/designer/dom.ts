@@ -75,6 +75,21 @@ function style() {
 .vd-dim { position: fixed; inset: 0; background: rgba(4,5,10,0.55); z-index: 19; }
 .vd-size { display: grid; grid-template-columns: auto auto auto; gap: 4px 10px; align-items: center; justify-content: start; }
 .vd-search { position: fixed; z-index: 18; }
+.vd-root .vd-pf { outline: 2px solid #f0d48a !important; outline-offset: 2px; box-shadow: 0 0 14px rgba(240,212,138,0.55) !important; scroll-margin: 16px 0 64px; }
+.vd-padhint { position: sticky; bottom: -24px; margin: 14px -20px -24px; padding: 8px 16px; background: rgba(6,7,14,0.97);
+  border-top: 1px solid rgba(240,212,138,0.25); font: 600 11px "Cinzel", serif; letter-spacing: 0.12em; color: rgba(206,194,166,0.85); }
+.vd-padhint b { color: #f0d48a; border: 1px solid rgba(240,212,138,0.45); border-radius: 3px; padding: 1px 5px; margin: 0 4px 0 10px; font-weight: 600; }
+.vd-padhint b:first-child { margin-left: 0; }
+.vd-osk { position: fixed; z-index: 22; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(720px, 96vw); padding: 14px 16px; }
+.vd-osk .line { font: 500 19px "Cormorant Garamond", Georgia, serif; color: #f2e8d5; background: rgba(255,248,230,0.05); border: 1px solid rgba(240,212,138,0.3);
+  border-radius: 3px; padding: 4px 10px; min-height: 32px; margin-bottom: 10px; white-space: pre-wrap; word-break: break-all; max-height: 30vh; overflow-y: auto; }
+.vd-osk .line::after { content: "▏"; color: #f0d48a; }
+.vd-osk .keys { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.vd-osk .k { font: 600 14px "Cinzel", serif; color: #f0d48a; text-align: center; padding: 7px 0; border: 1px solid rgba(240,212,138,0.3); border-radius: 3px; background: rgba(240,212,138,0.05); cursor: pointer; }
+.vd-osk .k.wide { grid-column: span 2; font-size: 11px; letter-spacing: 0.1em; }
+.vd-osk .k.on { background: rgba(240,212,138,0.3); color: #fff3cf; border-color: #f0d48a; box-shadow: 0 0 10px rgba(240,212,138,0.4); }
+.vd-osk .k.lit { color: #bff5ee; border-color: rgba(63,214,196,0.6); }
+.vd-pick { position: fixed; z-index: 22; padding: 6px; max-height: 50vh; min-width: 160px; }
 `;
   document.head.appendChild(s);
 }
@@ -102,10 +117,12 @@ export function guard(root: HTMLElement, close?: () => void) {
   root.addEventListener("wheel", (e) => e.stopPropagation());
 }
 
-/** A sheet open over the canvas, if any. */
-let current: { root: HTMLElement; close: () => void } | null = null;
+/** A sheet open over the canvas, if any. `pad` lets a sheet take controller presses itself (the picker's list). */
+let current: { root: HTMLElement; close: () => void; pad?: (b: string) => boolean } | null = null;
 export const sheetOpen = () => !!current;
-export function closeSheet() { current?.close(); }
+/** The open sheet `root` takes controller presses itself. */
+function sheetTakesPad(root: HTMLElement, pad: (b: string) => boolean) { if (current?.root === root) current.pad = pad; }
+export function closeSheet() { padSub?.close(); current?.close(); }
 
 function mount(root: HTMLElement, close: () => void, dim = true): () => void {
   style();
@@ -115,6 +132,8 @@ function mount(root: HTMLElement, close: () => void, dim = true): () => void {
   document.body.appendChild(root);
   const shut = () => {
     if (!root.isConnected) return;
+    if (padSub?.owner === root) padSub.close();
+    if (padEl && root.contains(padEl)) padEl = null;
     root.remove(); d?.remove();
     if (current?.root === root) current = null;
     close();
@@ -346,7 +365,9 @@ export function openFileList(folder: string, files: { name: string; path: string
   const list = el("div", { class: "vd-list vd-scroll", style: "max-height: 56vh; margin-top: 8px" });
   if (!files.length) list.append(el("div", { class: "vd-note", style: "cursor: default" }, "No puzzle files yet. Save a room and it appears here."));
   for (const f of [...files].sort((a, b) => b.modified - a.modified)) {
-    list.append(el("div", { onclick: () => { close(); open(f.path); } }, f.name.replace(/\.vyse\.json$/, ""), el("span", { class: "when" }, new Date(f.modified).toLocaleString())));
+    const row = el("div", { onclick: () => { close(); open(f.path); } }, f.name.replace(/\.vyse\.json$/, ""), el("span", { class: "when" }, new Date(f.modified).toLocaleString()));
+    row.dataset.pad = "1";
+    list.append(row);
   }
   box.append(el("div", { class: "vd-h" }, "Open a puzzle file"), button("Close", () => close(), "small vd-x"),
     el("div", { class: "vd-note" }, folder), list,
@@ -386,6 +407,13 @@ export function openPicker(title: string, options: string[], current: string, ta
   box.append(el("div", { class: "vd-h" }, title), filter, list);
   draw();
   filter.focus();
+  // a controller moves through the list itself (LB RB a page at a time); the filter is for a keyboard
+  sheetTakesPad(box, (b) => {
+    const by = ({ up: -1, down: 1, LB: -8, RB: 8 } as Record<string, number>)[b];
+    if (by) { at = Math.max(0, Math.min(shown.length - 1, at + by)); draw(); return true; }
+    if (b === "A" && shown[at]) { close(); take(shown[at]); return true; }
+    return b === "left" || b === "right" || b === "X" || b === "Y";
+  });
 }
 
 /** A line of text (a plate's name, a file name). `ok` answers an error, or null when it took the value. */
@@ -414,4 +442,225 @@ export function openInlay(x: number, y: number, existing: string | null, d: Draf
     el("div", { class: "vd-row", style: "justify-content: flex-end; margin-top: 12px" },
       ...(existing ? [button("Remove", () => { close(); take(null); })] : []),
       button("Cancel", () => close()), button(existing ? "Change" : "Carve", () => { close(); take(value.replace(/ @.*$/, "") + ` @${x},${y}`); }, "main")));
+}
+
+// ---------------------------------------------------------------- a controller in the sheets
+// With a controller the sheets are walked like a menu: the d-pad moves a gold ring from field to field (to the nearest
+// one that way), A uses it, B closes. A choice list opens as a list to scroll; a text field opens a keyboard on screen.
+// None of this shows, or changes anything, for the mouse and the keyboard.
+
+/** The field the ring is on. */
+let padEl: HTMLElement | null = null;
+/** A list or the on-screen keyboard, open over a sheet. */
+let padSub: { owner: HTMLElement; pad: (b: string) => void; close: () => void } | null = null;
+let padHint: HTMLElement | null = null;
+
+const FOCUSABLE = "button, input, select, textarea, .vd-list > div[data-pad]";
+const ringOf = (e: HTMLElement) => (e.closest("label.vd-check") as HTMLElement | null) ?? e;
+function candidates(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => {
+    if ((e as HTMLButtonElement).disabled || (e as HTMLTextAreaElement).readOnly || e.closest(".vd-padhint")) return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden";
+  });
+}
+/** Where the ring was, as a place in the sheet's list of fields: a sheet drawn afresh (Details after an edit) keeps it. */
+let padIdx = -1;
+function ring(e: HTMLElement | null) {
+  for (const o of document.querySelectorAll(".vd-pf")) o.classList.remove("vd-pf");
+  padEl = e;
+  if (!e) return;
+  ringOf(e).classList.add("vd-pf");
+  // (a field drawn afresh while the keyboard wrote in it is gone from the sheet: its place is kept from before)
+  if (current && e.isConnected) padIdx = candidates(current.root).indexOf(e);
+  // the ring is not the browser's focus: nothing is typed into, and Details redraws after each change as it does for
+  // the mouse (it holds still while one of its fields has the focus)
+  const f = document.activeElement as HTMLElement | null;
+  if (f && current?.root.contains(f)) f.blur();
+  ringOf(e).scrollIntoView({ block: "nearest" });
+}
+/** The nearest field from the ring in a direction: rows first going up and down, the same row going sideways. */
+function nearest(from: HTMLElement, list: HTMLElement[], dir: string): HTMLElement | null {
+  const a = ringOf(from).getBoundingClientRect();
+  const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best: HTMLElement | null = null, bd = Infinity;
+  for (const e of list) {
+    if (e === from || ringOf(e) === ringOf(from)) continue;
+    const b = ringOf(e).getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    let d: number;
+    if (dir === "down" || dir === "up") {
+      const ahead = dir === "down" ? b.top - a.bottom : a.top - b.bottom;
+      if (ahead < -Math.min(a.height, b.height) * 0.5) continue;
+      const dx = b.right < a.left ? a.left - b.right : b.left > a.right ? b.left - a.right : 0;
+      d = Math.max(0, ahead) * 1 + dx * 0.4 + Math.abs(by - ay) * 0.2;
+    } else {
+      const ahead = dir === "right" ? b.left - a.right : a.left - b.right;
+      if (ahead < -4) continue;
+      const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (overlap < Math.min(a.height, b.height) * 0.3) continue;
+      d = ahead + Math.abs(by - ay) * 2 + Math.abs(bx - ax) * 0.01;
+    }
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+/** Called every frame by the designer: with the controller in use, a sheet shows its ring and what the buttons do. */
+export function sheetPadSync(pad: boolean, hint: string) {
+  const root = current?.root;
+  if (!pad || !root) {
+    if (padEl || padHint) { for (const o of document.querySelectorAll(".vd-pf")) o.classList.remove("vd-pf"); padEl = null; padHint?.remove(); padHint = null; }
+    if (!root) padSub?.close();
+    return;
+  }
+  if (!padHint || padHint.parentElement !== root || padHint.dataset.text !== hint) {
+    padHint?.remove();
+    padHint = el("div", { class: "vd-padhint" });
+    padHint.dataset.text = hint;
+    // "A|choose  B|close" → key caps and words
+    for (const part of hint.split("  ")) { const [k, v] = part.split("|"); padHint.append(el("b", {}, k), v ?? ""); }
+    root.append(padHint);
+  }
+  if (current?.pad) return;
+  if (!padEl || !root.contains(padEl) || !padEl.isConnected) {
+    const list = candidates(root);
+    // start on what has the focus, else the sheet's main button, else its first field
+    const f = document.activeElement as HTMLElement | null;
+    const start = (padEl && padIdx >= 0 ? list[Math.min(padIdx, list.length - 1)] : null) ?? (f && root.contains(f) && list.includes(f) ? f : null) ?? list.find((e) => e.classList.contains("main")) ?? list.find((e) => !e.classList.contains("vd-x")) ?? list[0] ?? null;
+    ring(start);
+  }
+}
+
+/** A controller press while a sheet is open: up down left right, A B X Y, LB RB, MENU. True if it was used. */
+export function sheetPad(b: string): boolean {
+  const root = current?.root;
+  if (!root) return false;
+  if (padSub) { padSub.pad(b); return true; }
+  if (current?.pad?.(b)) return true;
+  if (b === "B") { closeSheet(); return true; }
+  const list = candidates(root);
+  if (!padEl || !list.includes(padEl)) { ring(list[0] ?? null); if (b !== "A") return true; }
+  const e = padEl;
+  if (!e) return true;
+  const tag = e.tagName, type = (e as HTMLInputElement).type;
+  if (b === "MENU") {
+    // the sheet's main button (OK, Save, Import), else close
+    const main = [...root.querySelectorAll<HTMLButtonElement>(".vd-btn.main")].find((x) => x.offsetParent);
+    if (main) main.click(); else closeSheet();
+    return true;
+  }
+  if (b === "LB" || b === "RB") { root.scrollBy({ top: (b === "RB" ? 1 : -1) * root.clientHeight * 0.7 }); return true; }
+  if ((b === "left" || b === "right") && tag === "INPUT" && type === "number") {
+    const n = e as HTMLInputElement, v = (parseInt(n.value) || 0) + (b === "right" ? 1 : -1);
+    const lo = n.min !== "" ? +n.min : -Infinity, hi = n.max !== "" ? +n.max : Infinity;
+    n.value = String(Math.max(lo, Math.min(hi, v)));
+    n.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+  if (b === "up" || b === "down" || b === "left" || b === "right") {
+    const n = nearest(e, list, b);
+    if (n) ring(n);
+    else if (b === "down" || b === "up") root.scrollBy({ top: (b === "down" ? 1 : -1) * 120 });
+    return true;
+  }
+  if (b === "A") {
+    if (tag === "SELECT") openChoiceList(e as HTMLSelectElement, root);
+    else if (tag === "TEXTAREA" || (tag === "INPUT" && /^(text|search|number)$/.test(type))) openKeyboard(e as HTMLInputElement | HTMLTextAreaElement, root);
+    else e.click();
+    return true;
+  }
+  return true;
+}
+
+/** A choice list (a select) as a list on screen: up and down, A takes, B leaves it as it was. */
+function openChoiceList(sel: HTMLSelectElement, owner: HTMLElement) {
+  const opts = [...sel.options];
+  let at = Math.max(0, sel.selectedIndex);
+  const r = sel.getBoundingClientRect();
+  const box = el("div", { class: "vd-root vd-panel vd-pick vd-list vd-scroll" });
+  box.style.left = `${Math.min(r.left, innerWidth - 240)}px`;
+  box.style.top = `${Math.max(8, Math.min(r.bottom + 4, innerHeight * 0.5))}px`;
+  box.style.width = `${Math.max(r.width, 200)}px`;
+  const rows = opts.map((o) => { const d = el("div", {}, o.textContent ?? ""); if (o.style.color) d.style.color = o.style.color; return d; });
+  box.append(...rows);
+  const draw = () => { rows.forEach((d, i) => d.classList.toggle("on", i === at)); rows[at]?.scrollIntoView({ block: "nearest" }); };
+  document.body.appendChild(box);
+  draw();
+  const close = () => { box.remove(); if (padSub?.owner === owner && padSub.close === close) padSub = null; };
+  padSub = {
+    owner, close,
+    pad: (b) => {
+      const by = ({ up: -1, down: 1, LB: -8, RB: 8 } as Record<string, number>)[b];
+      if (by) { at = Math.max(0, Math.min(opts.length - 1, at + by)); draw(); }
+      else if (b === "A") { close(); if (sel.selectedIndex !== at) { sel.selectedIndex = at; sel.dispatchEvent(new Event("change", { bubbles: true })); } }
+      else if (b === "B" || b === "MENU") close();
+    },
+  };
+}
+
+const OSK_ROWS = ["1234567890", "qwertyuiop", "asdfghjkl,", "zxcvbnm.-_"];
+/** A keyboard on screen for a text field: the d-pad picks a key, A types it, X rubs out, Y is a space, B or MENU done.
+ *  It writes straight into the field, as typing would. */
+function openKeyboard(f: HTMLInputElement | HTMLTextAreaElement, owner: HTMLElement) {
+  const num = f.tagName === "INPUT" && (f as HTMLInputElement).type === "number";
+  const multi = f.tagName === "TEXTAREA";
+  let caps = !num && (f.value === "" || f.value === f.value.toUpperCase());
+  const specials = [{ id: "caps", label: "CAPS" }, { id: "space", label: "SPACE" }, { id: "back", label: "⌫ RUB OUT" }, ...(multi ? [{ id: "nl", label: "NEW LINE" }] : []), { id: "done", label: "DONE" }];
+  const box = el("div", { class: "vd-root vd-panel vd-osk" });
+  const line = el("div", { class: "line" });
+  const keys = el("div", { class: "keys" });
+  box.append(line, keys);
+  const cells: { id: string; node: HTMLElement; row: number; col: number }[] = [];
+  OSK_ROWS.forEach((row, ri) => [...row].forEach((ch, ci) => {
+    const node = el("div", { class: "k" }, ch);
+    keys.append(node); cells.push({ id: ch, node, row: ri, col: ci });
+  }));
+  let col = 0;
+  for (const s of specials) {
+    const node = el("div", { class: "k wide" }, s.label);
+    keys.append(node); cells.push({ id: s.id, node, row: OSK_ROWS.length, col }); col += 2;
+  }
+  let at = { row: 1, col: 0 };
+  const cell = () => cells.find((c) => c.row === at.row && c.col <= at.col && (c.id.length === 1 ? c.col === at.col : at.col < c.col + 2)) ?? cells[0];
+  const draw = () => {
+    line.textContent = f.value;
+    line.scrollTop = line.scrollHeight;
+    for (const c of cells) {
+      if (c.id.length === 1) c.node.textContent = caps ? c.id.toUpperCase() : c.id;
+      c.node.classList.toggle("on", c === cell());
+    }
+    cells.find((c) => c.id === "caps")!.node.classList.toggle("lit", caps);
+  };
+  const put = (v: string) => { f.value = v; f.dispatchEvent(new Event("input", { bubbles: true })); draw(); };
+  const press = (id: string) => {
+    if (id === "caps") { caps = !caps; draw(); }
+    else if (id === "space") put(f.value + " ");
+    else if (id === "back") put(f.value.slice(0, -1));
+    else if (id === "nl") put(f.value + "\n");
+    else if (id === "done") close();
+    else if (num && !/\d/.test(id)) return;
+    else put(f.value + (caps ? id.toUpperCase() : id));
+  };
+  const lastRowCols = col;
+  const close = () => { box.remove(); if (padSub?.close === close) padSub = null; ring(f); };
+  document.body.appendChild(box);
+  draw();
+  padSub = {
+    owner, close,
+    pad: (b) => {
+      const rows = OSK_ROWS.length + 1, width = (r: number) => (r === OSK_ROWS.length ? lastRowCols : 10);
+      if (b === "up" || b === "down") { at.row = (at.row + (b === "down" ? 1 : -1) + rows) % rows; at.col = Math.min(at.col, width(at.row) - 1); }
+      else if (b === "left" || b === "right") {
+        const c = cell(), w = width(at.row);
+        const step = at.row === OSK_ROWS.length ? 2 : 1;
+        at.col = (((b === "right" ? c.col + step : c.col - step) % w) + w) % w;
+      }
+      else if (b === "A") press(cell().id);
+      else if (b === "X") press("back");
+      else if (b === "Y") press("space");
+      else if (b === "LT" || b === "LS") press("caps");
+      else if (b === "B" || b === "MENU") close();
+      draw();
+    },
+  };
 }

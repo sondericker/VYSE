@@ -16,7 +16,7 @@ import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, TEAL, rgba } fro
 import { LAW } from "../../../tests/shortest";
 import { C, Scene, body, diamond, drawSky, fit, goldFill, keyHints, ornament, panel, spaced, vignette, wrapLines } from "../common";
 import { PlayScene } from "../play";
-import { Host, closeSheet, downloadText, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen } from "./dom";
+import { Host, closeSheet, downloadText, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
 import { drawPiece, drawTile, iconOf } from "./icons";
 import {
   Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
@@ -24,6 +24,7 @@ import {
 } from "./model";
 import { Entry, FieldId, GROUPS, PALETTE, colorsFor, fieldsFor, kindLabel } from "./palette";
 import type { SolveSays } from "./solve.worker";
+import { PadBtn, PadReader, padName } from "./pad";
 
 const STORE = "vyse.designer.v1";
 interface Saved { d: Draft; at: number; file?: string | null }
@@ -60,6 +61,10 @@ interface Replay {
   keys: string[];
 }
 interface Solving { worker: Worker; states: number; depth: number; frontier: number; t0: number; max: number }
+/** A line of the controller's menu. */
+interface MenuItem { label: string; on: () => void; dim?: boolean; gap?: boolean; note?: string }
+/** A row a controller can stop on (the inspector's properties, the new-room panel): ◀ ▶ change it, A uses it. */
+interface PadRow { x: number; y: number; w: number; h: number; prev?: () => void; next?: () => void; click?: () => void; del?: () => void }
 
 export class DesignerScene implements Scene, Host {
   readonly hex = false;
@@ -131,6 +136,22 @@ export class DesignerScene implements Scene, Host {
 
   private listening = false;
 
+  // the controller (see pad.ts and the help's controller page)
+  private pad = new PadReader();
+  /** A or X held down on the room: what it started (a stroke, a carry, a box) ends when it is let go. */
+  private padHold: PadBtn | null = null;
+  /** The controller's menu, open over the editor. */
+  private padMenu: { at: number; items: MenuItem[] } | null = null;
+  /** The inspector taken over by the controller (RS): the d-pad walks its rows. */
+  private props = false;
+  private insRows: PadRow[] = []; private insAt = 0;
+  /** On the setup page: the room list, or the new-room panel on its left. */
+  private setupCol: "list" | "left" = "list";
+  private setupRows: PadRow[] = []; private setupAt = 0;
+  /** The last thing chosen in each palette group, so LT and RT come back to it. */
+  private groupLast = new Map<string, Entry>();
+  private get padOn() { return app.input === "pad"; }
+
   /** `back`: where leaving the designer goes (the title, by default). `open`: a game room to open at once, as a copy. */
   constructor(private back?: () => Scene, open?: LevelDef) {
     (window as unknown as { __designer?: DesignerScene }).__designer = this;   // for the designer's own checks (dev builds only)
@@ -144,6 +165,8 @@ export class DesignerScene implements Scene, Host {
 
   enter() {
     audio.setMood("menu");
+    // a button still held from the screen before (the play-test's menu) must be let go before it counts here
+    this.pad.spend(); this.padHold = null;
     if (!this.listening) {
       this.listening = true;
       window.addEventListener("keydown", this.onKeyDown, true);
@@ -361,6 +384,7 @@ export class DesignerScene implements Scene, Host {
 
   private pick(e: Entry) {
     this.brush = e;
+    this.groupLast.set(e.group, e);
     this.brushPiece = e.piece ? e.piece() : null;
     if (this.tool === "select") this.tool = "paint";
   }
@@ -481,7 +505,7 @@ export class DesignerScene implements Scene, Host {
   private endStroke() {
     const st = this.stroke;
     this.stroke = null;
-    if (st?.skipped) this.toast("Wall goes round pieces, not under them: remove a piece (right button) to wall its hex.");
+    if (st?.skipped) this.toast(`Wall goes round pieces, not under them: remove a piece (${this.padOn ? padName("X") : "right button"}) to wall its hex.`);
     if (!st || JSON.stringify(this.d) === st.before) return;
     this.undoStack.push(st.before); this.redoStack = []; this.lastMerge = "";
     this.changed(st.before);
@@ -517,13 +541,13 @@ export class DesignerScene implements Scene, Host {
   private selRect() { const s = this.sel!; return { x0: Math.min(s.x0, s.x1), y0: Math.min(s.y0, s.y1), x1: Math.max(s.x0, s.x1), y1: Math.max(s.y0, s.y1) }; }
   private inSel(x: number, y: number) { if (!this.sel) return false; const r = this.selRect(); return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1; }
   private copy(cut = false) {
-    if (!this.sel) { this.toast("Choose hexes first: the select tool (V), then drag."); return; }
+    if (!this.sel) { this.toast(this.padOn ? `Choose hexes first: the select tool (${padName("LS")}), then hold ${padName("A")} and move.` : "Choose hexes first: the select tool (V), then drag."); return; }
     const r = this.selRect();
     const cells: Cell[][] = [];
     for (let y = r.y0; y <= r.y1; y++) cells.push(this.d.cells[y].slice(r.x0, r.x1 + 1).map((c) => JSON.parse(JSON.stringify(c))));
     this.clip = { w: r.x1 - r.x0 + 1, h: r.y1 - r.y0 + 1, y0: r.y0, cells };
     if (cut) this.edit((d) => { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) d.cells[y][x] = { tile: "floor", items: [] }; });
-    this.toast(`${cut ? "Cut" : "Copied"} ${this.clip.w} × ${this.clip.h} hexes. Ctrl+V to paste.`);
+    this.toast(`${cut ? "Cut" : "Copied"} ${this.clip.w} × ${this.clip.h} hexes. ${this.padOn ? `${padName("MENU")} → Paste` : "Ctrl+V"} to paste.`);
   }
   /** Where a paste lands: rows keep their parity, so the shape does not shear. */
   private pasteOrigin(x: number, y: number) { const c = this.clip!; return { x, y: y + ((((y - c.y0) % 2) + 2) % 2) }; }
@@ -545,7 +569,7 @@ export class DesignerScene implements Scene, Host {
     this.edit((d) => { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) d.cells[y][x].items = []; });
   }
   private fillSel() {
-    if (!this.sel) { this.toast("Choose hexes first: the select tool (V), then drag."); return; }
+    if (!this.sel) { this.toast(this.padOn ? `Choose hexes first: the select tool (${padName("LS")}), then hold ${padName("A")} and move.` : "Choose hexes first: the select tool (V), then drag."); return; }
     const r = this.selRect();
     const before = JSON.stringify(this.d);
     for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) this.paintAt(x, y);
@@ -687,7 +711,9 @@ export class DesignerScene implements Scene, Host {
   private onKeyDown = (e: KeyboardEvent) => {
     if (!this.active) return;
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) { app.input = "keys"; return; }
+    app.input = "keys";
+    this.padMenu = null; this.props = false;
     if (sheetOpen()) { e.stopImmediatePropagation(); if (e.key === "Escape") { e.preventDefault(); closeSheet(); } return; }
     e.stopImmediatePropagation();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "Backspace", "Slash", "F1", "Home", "End"].includes(e.code) || e.ctrlKey || e.metaKey) e.preventDefault();
@@ -695,8 +721,9 @@ export class DesignerScene implements Scene, Host {
     app.input = "keys";
     this.handle(e.code, e.repeat, e.ctrlKey || e.metaKey, e.shiftKey, false);
   };
-  /** From a controller (the keyboard comes through onKeyDown). */
-  key(code: string, repeat: boolean) { if (!sheetOpen()) this.handle(code, repeat, false, false, true); }
+  /** From the app: a controller (read here by padTick instead, so ignored) or a swipe on a touch screen. The keyboard
+   *  comes through onKeyDown. */
+  key(code: string, repeat: boolean) { if (!sheetOpen() && app.input !== "pad") this.handle(code, repeat, false, false, true); }
 
   private handle(code: string, repeat: boolean, ctrl: boolean, shift: boolean, pad: boolean) {
     if (this.help) { if (!repeat) this.help = false; return; }
@@ -789,6 +816,8 @@ export class DesignerScene implements Scene, Host {
     const x = e.clientX * app.dpr, y = e.clientY * app.dpr;
     this.px = x; this.py = y; this.kbCursor = false;
     if (e.pointerType === "mouse") app.input = "keys";
+    this.props = false;
+    if (this.padMenu) { this.padMenu = null; return; }
     if (this.help) { this.help = false; return; }
     for (let i = this.hits.length - 1; i >= 0; i--) {
       const h = this.hits[i];
@@ -810,6 +839,9 @@ export class DesignerScene implements Scene, Host {
   };
   private onMove = (e: PointerEvent) => {
     if (!this.active) return;
+    // with the controller in use the pointer is hidden, and a nudged mouse must not move the hover (it comes back
+    // when the mouse really moves: see app.ts)
+    if (app.input === "pad") return;
     const x = e.clientX * app.dpr, y = e.clientY * app.dpr;
     this.px = x; this.py = y;
     this.hoverHex = this.mode === "edit" && !this.replay && this.view && inBox(this.boxes.room, x, y) && !sheetOpen() ? this.pickHex(this.view, x, y) : null;
@@ -914,7 +946,7 @@ export class DesignerScene implements Scene, Host {
     d.cells[this.newH - 2][2].items.push({ kind: "vyse", dir: 0 });
     d.cells[1][this.newW - 3].items.push({ kind: "stair", dir: 0 });
     this.load(d, null);
-    this.toast("A new room. Paint with the left button, erase with the right; H shows every key.");
+    this.toast(this.padOn ? `A new room. ${padName("A")} paints, ${padName("X")} erases, ${padName("LB")} ${padName("RB")} choose the brush; ${padName("MENU")} → Help shows every button.` : "A new room. Paint with the left button, erase with the right; H shows every key.");
   }
 
   // ------------------------------------------------------------ drawing helpers
@@ -949,7 +981,287 @@ export class DesignerScene implements Scene, Host {
 
   // ------------------------------------------------------------ drawing
 
+  // ------------------------------------------------------------ the controller
+  // Read here, not through the game's bindings: a console editor's fixed layout (the help has a page for it).
+  //   stick / d-pad  the hex cursor          A  paint (hold and move: paint a line; on a piece: carry it)
+  //   X  erase (hold and move)               Y  take what is on the hex as the brush
+  //   B  cancel, back out                    LB RB  the palette, one by one   LT RT  the palette, group by group
+  //   RS ← →  turn, RS ↑ ↓  colour (what stands on the hex, else the brush)    RS click  the inspector
+  //   LS click  paint / select tool          VIEW  undo                       MENU  everything else
+
+  private padTick() {
+    for (const e of this.pad.poll()) {
+      if (e.kind !== "up") {
+        if (app.input !== "pad") { app.input = "pad"; }
+        audio.init();
+        // the mouse pointer is hidden now: nothing should stay lit under where it was
+        this.px = this.py = -1e5; this.hoverHex = null; this.hoverAlcove = false; this.hoverTip = null;
+      }
+      this.padEvent(e.b, e.kind);
+    }
+    const sheetHint = `${padName("A")}|choose  ${padName("B")}|close  ✚|move  ${padName("MENU")}|ok`;
+    sheetPadSync(this.active && this.padOn, sheetHint);
+  }
+
+  private padEvent(b: PadBtn, kind: "down" | "repeat" | "up") {
+    // letting go of A or X ends what it started, whatever opened meanwhile
+    if (kind === "up") { if (b === this.padHold) this.padRelease(); return; }
+    const down = kind === "down";
+    if (this.help) { if (down) this.help = false; return; }
+    if (sheetOpen()) { sheetPad(b); return; }
+    if (this.padMenu) { this.menuPad(b, down); return; }
+    if (this.mode === "setup") { this.setupPad(b, down); return; }
+    if (this.replay) { this.replayPad(b, down); return; }
+    if (this.props) { this.propsPad(b, down); return; }
+    this.editPad(b, down);
+  }
+
+  /** Where the cursor is: the hex in focus, or the middle of the room. */
+  private padCur() {
+    const f = this.fhex && this.cell(this.fhex.x, this.fhex.y) ? this.fhex : { x: Math.floor(this.d.w / 2), y: Math.floor(this.d.h / 2) };
+    return f;
+  }
+  private dirOf(b: PadBtn): [number, number] | null {
+    return b === "up" ? [0, -1] : b === "down" ? [0, 1] : b === "left" ? [-1, 0] : b === "right" ? [1, 0] : null;
+  }
+
+  private editPad(b: PadBtn, down: boolean) {
+    const dir = this.dirOf(b);
+    if (dir) { this.padCursor(dir[0], dir[1]); return; }
+    // these repeat while held; the rest act once
+    switch (b) {
+      case "LB": this.cyclePalette(-1); return;
+      case "RB": this.cyclePalette(1); return;
+      case "LT": this.cycleGroup(-1); return;
+      case "RT": this.cycleGroup(1); return;
+      case "rleft": this.padTurn(-1); return;
+      case "rright": this.padTurn(1); return;
+      case "rup": this.padColour(1); return;
+      case "rdown": this.padColour(-1); return;
+    }
+    if (!down) return;
+    const cur = this.padCur();
+    switch (b) {
+      case "A": this.padPress("A"); break;
+      case "X": this.padPress("X"); break;
+      case "Y": this.kbCursor = true; this.fhex = cur; this.eyedrop(cur.x, cur.y); break;
+      case "B": this.padBack(); break;
+      case "VIEW": this.undo(); break;
+      case "MENU": this.openPadMenu(); break;
+      case "LS": this.setTool(this.tool === "paint" ? "select" : "paint"); break;
+      case "RS": this.props = true; this.insAt = 0; audio.sfx("move"); break;
+    }
+  }
+  private setTool(t: "paint" | "select") {
+    this.tool = t;
+    if (t === "select") this.toast(`Select: hold ${padName("A")} and move to choose a box of hexes. ${padName("MENU")} copies, cuts, fills or clears it.`);
+    else this.toast(`Paint: ${this.brushName()}`);
+  }
+  private padCursor(dx: number, dy: number) {
+    const cur = this.padCur();
+    const n = { x: Math.max(0, Math.min(this.d.w - 1, cur.x + dx)), y: Math.max(0, Math.min(this.d.h - 1, cur.y + dy)) };
+    this.kbCursor = true;
+    this.fhex = n; this.focusItem = (this.cell(n.x, n.y)?.items.length ?? 0) - 1;
+    if (this.padHold) this.padDrag(n);
+  }
+  /** A (paint) or X (erase) goes down on the cursor's hex: as the left or right mouse button would. */
+  private padPress(b: "A" | "X") {
+    if (this.padHold) return;
+    const cur = this.padCur();
+    this.kbCursor = true; this.fhex = cur; this.focusItem = (this.cell(cur.x, cur.y)?.items.length ?? 0) - 1;
+    this.padHold = b;
+    this.pressHex(cur.x, cur.y, b === "A" ? 0 : 2, false);
+  }
+  /** The cursor moved with A or X held: the stroke, the box or the carried piece follows it. */
+  private padDrag(h: { x: number; y: number }) {
+    if (this.stroke) this.strokeAt(h.x, h.y);
+    if (this.selDrag && this.sel) { this.sel.x1 = h.x; this.sel.y1 = h.y; }
+    if (this.grab) { this.grab.to = h; if (h.x !== this.grab.x || h.y !== this.grab.y) this.grab.moved = true; }
+  }
+  private padRelease() {
+    this.padHold = null;
+    if (this.grab) this.dropGrab();
+    this.endStroke();
+    this.selDrag = false;
+  }
+  /** B: undo the last thing begun, one at a time; it never leaves the editor (MENU → Back to the rooms does). */
+  private padBack() {
+    if (this.grab) { const g = this.grab; this.grab = null; this.fhex = { x: g.x, y: g.y }; this.toast("Put back where it was."); return; }
+    if (this.solving) { this.stopSolve(); return; }
+    if (this.result) { this.result = null; return; }
+    if (this.pasting) { this.pasting = false; return; }
+    if (this.sel) { this.sel = null; return; }
+    if (this.tool === "select") { this.setTool("paint"); return; }
+    this.toast(`Nothing to cancel. ${padName("MENU")} opens the menu: play, solve, save, details, the rooms.`);
+  }
+  /** RS ← →: turn what stands on the cursor's hex (as the wheel does over it), else the brush. */
+  private padTurn(by: number) {
+    const h = this.padCur(), c = this.cell(h.x, h.y);
+    const i = c ? [...c.items.keys()].reverse().find((k) => { const f = fieldsFor(c.items[k].kind); return f.includes("dir") || f.includes("angle"); }) : undefined;
+    if (i !== undefined) {
+      this.edit((d) => { const p = d.cells[h.y][h.x].items[i]; p.dir = (((p.dir + by) % 6) + 6) % 6; p.raw = undefined; }, `wheel${h.x},${h.y}`);
+      this.fhex = h; this.focusItem = i;
+      return;
+    }
+    this.rotateBrush(by);
+  }
+  /** RS ↑ ↓: the next colour of what stands on the cursor's hex, else of the brush. */
+  private padColour(by: number) {
+    const h = this.padCur(), c = this.cell(h.x, h.y);
+    const i = c ? [...c.items.keys()].reverse().find((k) => fieldsFor(c.items[k].kind).includes("color")) : undefined;
+    if (i !== undefined && c) {
+      const cs = colorsFor(c.items[i].kind), j = Math.max(0, cs.indexOf(c.items[i].color ?? ""));
+      this.edit((d) => { const p = d.cells[h.y][h.x].items[i]; p.color = cs[(((j + by) % cs.length) + cs.length) % cs.length] || undefined; p.raw = undefined; }, `color${h.x},${h.y}`);
+      this.fhex = h; this.focusItem = i;
+      return;
+    }
+    if (!this.brushPiece || !fieldsFor(this.brushPiece.kind).includes("color")) { this.toast(`${this.brush.label} has no colour.`); return; }
+    this.cycleBrushColor(by);
+  }
+  /** LT RT: the palette a group at a time (tiles, figures, crystals ...), back to what was last chosen in each. */
+  private cycleGroup(by: number) {
+    const list = this.shownPalette();
+    const groups = GROUPS.filter((g) => list.some((e) => e.group === g));
+    if (!groups.length) return;
+    const gi = groups.indexOf(this.brush.group);
+    const g = groups[(((gi < 0 ? 0 : gi + by) % groups.length) + groups.length) % groups.length];
+    const last = this.groupLast.get(g);
+    const e = last && list.includes(last) ? last : list.find((q) => q.group === g)!;
+    this.pick(e);
+    this.palWant = e;
+    this.toast(`${g}: ${e.label}`);
+  }
+  /** MENU → Go to the next problem: the cursor jumps to the hex it concerns. */
+  private nextProblem() {
+    const at = this.probs.filter((p) => p.at);
+    if (!at.length) { this.toast(this.probs.length ? this.probs[0].text : "No problems."); return; }
+    const cur = this.padCur();
+    const k = at.findIndex((p) => p.at![1] > cur.y || (p.at![1] === cur.y && p.at![0] > cur.x));
+    const p = at[k < 0 ? 0 : k];
+    this.fhex = { x: p.at![0], y: p.at![1] }; this.kbCursor = true; this.focusItem = (this.cell(p.at![0], p.at![1])?.items.length ?? 0) - 1;
+    this.toast(p.text);
+  }
+
+  // the controller's menu: everything the top bar's buttons and the keyboard's shortcuts do
+  private openPadMenu() {
+    const items: MenuItem[] = [];
+    const add = (label: string, on: () => void, o: { dim?: boolean; gap?: boolean; note?: string } = {}) => items.push({ label, on, ...o });
+    if (this.replay) add("Back to editing", () => this.closeReplay(), { note: padName("B") });
+    add("Play the room", () => this.play(), { note: "the game itself" });
+    add("Solve", () => this.solve(), { note: "the shortest way" });
+    if (this.kept && !this.replay) add("Step through the solution", () => this.openReplay());
+    if (this.result && this.result.solvable === null) { const st = this.result.states; add("Search 4× deeper", () => this.solve(Math.min(40_000_000, st * 4))); }
+    add("Save", () => this.save(false), { gap: true, note: this.file ? this.file.split(/[\\/]/).pop() : "a new puzzle file" });
+    add("Save as…", () => this.save(true));
+    add("Details…", () => this.openDetailsSheet(), { note: "name, hint, carvings, size" });
+    add("Undo", () => this.undo(), { gap: true, dim: !this.undoStack.length, note: padName("VIEW") });
+    add("Redo", () => this.redo(), { dim: !this.redoStack.length });
+    add(this.tool === "select" ? "Paint tool" : "Select tool", () => this.setTool(this.tool === "select" ? "paint" : "select"), { gap: true, note: padName("LS") });
+    add("Copy the box", () => this.copy(), { dim: !this.sel });
+    add("Cut the box", () => this.copy(true), { dim: !this.sel });
+    add("Paste", () => { this.pasting = true; this.toast(`Move to where the top-left corner goes: ${padName("A")} pastes, ${padName("B")} cancels.`); }, { dim: !this.clip });
+    add("Fill the box with the brush", () => this.fillSel(), { dim: !this.sel });
+    add("Clear the box", () => this.deleteSel(), { dim: !this.sel });
+    add("Choose the whole room", () => { this.tool = "select"; this.sel = { x0: 0, y0: 0, x1: this.d.w - 1, y1: this.d.h - 1 }; });
+    add("Properties of the brush and the hex", () => { this.props = true; this.insAt = 0; }, { gap: true, note: padName("RS") });
+    add("Go to the next problem", () => this.nextProblem(), { dim: !this.probs.length });
+    if (this.spare) add("Trim spare stone", () => { const q = this.spare; if (q) { this.resizeRoom(-q.l, -q.t, -q.r, -q.b); this.toast(`Spare stone trimmed. Undo (${padName("VIEW")}) puts it back.`); } });
+    add("Open a puzzle file…", () => this.openFile(), { gap: true });
+    add("Copy as TypeScript…", () => this.exportTS());
+    add("Back to the rooms", () => { audio.sfx("back"); this.persist(); this.closeReplay(); this.mode = "setup"; this.setupCol = "list"; this.buildList(); }, { gap: true });
+    add("Help", () => (this.help = true));
+    add("Leave the designer", () => this.quit());
+    this.padMenu = { at: 0, items };
+    audio.sfx("select");
+  }
+  private menuPad(b: PadBtn, down: boolean) {
+    const m = this.padMenu!;
+    const n = m.items.length;
+    if (b === "up" || b === "down" || b === "LB" || b === "RB") {
+      const by = b === "up" ? -1 : b === "down" ? 1 : b === "LB" ? -6 : 6;
+      m.at = Math.abs(by) > 1 ? Math.max(0, Math.min(n - 1, m.at + by)) : (m.at + by + n) % n;
+      audio.sfx("move");
+      return;
+    }
+    if (!down) return;
+    if (b === "B" || b === "MENU") { this.padMenu = null; audio.sfx("back"); return; }
+    if (b === "A") {
+      const it = m.items[m.at];
+      if (it.dim) { audio.sfx("back"); return; }
+      this.padMenu = null;
+      audio.sfx("select");
+      it.on();
+    }
+  }
+
+  private replayPad(b: PadBtn, down: boolean) {
+    const r = this.replay!;
+    if (b === "left" || b === "LB") { r.playing = false; this.replayTo(r.at - 1); return; }
+    if (b === "right" || b === "RB") { r.playing = false; this.replayTo(r.at + 1, true); return; }
+    if (!down) return;
+    if (b === "A") this.togglePlay();
+    else if (b === "up") this.speed(1);
+    else if (b === "down") this.speed(-1);
+    else if (b === "LT") { r.playing = false; this.replayTo(0); }
+    else if (b === "RT") { r.playing = false; this.replayTo(r.states.length - 1); }
+    else if (b === "B") this.closeReplay();
+    else if (b === "MENU") this.openPadMenu();
+  }
+
+  /** The inspector under the controller: ↑ ↓ a row, ← → change it, A use it, X remove (a piece), B done. */
+  private propsPad(b: PadBtn, down: boolean) {
+    const rows = this.insRows, n = rows.length;
+    this.insAt = Math.max(0, Math.min(n - 1, this.insAt));
+    const row = rows[this.insAt];
+    if (b === "up" || b === "down") { if (n) this.insAt = (this.insAt + (b === "down" ? 1 : -1) + n) % n; return; }
+    if (b === "left") { row?.prev?.(); return; }
+    if (b === "right") { row?.next?.(); return; }
+    if (!down) return;
+    if (b === "A") (row?.click ?? row?.next)?.();
+    else if (b === "X") row?.del?.();
+    else if (b === "B" || b === "RS") { this.props = false; audio.sfx("back"); }
+    else if (b === "VIEW") this.undo();
+    else if (b === "MENU") this.openPadMenu();
+  }
+
+  private setupPad(b: PadBtn, down: boolean) {
+    if (!this.listRows.length) this.buildList();
+    if (this.setupCol === "left") {
+      const rows = this.setupRows, n = rows.length;
+      this.setupAt = Math.max(0, Math.min(n - 1, this.setupAt));
+      const row = rows[this.setupAt];
+      if (b === "up" || b === "down") { if (n) { this.setupAt = (this.setupAt + (b === "down" ? 1 : -1) + n) % n; audio.sfx("move"); } return; }
+      if (b === "left") { if (row?.prev) row.prev(); return; }
+      if (b === "right") { if (row?.next) row.next(); else { this.setupCol = "list"; audio.sfx("move"); } return; }
+      if (!down) return;
+      if (b === "A") { audio.sfx("select"); (row?.click ?? row?.next)?.(); }
+      else if (b === "B") { audio.sfx("back"); this.quit(); }
+      else if (b === "MENU" || b === "VIEW") this.help = true;
+      return;
+    }
+    // the room list
+    if (b === "left") { this.setupCol = "left"; audio.sfx("move"); return; }
+    if (b === "up") { this.setupKey("ArrowUp", !down); return; }
+    if (b === "down") { this.setupKey("ArrowDown", !down); return; }
+    if (b === "LB") { this.setupKey("PageUp", !down); return; }
+    if (b === "RB") { this.setupKey("PageDown", !down); return; }
+    if (b === "LT" || b === "RT") {
+      // to the previous or next heading's first room (a floor, or your drafts)
+      // (first rooms: the row after each heading; back from the middle of a floor goes to its first room)
+      const firsts = this.listRows.map((r, k) => (k > 0 && this.listRows[k - 1].head && !r.head ? k : -1)).filter((k) => k >= 0);
+      const i = b === "RT" ? firsts.find((k) => k > this.listAt) ?? -1 : [...firsts].reverse().find((k) => k < this.listAt) ?? -1;
+      if (i >= 0) { this.listAt = i; this.scrollListTo(Math.max(0, i - 1)); this.scrollListTo(i); audio.sfx("move"); }
+      return;
+    }
+    if (!down) return;
+    if (b === "A") this.setupKey("Enter", false);
+    else if (b === "B") this.setupKey("Escape", false);
+    else if (b === "X") { const r = this.listRows[this.listAt]; if (r?.del) { audio.sfx("back"); r.del(); } }
+    else if (b === "MENU" || b === "VIEW") this.help = true;
+  }
+
   update() {
+    this.padTick();
     const r = this.replay;
     if (r?.playing && app.now >= r.next) {
       if (r.at >= r.states.length - 1) r.playing = false;
@@ -985,7 +1297,10 @@ export class DesignerScene implements Scene, Host {
     let y = top + u * 34;
     this.label(c, "NEW ROOM", lx + lw / 2, y, rgba(GOLD, 0.95), 13, "center");
     y += u * 40;
+    // what the controller can stop on in this panel
+    const rows: PadRow[] = [];
     const stepper = (name: string, value: string, dec: () => void, inc: () => void, tip: string) => {
+      rows.push({ x: lx + u * 16, y: y - u * 19, w: lw - u * 32, h: u * 38, prev: dec, next: inc });
       this.label(c, name, lx + u * 28, y, rgba("#cfc2a6", 0.85), 11);
       this.btn(c, "◀", lx + lw - u * 270, y - u * 14, dec, { w: u * 34, tip });
       c.font = `600 ${u * 13}px ${FONT_DISPLAY}`; c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
@@ -1002,13 +1317,14 @@ export class DesignerScene implements Scene, Host {
     stepper("WIDTH", String(this.newW), () => (this.newW = Math.max(5, this.newW - 1)), () => (this.newW = Math.min(30, this.newW + 1)), "Hexes across, walls included.");
     stepper("HEIGHT", String(this.newH), () => (this.newH = Math.max(5, this.newH - 1)), () => (this.newH = Math.min(24, this.newH + 1)), "Rows, walls included.");
     y += u * 6;
-    this.btn(c, "CREATE THE ROOM", lx + u * 28, y, () => this.create(), { w: lw - u * 56, main: true, size: 12, tip: "A walled room of this size, with VYSE and a stair to start (N)." });
+    const button = (label: string, on: () => void, o: Parameters<typeof this.btn>[5], size = 11) => { this.btn(c, label, lx + u * 28, y, on, { ...o, w: lw - u * 56 }); rows.push({ x: lx + u * 28, y, w: lw - u * 56, h: u * (size + 17), click: on }); };
+    button("CREATE THE ROOM", () => this.create(), { main: true, size: 12, tip: "A walled room of this size, with VYSE and a stair to start (N)." }, 12);
     y += u * 64;
-    this.btn(c, "OPEN A PUZZLE FILE", lx + u * 28, y, () => this.openFile(), { w: lw - u * 56, tip: roomsApi() ? "From Documents/VYSE rooms, or any file. You can also drop a file on the window." : "Choose a .vyse.json file, or drop one on the window." });
+    button("OPEN A PUZZLE FILE", () => this.openFile(), { tip: roomsApi() ? "From Documents/VYSE rooms, or any file. You can also drop a file on the window." : "Choose a .vyse.json file, or drop one on the window." });
     y += u * 44;
-    this.btn(c, "IMPORT FROM TEXT", lx + u * 28, y, () => this.importText(), { w: lw - u * 56, tip: "Paste a room written as in src/levels." });
+    button("IMPORT FROM TEXT", () => this.importText(), { tip: "Paste a room written as in src/levels." });
     y += u * 44;
-    if (this.dkey && this.view) this.btn(c, `BACK TO ${this.d.name.toUpperCase()}`, lx + u * 28, y, () => { this.mode = "edit"; }, { w: lw - u * 56, tip: "Carry on with the room you were making." });
+    if (this.dkey && this.view) button(`BACK TO ${this.d.name.toUpperCase()}`, () => { this.mode = "edit"; }, { tip: "Carry on with the room you were making." });
 
     // right: the rooms
     const rx = lx + lw + u * 30, rw = Math.min(rw0, w - rx - u * 30);
@@ -1038,8 +1354,23 @@ export class DesignerScene implements Scene, Host {
     });
     c.restore();
     this.lastPx = this.px; this.lastPy = this.py;
-    keyHints(c, u, w - u * 30, h - u * 36, [["↑ ↓", "Choose"], ["0 – 9", "Floor"], ["ENTER", "Open"], ["Q E", "Art"], ["N", "New room"], ["H", "Help"], ["ESC", "Leave"]], 1, w * 0.6);
-    this.btn(c, "LEAVE THE DESIGNER", u * 30, h - u * 52, () => this.quit(), { tip: "Your drafts are kept." });
+    const P = padName;
+    keyHints(c, u, w - u * 30, h - u * 36, !this.padOn ? [["↑ ↓", "Choose"], ["0 – 9", "Floor"], ["ENTER", "Open"], ["Q E", "Art"], ["N", "New room"], ["H", "Help"], ["ESC", "Leave"]]
+      : this.setupCol === "left" ? [["↑ ↓", "Choose"], ["← →", "Change"], [P("A"), "Use"], ["→", "Rooms"], [P("MENU"), "Help"], [P("B"), "Leave"]]
+      : [["↑ ↓", "Choose"], [`${P("LT")} ${P("RT")}`, "Floor"], [P("A"), "Open"], ["←", "New room"], ...(this.listRows[this.listAt]?.del ? [[P("X"), "Forget"]] as [string, string][] : []), [P("MENU"), "Help"], [P("B"), "Leave"]], 1, w * 0.6);
+    const leaveW = this.btn(c, "LEAVE THE DESIGNER", u * 30, h - u * 52, () => this.quit(), { tip: "Your drafts are kept." });
+    rows.push({ x: u * 30, y: h - u * 52, w: leaveW, h: u * 28, click: () => this.quit() });
+    this.setupRows = rows;
+    if (this.padOn && this.setupCol === "left") this.padRing(c, rows[Math.max(0, Math.min(rows.length - 1, this.setupAt))]);
+  }
+  /** The controller's ring round a row. */
+  private padRing(c: C, r: PadRow | undefined) {
+    if (!r) return;
+    const u = app.u, pulse = 0.7 + 0.3 * Math.sin(app.now * 6);
+    c.save();
+    c.strokeStyle = rgba(GOLD, pulse); c.lineWidth = Math.max(2, u * 2); c.shadowColor = rgba(GOLD, 0.6); c.shadowBlur = u * 10;
+    c.beginPath(); c.roundRect(r.x - u * 4, r.y - u * 3, r.w + u * 8, r.h + u * 6, u * 5); c.stroke();
+    c.restore();
   }
 
   private drawEdit(c: C, w: number, h: number, now: number, dt: number) {
@@ -1073,6 +1404,7 @@ export class DesignerScene implements Scene, Host {
     this.drawPalette(c, { x: 0, y: topH, w: palW, h: h - topH - botH });
     this.drawInspector(c, { x: w - insW, y: topH, w: insW, h: h - topH - botH }, now);
     this.drawBottom(c, w, h, botH);
+    this.drawPadMenu(c, w, h);
     // the search box sits over the palette's head
     this.searchUi?.place(u * 14, topH + u * 50, palW - u * 28, u * 28, app.dpr, !this.help);
   }
@@ -1348,6 +1680,7 @@ export class DesignerScene implements Scene, Host {
       fit(c, value, vw - u * (swatch ? 84 : 64));
       c.fillText(value, mid + (swatch ? u * 8 : 0), y + rh / 2);
       if (click) this.hit({ x: vx + u * 28, y, w: vw - u * 56, h: rh, on: click, tip: tip ?? "Click to choose" });
+      this.rowsNext.push({ x, y, w, h: rh, prev, next, click });
       y += rh;
     };
     const turn = (by: number) => () => set((q) => { q.dir = (((q.dir + by) % 6) + 6) % 6; }, "dir");
@@ -1380,15 +1713,20 @@ export class DesignerScene implements Scene, Host {
         const on = !!p[f];
         this.label(c, f.toUpperCase(), x, y + rh / 2, rgba("#cfc2a6", 0.8), 9.5);
         const tips: Record<string, string> = { socket: "Held fast in a socket: it cannot be pushed", pivot: "Turns 30° when pushed", asleep: "Speaks only while plain light falls on it", burning: "Lit: hot, and it glows", watch: "Turns one notch a turn toward whatever is I" };
-        this.btn(c, on ? "ON" : "OFF", x + w * 0.36, y + u * 2, () => set((q) => { q[f] = !on || undefined; }), { w: w * 0.64, on, size: 10, tip: tips[f] });
+        const flip = () => set((q) => { q[f] = !on || undefined; });
+        this.btn(c, on ? "ON" : "OFF", x + w * 0.36, y + u * 2, flip, { w: w * 0.64, on, size: 10, tip: tips[f] });
+        this.rowsNext.push({ x, y, w, h: rh, prev: flip, next: flip, click: flip });
         y += rh;
       }
     }
     return y;
   }
 
+  /** The inspector's rows as this frame draws them, for the controller (see propsPad). */
+  private rowsNext: PadRow[] = [];
   private drawInspector(c: C, b: Box, now: number) {
     const u = app.u;
+    this.rowsNext = [];
     c.fillStyle = "rgba(8,9,18,0.86)"; c.fillRect(b.x, b.y, b.w, b.h);
     c.fillStyle = rgba(GOLD, 0.25); c.fillRect(b.x, b.y, Math.max(1, u), b.h);
     this.boxes.ins = b;
@@ -1411,6 +1749,7 @@ export class DesignerScene implements Scene, Host {
     this.btn(c, "▶", ax + aw - u * 26, y, () => this.setArt(this.d.floor + 1), { w: u * 26, size: 9, tip: "Show the room in the floor above's art (E). A preview only: placement is decided later." });
     c.font = `600 ${u * 11}px ${FONT_DISPLAY}`; c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
     const an = artName(this.d.floor).toUpperCase(); fit(c, an, aw - u * 60); c.fillText(an, ax + aw / 2, y + u * 14);
+    this.rowsNext.push({ x, y, w, h: u * 28, prev: () => this.setArt(this.d.floor - 1), next: () => this.setArt(this.d.floor + 1) });
     y += u * 40;
 
     if (this.replay) {
@@ -1457,9 +1796,10 @@ export class DesignerScene implements Scene, Host {
         this.btn(c, "▶", x + w - u * 26, y + u * 2, setTile(1), { w: u * 26, size: 9 });
         c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
         c.fillText(PALETTE.find((e) => e.tile === cell.tile)!.label.toUpperCase(), x + w * 0.68, y + u * 15);
+        this.rowsNext.push({ x, y, w, h: u * 30, prev: setTile(-1), next: setTile(1) });
         y += u * 34;
         const inl = this.d.carved.find((s) => s.endsWith(` @${f.x},${f.y}`));
-        if (inl) { this.text(c, `Inlay: ${inl.replace(/ @.*/, "")}`, x, y, 15, "#f6dca8"); this.hit({ x, y: y - u * 10, w, h: u * 20, on: () => this.inlayAt(f.x, f.y), tip: "Change or remove this inlay" }); y += u * 22; }
+        if (inl) { this.text(c, `Inlay: ${inl.replace(/ @.*/, "")}`, x, y, 15, "#f6dca8"); this.hit({ x, y: y - u * 10, w, h: u * 20, on: () => this.inlayAt(f.x, f.y), tip: "Change or remove this inlay" }); this.rowsNext.push({ x, y: y - u * 10, w, h: u * 20, click: () => this.inlayAt(f.x, f.y) }); y += u * 22; }
         const ri = this.d.rail.findIndex(([a, bb]) => a === f.x && bb === f.y);
         if (ri >= 0) { this.text(c, `On the sun boat's rail: hex ${ri + 1} of ${this.d.rail.length}`, x, y, 15, "#f6dca8"); y += u * 22; }
         if (!cell.items.length) { this.text(c, "Nothing stands here.", x, y + u * 4, 15, "rgba(226,212,184,0.6)"); y += u * 26; }
@@ -1474,9 +1814,13 @@ export class DesignerScene implements Scene, Host {
           const desc = this.describe(p).toUpperCase(); fit(c, desc, w - rh - u * 96); c.fillText(desc, x + rh + u * 4, y + rh / 2);
           this.hit({ x, y, w: w - u * 92, h: rh, on: () => (this.focusItem = k), tip: "Show its properties" });
           const bx = x + w - u * 88;
-          this.btn(c, "▲", bx, y + u * 7, () => this.edit((d) => { const it = d.cells[f.y][f.x].items; if (k < it.length - 1) { [it[k], it[k + 1]] = [it[k + 1], it[k]]; this.focusItem = k + 1; } }), { w: u * 26, size: 8, dim: k === cell.items.length - 1, tip: "Up the stack" });
-          this.btn(c, "▼", bx + u * 29, y + u * 7, () => this.edit((d) => { const it = d.cells[f.y][f.x].items; if (k > 0) { [it[k], it[k - 1]] = [it[k - 1], it[k]]; this.focusItem = k - 1; } }), { w: u * 26, size: 8, dim: k === 0, tip: "Down the stack" });
-          this.btn(c, "×", bx + u * 58, y + u * 7, () => this.edit((d) => { d.cells[f.y][f.x].items.splice(k, 1); this.focusItem = d.cells[f.y][f.x].items.length - 1; }), { w: u * 26, size: 9, tip: "Remove (Delete)" });
+          const upStack = () => this.edit((d) => { const it = d.cells[f.y][f.x].items; if (k < it.length - 1) { [it[k], it[k + 1]] = [it[k + 1], it[k]]; this.focusItem = k + 1; } });
+          const downStack = () => this.edit((d) => { const it = d.cells[f.y][f.x].items; if (k > 0) { [it[k], it[k - 1]] = [it[k - 1], it[k]]; this.focusItem = k - 1; } });
+          const remove = () => this.edit((d) => { d.cells[f.y][f.x].items.splice(k, 1); this.focusItem = d.cells[f.y][f.x].items.length - 1; });
+          this.btn(c, "▲", bx, y + u * 7, upStack, { w: u * 26, size: 8, dim: k === cell.items.length - 1, tip: "Up the stack" });
+          this.btn(c, "▼", bx + u * 29, y + u * 7, downStack, { w: u * 26, size: 8, dim: k === 0, tip: "Down the stack" });
+          this.btn(c, "×", bx + u * 58, y + u * 7, remove, { w: u * 26, size: 9, tip: "Remove (Delete)" });
+          this.rowsNext.push({ x, y, w, h: rh, click: () => (this.focusItem = k), prev: downStack, next: upStack, del: remove });
           y += rh + u * 4;
         }
         const sel = cell.items[this.focusItem];
@@ -1494,6 +1838,15 @@ export class DesignerScene implements Scene, Host {
       if (!list.length) { this.text(c, "No sentence holds.", x, y, 15, "rgba(226,212,184,0.6)"); y += u * 24; }
       for (const q of list) clauseRow(q);
     }
+    this.insRows = this.rowsNext;
+    if (this.props && this.padOn && !this.replay) {
+      this.insAt = Math.max(0, Math.min(this.insRows.length - 1, this.insAt));
+      const r = this.insRows[this.insAt];
+      this.padRing(c, r);
+      // keep the ring in view
+      if (r && r.y < b.y + u * 8) this.insScroll = Math.max(0, this.insScroll - (b.y + u * 8 - r.y));
+      else if (r && r.y + r.h > b.y + b.h - u * 8) this.insScroll += r.y + r.h - (b.y + b.h - u * 8);
+    }
     c.restore();
     this.insMax = Math.max(0, y + this.insScroll - b.y - b.h + u * 20);
     this.insScroll = Math.min(this.insScroll, this.insMax);
@@ -1510,12 +1863,64 @@ export class DesignerScene implements Scene, Host {
     else if (this.hoverAlcove) s = "The room's rules, built under it: click to edit the carvings";
     else s = this.savedPath ? `Saved: ${this.savedPath}` : this.tool === "select" ? "Select: drag a box of hexes." : `Brush: ${this.brushName()}`;
     body(c, u, 15, true);
-    while (c.measureText(s).width > w * 0.36 && s.length > 8) s = s.slice(0, -2);
+    // the controller's prompts are longer: they take more of the bar
+    const pad = this.padOn, statusW = pad ? w * 0.22 : w * 0.36, mid = pad ? w * 0.3 : w * 0.47;
+    while (c.measureText(s).width > statusW && s.length > 8) s = s.slice(0, -2);
     this.text(c, s, u * 16, y + botH / 2, 15, "rgba(226,212,184,0.8)");
     const errs = this.probs.filter((p) => p.level === "error").length, warns = this.probs.length - errs;
-    if (this.d.solve?.moves) this.text(c, `Solved: ${this.d.solve.moves} moves, richness ${this.d.solve.richness}`, w * 0.47, y + botH / 2, 15, "#bff5ee", true, "center");
-    else if (errs || warns) this.text(c, `${errs ? errs + " problem" + (errs > 1 ? "s" : "") : ""}${errs && warns ? "  ·  " : ""}${warns ? warns + " to check" : ""}`, w * 0.47, y + botH / 2, 15, errs ? "#ff9a80" : "#ffc060", true, "center");
-    keyHints(c, u, w - u * 16, y + botH / 2, this.replay ? [["◀ ▶", "Step"], ["SPACE", "Play"], ["ESC", "Edit"]] : [["R", "Turn"], ["Q E", "Art"], ["CTRL Z", "Undo"], ["P", "Play"], ["S", "Solve"], ["H", "Help"]], 1, w * 0.36);
+    if (this.d.solve?.moves) this.text(c, pad ? `Solved: ${this.d.solve.moves} moves` : `Solved: ${this.d.solve.moves} moves, richness ${this.d.solve.richness}`, mid, y + botH / 2, 15, "#bff5ee", true, "center");
+    else if (errs || warns) this.text(c, `${errs ? errs + " problem" + (errs > 1 ? "s" : "") : ""}${errs && warns ? "  ·  " : ""}${warns ? warns + " to check" : ""}`, mid, y + botH / 2, 15, errs ? "#ff9a80" : "#ffc060", true, "center");
+    keyHints(c, u, w - u * 16, y + botH / 2, pad ? this.padHints() : this.replay ? [["◀ ▶", "Step"], ["SPACE", "Play"], ["ESC", "Edit"]] : [["R", "Turn"], ["Q E", "Art"], ["CTRL Z", "Undo"], ["P", "Play"], ["S", "Solve"], ["H", "Help"]], 1, pad ? w * 0.6 : w * 0.36);
+  }
+  /** The controller's prompts for the bottom bar: what the buttons do just now. */
+  private padHints(): [string, string][] {
+    const P = padName;
+    if (this.padMenu) return [["↑ ↓", "Choose"], [P("A"), "Do it"], [P("B"), "Close"]];
+    if (this.replay) return [["← →", "Step"], [P("A"), this.replay.playing ? "Pause" : "Play"], ["↑ ↓", "Speed"], [`${P("LT")} ${P("RT")}`, "Start · end"], [P("B"), "Edit"], [P("MENU"), "Menu"]];
+    if (this.props) return [["↑ ↓", "Row"], ["← →", "Change"], [P("A"), "Use"], [P("X"), "Remove"], [P("B"), "Done"]];
+    if (this.solving) return [[P("B"), "Stop the search"], [P("MENU"), "Menu"]];
+    const g = this.grab;
+    if (g && g.moved) return [["✚", "Carry"], [`LET GO ${P("A")}`, "Put down"], [P("B"), "Put back"]];
+    if (this.pasting) return [["✚", "Move"], [P("A"), "Paste"], [P("B"), "Cancel"]];
+    if (this.tool === "select") return [[`HOLD ${P("A")}`, "Box"], [P("X"), "Erase"], [P("MENU"), "Copy · cut · fill"], [P("LS"), "Paint tool"], [P("B"), this.sel ? "Clear box" : "Paint tool"]];
+    const all: [string, string][] = [[P("A"), "Paint"], [P("X"), "Erase"], [P("Y"), "Eyedrop"], [`${P("LB")} ${P("RB")}`, "Brush"], [`${P("LT")} ${P("RT")}`, "Group"], ["RS", "Turn · colour"], [P("VIEW"), "Undo"], [P("MENU"), "Menu"]];
+    // a solve's result on show: B puts it away
+    if (this.result) all.splice(6, 1, [P("B"), "Dismiss"]);
+    return all;
+  }
+
+  /** The controller's menu, over the room. */
+  private drawPadMenu(c: C, w: number, h: number) {
+    const m = this.padMenu;
+    if (!m) return;
+    const u = app.u, rh = u * 25, gapH = u * 8;
+    const room = this.boxes.room;
+    const bw = Math.min(u * 440, room.w - u * 20);
+    const listH = m.items.reduce((n, it, i) => n + rh + (it.gap && i ? gapH : 0), 0);
+    const bh = Math.min(h - u * 40, listH + u * 70);
+    const x = room.x + (room.w - bw) / 2, y = Math.max(u * 20, (h - bh) / 2);
+    c.fillStyle = "rgba(4,5,10,0.55)"; c.fillRect(0, 0, w, h);
+    panel(c, x, y, bw, bh, u);
+    this.label(c, "THE DESIGNER", x + bw / 2, y + u * 24, rgba(GOLD, 0.95), 12, "center");
+    // scroll so the chosen line shows
+    let at = 0;
+    const tops = m.items.map((it, i) => { if (it.gap && i) at += gapH; const t = at; at += rh; return t; });
+    const viewH = bh - u * 56;
+    const sel = tops[m.at], off = Math.max(0, Math.min(listH - viewH, sel - viewH / 2));
+    c.save(); c.beginPath(); c.rect(x, y + u * 44, bw, viewH); c.clip();
+    m.items.forEach((it, i) => {
+      const ly = y + u * 44 + tops[i] - off;
+      const on = i === m.at;
+      if (on) {
+        c.fillStyle = rgba(GOLD, 0.14); c.fillRect(x + u * 14, ly, bw - u * 28, rh);
+        c.fillStyle = GOLD; diamond(c, x + u * 26, ly + rh / 2, u * 3.5); c.fill();
+      }
+      c.font = `${on ? 600 : 500} ${u * 13}px ${FONT_DISPLAY}`; c.textAlign = "left"; c.textBaseline = "middle";
+      c.fillStyle = it.dim ? "rgba(190,176,150,0.35)" : on ? "#fff3cf" : "rgba(220,206,176,0.88)";
+      c.fillText(it.label, x + u * 40, ly + rh / 2);
+      if (it.note) this.text(c, it.note, x + bw - u * 24, ly + rh / 2, 13, it.dim ? "rgba(226,212,184,0.3)" : "rgba(226,212,184,0.55)", true, "right");
+    });
+    c.restore();
   }
 
   private drawToast(c: C, w: number, h: number, now: number) {
@@ -1537,7 +1942,7 @@ export class DesignerScene implements Scene, Host {
   }
 
   private drawTip(c: C, w: number, h: number, now: number) {
-    if (this.help || sheetOpen()) return;
+    if (this.help || sheetOpen() || this.padOn) return;
     const hit = [...this.hits].reverse().find((k) => this.px >= k.x && this.py >= k.y && this.px < k.x + k.w && this.py < k.y + k.h);
     if (hit !== this.hoverTip) { this.hoverTip = hit ?? null; this.hoverAt = now; }
     if (!hit?.tip || now - this.hoverAt < 0.45) return;
@@ -1565,15 +1970,25 @@ export class DesignerScene implements Scene, Host {
     const bw = Math.min(w - u * 60, u * 1000), bh = Math.min(h - u * 40, u * 680), x = (w - bw) / 2, y = (h - bh) / 2;
     panel(c, x, y, bw, bh, u);
     c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${u * 22}px ${FONT_DISPLAY}`; c.fillStyle = goldFill(c, y + u * 40, u * 22);
-    spaced(c, "THE DESIGNER'S KEYS", x + bw / 2, y + u * 40, u * 6);
+    const pad = this.padOn, P = padName;
+    spaced(c, pad ? "THE DESIGNER'S CONTROLLER" : "THE DESIGNER'S KEYS", x + bw / 2, y + u * 40, u * 6);
     ornament(c, x + bw / 2, y + u * 66, u * 160, u);
-    const cols: [string, [string, string][]][][] = [[
+    const padCols: [string, [string, string][]][][] = [[
+      ["In the room", [["Stick  ·  D-pad", "Move the hex cursor (hold to run)"], [P("A"), "Paint the brush; hold and move to paint a line"], [`Hold ${P("A")} on a piece`, "Move to carry it, let go to put it down"], [P("X"), "Erase (hold and move to erase a line)"], [P("Y"), "Eyedrop: take what is on the hex as the brush"], [P("B"), "Cancel: put back, stop, clear the box (never leaves)"], [P("VIEW"), "Undo (redo is in the menu)"]]],
+      ["The brush", [[`${P("LB")}  ·  ${P("RB")}`, "Previous / next thing in the palette"], [`${P("LT")}  ·  ${P("RT")}`, "Previous / next group: tiles, figures, crystals …"], ["RS ←  ·  →", "Turn what is on the hex, else the brush"], ["RS ↑  ·  ↓", "Its next colour, else the brush's"]]],
+      ["Tools", [[P("LS"), "Paint tool  ·  select tool (hold A for a box)"], [P("RS"), "Properties: ↑ ↓ a row, ← → change it"], [P("MENU"), "Menu: play, solve, save, details, copy, paste …"]]],
+    ], [
+      ["Testing", [["MENU → Solve", "Find the shortest way; the replay opens"], ["← →  ·  LB RB", "Step back and on through the solution"], [P("A"), "Play / pause it"], ["↑ ↓  ·  LT RT", "Speed  ·  start / end"], [P("B"), "Back to editing"], ["MENU → Play", "Play it in the game (its menu: Back to the designer)"]]],
+      ["Sheets and lists", [["D-pad", "Move the gold ring from field to field"], [P("A"), "Use it: a list opens, a field opens a keyboard"], [P("B"), "Close  ·  " + P("MENU") + " the sheet's main button"], ["Keyboard on screen", "A types, X rubs out, Y space, B done"]]],
+      ["The list of rooms", [["↑ ↓  ·  LB RB", "Choose  ·  a page at a time"], [`${P("LT")}  ·  ${P("RT")}`, "Previous / next floor"], ["←  ·  →", "The new-room panel  ·  back to the list"], [`${P("A")}  ·  ${P("X")}`, "Open  ·  forget a draft"]]],
+    ]];
+    const cols: [string, [string, string][]][][] = pad ? padCols : [[
       ["Painting", [["Left button", "Paint the brush (drag to paint many)"], ["Right button", "Remove the top piece; a bare hex turns to wall"], ["Alt+click, middle, I", "Pick up what is on a hex as the brush"], ["Wheel over a piece", "Turn it"], ["R  ·  Shift+R", "Turn the brush"], ["C  ·  Shift+C", "The brush's next colour"], ["[  ·  ]", "Previous / next thing in the palette"], ["/", "Search the palette"]]],
       ["Choosing hexes", [["B  ·  V", "Paint tool  ·  select tool (drag a box)"], ["Ctrl+C  ·  Ctrl+X", "Copy  ·  cut the box"], ["Ctrl+V", "Paste: click where its corner goes"], ["F", "Fill the box with the brush"], ["Delete", "Clear the box, or the chosen piece"], ["Ctrl+A", "Choose the whole room"]]],
       ["Moving things", [["Drag a piece", "Carry it to another hex"], ["Drag from the palette", "Put it down where you let go"], ["Rules under the room", "Click them to edit the carvings (D)"], ["Faint hexes", "Spare stone the game trims away"]]],
     ], [
       ["The room", [["Arrows, Enter", "Move the cursor, paint there"], ["Q  ·  E", "Art preview: the floor below / above"], ["D", "Details: name, hint, notes, carvings, size"], ["Ctrl+Z  ·  Ctrl+Y", "Undo  ·  redo"], ["Ctrl+S", "Save the puzzle file (Shift: save as)"], ["Ctrl+O", "Open a puzzle file (or drop one on the window)"], ["Ctrl+E", "Copy as TypeScript"], ["Esc", "Back to the list of rooms"]]],
-      ["Testing", [["P", "Play the room (Esc there, then Back to the designer)"], ["S  ·  Ctrl+Enter", "Solve: find the shortest way"], ["◀ ▶  ·  LB RB", "Step back and on through the solution"], ["Space  ·  A", "Play / pause the solution"], ["Home  ·  End", "Start / end of the solution"], ["Controller", "Stick moves, A paints, Y erases, B backs out"]]],
+      ["Testing", [["P", "Play the room (Esc there, then Back to the designer)"], ["S  ·  Ctrl+Enter", "Solve: find the shortest way"], ["◀ ▶  ·  LB RB", "Step back and on through the solution"], ["Space  ·  A", "Play / pause the solution"], ["Home  ·  End", "Start / end of the solution"], ["Controller", "Open this help from a controller for its page"]]],
     ]];
     cols.forEach((col, ci) => {
       let ly = y + u * 100;
@@ -1590,6 +2005,6 @@ export class DesignerScene implements Scene, Host {
         ly += u * 14;
       }
     });
-    this.text(c, "Click or press any key to close.", x + bw / 2, y + bh - u * 24, 15, "rgba(226,212,184,0.6)", true, "center");
+    this.text(c, pad ? "Press any button to close. With a keyboard, H shows the keys." : "Click or press any key to close.", x + bw / 2, y + bh - u * 24, 15, "rgba(226,212,184,0.6)", true, "center");
   }
 }
