@@ -10,11 +10,12 @@ handed over to be placed in the pyramid. The designer never writes into the game
 
 ## Where the files go
 
-- **Desktop dev copy** (`release/win-unpacked`, or `electron .`): `Documents/VYSE rooms/`. The name comes from the
-  room's name (letters, digits and dashes). If a file of that name exists, `-2`, `-3` … is added, so nothing is ever
-  overwritten unless you press **Save** on a file you opened or saved yourself. The full path is shown after saving.
+- **Desktop dev copy** (`release/win-unpacked`, or `electron .`): **Save as** (and the first **Save** of a new room)
+  opens Windows' own save dialog, in the folder you last saved to (at first `Documents/VYSE rooms/`), so a room can go
+  in any folder. **Save** on a file you opened or saved asks first, then writes over that file where it lies. The full
+  path is shown after saving.
 - **Browser** (dev server, `/test/`): **Save** downloads the file to the browser's downloads folder.
-- **Open** lists the folder on the desktop, or offers a file picker in a browser. You can also drop a file on the
+- **Open** lists `Documents/VYSE rooms/` on the desktop, with a button for Windows' own open dialog to reach any folder (a file opened that way saves back where it lies), or offers a file picker in a browser. You can also drop a file on the
   window.
 
 ## The fields

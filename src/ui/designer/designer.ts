@@ -36,7 +36,7 @@ interface Store { drafts: Record<string, Saved>; last?: string }
 const loadStore = (): Store => { try { return { drafts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") }; } catch { return { drafts: {} }; } };
 const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* full or private: drafts live only in memory */ } };
 
-interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string>; opened?(): Promise<{ path: string; text: string } | null>; onOpen?(fn: (f: { path: string; text: string }) => void): void }
+interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string>; saveAs?(name: string, text: string): Promise<string | null>; openAny?(): Promise<{ path: string; text: string } | null>; opened?(): Promise<{ path: string; text: string } | null>; onOpen?(fn: (f: { path: string; text: string }) => void): void }
 const roomsApi = (): RoomsApi | null => (window as any).vyse?.rooms ?? null;
 
 /** `area`: drawn inside the palette's list or the inspector, which scroll: there only the part in view can be clicked
@@ -742,7 +742,29 @@ export class DesignerScene implements Scene, Host {
     };
     const base = (p: string) => p.split(/[\\/]/).pop()!;
     // the file already saved or opened is saved again where it lies (the desktop app knows which it may write)
-    if (!as && this.file) { await write(api ? this.file : base(this.file), true); return; }
+    if (!as && this.file) {
+      if (!api) { await write(base(this.file), true); return; }
+      // Save writes over the file that was opened, once asked
+      const file = this.file;
+      openChoice("Save over the file?", `This replaces ${file} with the room as it is now.`,
+        [["Save as…", () => this.save(true)], ["Cancel", () => {}], ["Save over it", () => { void write(file, true); }, "main"]], () => this.sheetClosed());
+      return;
+    }
+    // the desktop app asks Windows where to put it, in any folder
+    if (api?.saveAs) {
+      const now = new Date().toISOString();
+      const was = this.d.modified;
+      this.d.created ??= now;
+      this.d.modified = now;
+      try {
+        const file = await api.saveAs(this.file ? base(this.file) : fileStem(this.d), fileText(toFile(this.d)));
+        if (!file) { this.d.modified = was; app.canvas.focus(); return; }
+        this.file = file; this.savedPath = file; this.dirty = false; this.persist();
+        this.toast(`Saved to ${file}`, true);
+      } catch (e) { this.toast("Could not save: " + (e as Error).message); }
+      app.canvas.focus();
+      return;
+    }
     const folder = api ? await api.folder() : "your browser's downloads folder";
     openPrompt(as ? "Save as" : "Save", `A puzzle file in ${folder}. A name already in use gets a number added, so nothing is overwritten.`, fileStem(this.d), (v) => {
       if (!v.trim()) return "Give the file a name.";
@@ -752,7 +774,9 @@ export class DesignerScene implements Scene, Host {
   }
   private async openFile() {
     const api = roomsApi();
-    const browse = () => pickFile((name, text) => this.openText(name, text, null));
+    const browse = api?.openAny
+      ? async () => { try { const f = await api.openAny!(); if (f) this.openText(f.path, f.text, f.path); } catch (e) { this.toast("Could not open it: " + (e as Error).message); } app.canvas.focus(); }
+      : () => pickFile((name, text) => this.openText(name, text, null));
     if (!api) { browse(); return; }
     try {
       const [folder, files] = await Promise.all([api.folder(), api.list()]);

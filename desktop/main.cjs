@@ -1,5 +1,5 @@
 // The desktop shell for Windows and macOS: one window showing the built game.
-const { app, BrowserWindow, ipcMain, Menu } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, dialog } = require("electron");
 const path = require("path");
 
 // Saved progress stays in the folder the game used when it was called Penumra, whatever the product is named.
@@ -95,6 +95,35 @@ if (DEV) {
     let file = path.join(roomsDir(), stem + ext);
     for (let n = 2; !replace && fs.existsSync(file); n++) file = path.join(roomsDir(), `${stem}-${n}${ext}`);
     fs.writeFileSync(file, String(text), "utf8");
+    return file;
+  });
+  // Save as: Windows' own dialog, opening in the folder last saved to (remembered between runs). The file chosen joins
+  // the opened set, so later Saves go back to it. Answers null when the dialog is cancelled.
+  const lastDirFile = () => path.join(app.getPath("userData"), "rooms-save-dir.txt");
+  const lastDir = () => { try { const d = fs.readFileSync(lastDirFile(), "utf8").trim(); if (d && fs.existsSync(d)) return d; } catch {} return roomsDir(); };
+  // Open any room file, through Windows' own dialog; it joins the opened set, so Save can write it back where it lies
+  ipcMain.handle("rooms:openAny", async () => {
+    const r = await dialog.showOpenDialog(win, { title: "Open a room", defaultPath: lastDir(), filters: [{ name: "VYSE room", extensions: ["vyse", "json"] }], properties: ["openFile"] });
+    const p = !r.canceled && r.filePaths[0];
+    if (!p) return null;
+    opened.add(path.resolve(p));
+    return { path: path.resolve(p), text: fs.readFileSync(p, "utf8") };
+  });
+  ipcMain.handle("rooms:saveAs", async (_e, name, text) => {
+    const stem = path.basename(String(name)).replace(ROOM_FILE, "").replace(/[<>:"/\\|?*\x00-\x1f]+/g, "-").trim().slice(0, 80) || "room";
+    const dir = lastDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const r = await dialog.showSaveDialog(win, {
+      title: "Save the room as",
+      defaultPath: path.join(dir, stem + ".vyse"),
+      filters: [{ name: "VYSE room", extensions: ["vyse"] }],
+      properties: ["showOverwriteConfirmation", "createDirectory"],
+    });
+    if (r.canceled || !r.filePath) return null;
+    const file = ROOM_FILE.test(r.filePath) ? r.filePath : r.filePath + ".vyse";
+    fs.writeFileSync(file, String(text), "utf8");
+    opened.add(path.resolve(file));
+    try { fs.writeFileSync(lastDirFile(), path.dirname(file), "utf8"); } catch {}
     return file;
   });
 }
