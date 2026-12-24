@@ -201,7 +201,8 @@ const table: Table = {
   "Prism": "Prisma",
   "A wedge of clear glass, cut by a better glazier than any in London.":
     "Ein Keil aus klarem Glas, geschliffen von einem besseren Glaser als jedem in London.",
-  "Glass": "Glas",
+  "Joining Glass": "Sammelglas",
+  "Splitting Glass": "Spaltglas",
   "A clear glass of curious cut. I cannot say what the maker had in mind.":
     "Ein klares Glas von seltsamem Schliff. Was der Hersteller im Sinn hatte, kann ich nicht sagen.",
   "Tinted Glass": "Farbglas",

@@ -201,7 +201,8 @@ const table: Table = {
   "Prism": "Призма",
   "A wedge of clear glass, cut by a better glazier than any in London.":
     "Клин прозрачного стекла, огранённый мастером получше любого лондонского стекольщика.",
-  "Glass": "Стекло",
+  "Joining Glass": "Сводящее стекло",
+  "Splitting Glass": "Делящее стекло",
   "A clear glass of curious cut. I cannot say what the maker had in mind.":
     "Прозрачное стекло причудливой огранки. Что задумал мастер, сказать не берусь.",
   "Tinted Glass": "Цветное стекло",
@@ -264,7 +265,7 @@ const table: Table = {
   "A black temple cat, with a gold ring in one ear. It has the run of the place and knows it.": "Чёрная храмовая кошка с золотым кольцом в ухе. Она здесь хозяйка и знает это.",
   "Crocodile": "Крокодил",
   "A crocodile, in a river, indoors. It regarded me as a grocer regards a ham.": "Крокодил, в реке, в помещении. Он оглядел меня, как бакалейщик оглядывает окорок.",
-  "Fused Glass": "Оплавленное стекло",
+  "Fused Glass": "Плавленое стекло",
   "Sand run together by the heat into a slab of greenish glass, smooth as a pond. One can read the floor through it.": "Песок, сплавленный жаром в пластину зеленоватого стекла, гладкую, как пруд. Сквозь неё можно читать пол.",
   "Capstone": "Навершие",
   "The very point of the pyramid, sheathed in gold, and cut with a mark I do not know.":

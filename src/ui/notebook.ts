@@ -79,8 +79,8 @@ const ITEMS: [ItemKey, string, string][] = [
   ["mirror", tk("Mirror"), tk("A long glass of polished metal in a gilt frame. I straightened my collar in it.")],
   ["statue", tk("Statue"), tk("A king upon his throne, in stone. He looks one way only, and looks it hard.")],
   ["prism", tk("Prism"), tk("A wedge of clear glass, cut by a better glazier than any in London.")],
-  ["combiner", tk("Glass"), tk("A clear glass of curious cut. I cannot say what the maker had in mind.")],
-  ["splitter", tk("Glass"), tk("A clear glass of curious cut. I cannot say what the maker had in mind.")],
+  ["combiner", tk("Joining Glass"), tk("A clear glass of curious cut. I cannot say what the maker had in mind.")],
+  ["splitter", tk("Splitting Glass"), tk("A clear glass of curious cut. I cannot say what the maker had in mind.")],
   ["filter", tk("Tinted Glass"), tk("A pane of tinted glass on a stand, like a piece of church window.")],
   ["water", tk("Water"), tk("Still water standing in the floor, dark and cold. How it came so high up I cannot think.")],
   ["coal", tk("Coal"), tk("A heap of coals, red at the heart. They give off a fair heat.")],
@@ -109,7 +109,7 @@ const ITEMS: [ItemKey, string, string][] = [
 const ORDER = ITEMS.map(([k]) => k);
 /** Under the small pictures the names go without their article. */
 // i18n: a thing's name under its small picture in the notebook, without "The"
-const SHORT: Partial<Record<ItemKey, string>> = { stair: tk("Stair"), eye: tk("Eye"), watcher: tk("Watching Eye"), glass: tk("Glass") };
+const SHORT: Partial<Record<ItemKey, string>> = { stair: tk("Stair"), eye: tk("Eye"), watcher: tk("Watching Eye") };
 /** The verbs, as the notebook writes them under the colours (in lower case). */
 // i18n: a verb of the light (the colour's meaning), in capitals; the notebook shows it in lower case beside its colour
 const VERB_WORDS = [tk("IS"), tk("IS NOT"), tk("BECOMES"), tk("GIVES"), tk("PULSES"), tk("TAKES"), tk("MUST")];
