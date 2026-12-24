@@ -573,13 +573,17 @@ const heh: Piece = {
       c.strokeStyle = P.line; c.lineWidth = g.lw * 0.8; c.stroke();
       c.strokeStyle = rgba(P.line, 0.35); c.lineWidth = 0.25; c.beginPath(); for (let i = 1; i < 5; i++) { c.moveTo(kx - 4 + i * 2.4, 99.8); c.lineTo(kx - 2 + i * 3.4, 106); } c.stroke();
       c.fillStyle = P.gold; c.fillRect(kx - 6, 98.6, 10.4, 1.2);
-      limb(g, [[kx - 1, 98.5], [kx - 0.5, 85.5]], 6.2, P.god);
-      for (const [r, col] of [[4.2, P.gold], [3.4, P.red], [2.6, P.blue]] as const) { c.strokeStyle = col; c.lineWidth = 0.75; c.beginPath(); c.arc(kx - 0.5, 84.2, r, 0.2, Math.PI - 0.2); c.stroke(); }
-      // both arms up, a hand to each rib
-      limb(g, [[kx - 2.2, 86.5], [kx - 9, 80], [9.2, 70]], 1.9, P.god);
-      limb(g, [[kx + 1.8, 86.5], [kx + 12, 86], [51, 93]], 1.9, P.god);
-      dot(c, 9.6, 70, 1.4, P.god); dot(c, 51, 93, 1.4, P.god);
-      head(g, kx - 0.2, 82, 12, -0.22, 1);
+      // both arms up, a hand to each rib (drawn first: the body overlaps where they join)
+      limb(g, [[kx - 5.2, 86.8], [kx - 11, 80.5], [9.4, 70.5]], 2, P.god);
+      limb(g, [[kx + 4.6, 87], [kx + 13, 94], [50.6, 93]], 2, P.god);
+      dot(c, 9.6, 70.4, 1.5, P.god); dot(c, 50.8, 92.8, 1.5, P.god);
+      // the body, as the painters showed it: both shoulders broad to us, narrow at the waist
+      c.fillStyle = P.god; c.beginPath(); c.moveTo(kx - 6.4, 86); c.quadraticCurveTo(kx - 0.5, 84.6, kx + 5.6, 86.2);
+      c.lineTo(kx + 3, 93); c.quadraticCurveTo(kx + 2.4, 96.5, kx + 2.6, 99); c.lineTo(kx - 3.6, 99); c.quadraticCurveTo(kx - 3.4, 95, kx - 4.2, 92.5); c.closePath(); c.fill();
+      c.strokeStyle = P.line; c.lineWidth = g.lw; c.stroke();
+      c.strokeStyle = rgba(P.line, 0.4); c.lineWidth = 0.3; c.beginPath(); c.moveTo(kx - 0.6, 89); c.lineTo(kx - 0.4, 96); c.stroke();
+      for (const [r, col] of [[5, P.gold], [4.1, P.red], [3.2, P.blue], [2.4, P.gold]] as const) { c.strokeStyle = col; c.lineWidth = 0.75; c.beginPath(); c.arc(kx - 0.4, 84.6, r, 0.25, Math.PI - 0.25); c.stroke(); }
+      head(g, kx - 0.2, 83.6, 12, -0.22, 1);
     }
     // a few stars in the dark between
     for (const [x, y, r] of [[36, 62, 0.9], [22, 54, 0.7], [40, 74, 0.6], [17, 40, 0.75]]) { c.fillStyle = P.gold; star5(c, x, y, r, 0.3); c.fill(); halo(g.gl, x, y, r * 2.4, "#ffe7a0", 0.3); }
@@ -823,8 +827,17 @@ const airway: Piece = {
     void P;
   },
   live(c, w, now, P) {
-    // the airway itself, drawn as it moves: ribs swelling in a wave that runs down it
+    // the airway itself, drawn as it moves: a dark duct, and ribs round it swelling in a wave that runs down it
     const n = 30;
+    {
+      const pts: P2[] = [], R2: number[] = [];
+      for (let i = 0; i <= 12; i++) { const m = TOP - 1 + (i / 12) * (B1 - TOP + 2); pts.push([w.xout(m) - 3.4 - (m / MH) * 5.5, m]); R2.push((1.6 + (m / MH) * 3.6) * 0.8); }
+      c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x - R2[i], y) : c.moveTo(x - R2[i], y)));
+      for (let i = pts.length - 1; i >= 0; i--) c.lineTo(pts[i][0] + R2[i], pts[i][1]);
+      c.closePath();
+      const tg = c.createLinearGradient(pts[6][0] - 4, 0, pts[6][0] + 4, 0); tg.addColorStop(0, "#0a0f15"); tg.addColorStop(0.4, "#26303c"); tg.addColorStop(1, "#06090d");
+      c.fillStyle = tg; c.fill();
+    }
     for (let i = n; i >= 0; i--) {
       const m = TOP + 1 + (i / n) * (B1 - TOP - 1);
       const cx = w.xout(m) - 3.4 - (m / MH) * 5.5;
@@ -834,8 +847,8 @@ const airway: Piece = {
       c.save(); c.globalCompositeOperation = "lighter";
       c.fillStyle = `rgba(70,220,205,${0.1 + 0.35 * s})`; c.fillRect(cx - r * 0.8, m - 1.2, r * 1.6, 2.4);
       c.restore();
-      const g = c.createLinearGradient(cx - r, 0, cx + r, 0); g.addColorStop(0, "#1a222c"); g.addColorStop(0.35, "#6e7e92"); g.addColorStop(0.6, "#3a4656"); g.addColorStop(1, "#0e131a");
-      c.fillStyle = g; c.beginPath(); c.ellipse(cx, m, r, 1.05, -0.12, 0, TAU); c.fill();
+      const g = c.createLinearGradient(cx - r, 0, cx + r, 0); g.addColorStop(0, "#151c25"); g.addColorStop(0.35, "#56657a"); g.addColorStop(0.6, "#2e3846"); g.addColorStop(1, "#0b1016");
+      c.fillStyle = g; c.beginPath(); c.ellipse(cx, m, r, 0.85, -0.12, 0, TAU); c.fill();
       c.strokeStyle = "rgba(4,8,12,0.8)"; c.lineWidth = 0.3; c.stroke();
     }
     c.save(); c.globalCompositeOperation = "lighter";
