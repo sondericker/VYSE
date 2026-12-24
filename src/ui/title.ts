@@ -1089,13 +1089,16 @@ export class TitleScene implements Scene {
       c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(206,194,166,0.5)";
       c.textAlign = "left"; c.textBaseline = "middle";
       if (w > u * 900 && !this.menu.page) c.fillText("S O N D E R   T E C H N O L O G I E S", u * 28 + app.safe.l, h - u * 24);
-      // the version, faint at the foot of the screen
+      // the version, in the bottom right corner, in the same quiet type as the maker's name; the full screen key sits to its left
+      let vw = 0;
       if (!this.menu.page && !this.menu.title) {
-        c.font = `500 ${u * 8.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(206,194,166,0.28)"; c.textAlign = "center";
-        c.fillText("v" + __APP_VERSION__, cx, h - u * 14 - app.safe.b);
-        c.font = `500 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(206,194,166,0.5)"; c.textAlign = "left";
+        const ver = "V " + __APP_VERSION__.split("").join(" ");
+        c.textAlign = "right";
+        c.fillText(ver, w - u * 28 - app.safe.r, h - u * 24);
+        vw = c.measureText(ver).width + u * 30;
+        c.textAlign = "left";
       }
-      if (app.input === "keys" && first("keys", "full") && !this.menu.page) keyHints(c, u, w - u * 28, h - u * 24, [[first("keys", "full"), tl("Full screen")]], a3);
+      if (app.input === "keys" && first("keys", "full") && !this.menu.page) keyHints(c, u, w - u * 28 - vw, h - u * 24, [[first("keys", "full"), tl("Full screen")]], a3);
       c.globalAlpha = 1;
     }
 
