@@ -467,6 +467,8 @@ const table: Table = {
   "One light wakes another.": "Une lumière en éveille une autre.",
   "The Far Bank": "L’Autre Rive",
   "Not every light wishes you well.": "Toutes les lumières ne te veulent pas du bien.",
+  "The Mourner": "La Pleureuse",
+  "The yellow light already stops it on every other beat.": "La lumière jaune l’arrête déjà un battement sur deux.",
   "The Night Porters": "Les Porteurs de nuit",
   "The lamp hurries those it touches.": "La lampe presse ceux qu’elle touche.",
   "The Sentinel": "La Sentinelle",

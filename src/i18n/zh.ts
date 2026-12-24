@@ -510,6 +510,8 @@ const table: Table = {
   "One light wakes another.": "一道光唤醒另一道。",
   "The Far Bank": "对岸",
   "Not every light wishes you well.": "并非每道光都怀着善意。",
+  "The Mourner": "哭丧妇",
+  "The yellow light already stops it on every other beat.": "黄光已经每隔一拍就让她停下一次。",
   "The Night Porters": "夜行脚夫",
   "The lamp hurries those it touches.": "灯催促它所触及的。",
   "The Sentinel": "哨兵",

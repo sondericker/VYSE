@@ -497,6 +497,8 @@ const table: Table = {
   "One light wakes another.": "빛 하나가 다른 빛을 깨운다.",
   "The Far Bank": "건너편 강둑",
   "Not every light wishes you well.": "모든 빛이 그대 편은 아니다.",
+  "The Mourner": "곡하는 여인",
+  "The yellow light already stops it on every other beat.": "노란 빛은 이미 한 박자 걸러 그녀를 멈춰 세운다.",
   "The Night Porters": "밤의 짐꾼들",
   "The lamp hurries those it touches.": "등불은 닿는 자를 서두르게 한다.",
   "The Sentinel": "보초",

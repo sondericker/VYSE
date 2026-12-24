@@ -543,6 +543,8 @@ const table: Table = {
   "One light wakes another.": "Один свет будит другой.",
   "The Far Bank": "Тот берег",
   "Not every light wishes you well.": "Не всякий свет желает тебе добра.",
+  "The Mourner": "Плакальщица",
+  "The yellow light already stops it on every other beat.": "Жёлтый свет и так останавливает её через такт.",
   "The Night Porters": "Ночные носильщики",
   "The lamp hurries those it touches.": "Светильник торопит тех, кого коснётся.",
   "The Sentinel": "Часовой",

@@ -495,6 +495,8 @@ const table: Table = {
   "One light wakes another.": "光は光を目覚めさせる。",
   "The Far Bank": "向こう岸",
   "Not every light wishes you well.": "光がみな味方とは限らない。",
+  "The Mourner": "泣き女",
+  "The yellow light already stops it on every other beat.": "黄色い光は、一拍おきにすでに彼女を止めている。",
   "The Night Porters": "夜の担ぎ手",
   "The lamp hurries those it touches.": "灯火は、触れた者を急がせる。",
   "The Sentinel": "歩哨",

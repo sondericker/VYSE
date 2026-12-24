@@ -492,6 +492,8 @@ const table: Table = {
   "One light wakes another.": "Una luz despierta a otra.",
   "The Far Bank": "La Orilla Lejana",
   "Not every light wishes you well.": "No toda luz te desea el bien.",
+  "The Mourner": "La Plañidera",
+  "The yellow light already stops it on every other beat.": "La luz amarilla ya la detiene un latido de cada dos.",
   "The Night Porters": "Los Porteadores Nocturnos",
   "The lamp hurries those it touches.": "La lámpara apresura a quien toca.",
   "The Sentinel": "El Centinela",
