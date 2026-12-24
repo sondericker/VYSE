@@ -220,8 +220,13 @@ export function openDetails(host: Host): { refresh: () => void } {
     body.append(el("div", { class: "vd-sub" }, "Signs painted on the wall"), el("div", { class: "vd-note" }, "A mural shows signs before the player can use them."));
     const chips = el("div", { class: "vd-chips" });
     for (const s of SIGNS) {
-      const on = r.mural.includes(s);
-      chips.append(el("button", { type: "button", class: "vd-chip" + (on ? " on" : ""), onclick: () => host.edit((x) => { x.mural = on ? x.mural.filter((m) => m !== s) : [...x.mural, s]; }) }, s));
+      // the panel is not redrawn while it holds the focus (so typing is never lost), so a chip shows its own state
+      const chip: HTMLElement = el("button", { type: "button", class: "vd-chip" + (r.mural.includes(s) ? " on" : ""), onclick: () => {
+        const on = d().mural.includes(s);
+        host.edit((x) => { x.mural = on ? x.mural.filter((m) => m !== s) : [...x.mural, s]; });
+        chip.classList.toggle("on", d().mural.includes(s));
+      } }, s);
+      chips.append(chip);
     }
     body.append(chips);
 

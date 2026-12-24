@@ -9,9 +9,22 @@ app.setPath("userData", process.env.VYSE_PROFILE || path.join(app.getPath("appDa
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 
 let win;
+// Full screen (and the window's size) is remembered between runs, in window.json beside the saved progress.
+const fs0 = require("fs");
+const winFile = () => path.join(app.getPath("userData"), "window.json");
+const readWin = () => { try { return JSON.parse(fs0.readFileSync(winFile(), "utf8")) || {}; } catch { return {}; } };
+function storeWin() {
+  if (!win || win.isDestroyed()) return;
+  const was = readWin();
+  // the size kept is the plain window's, never the full-screen or maximized one
+  const plain = !win.isFullScreen() && !win.isMaximized() && !win.isMinimized();
+  const st = { full: win.isFullScreen(), max: win.isMaximized(), w: plain ? win.getBounds().width : was.w, h: plain ? win.getBounds().height : was.h };
+  try { fs0.writeFileSync(winFile(), JSON.stringify(st)); } catch {}
+}
 function create() {
+  const st = readWin();
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 960, minHeight: 600,
+    width: st.w || 1440, height: st.h || 900, minWidth: 960, minHeight: 600, fullscreen: !!st.full,
     backgroundColor: "#05060c", show: false, title: "VYSE",
     autoHideMenuBar: true,
     icon: path.join(__dirname, "..", "build", "icon.png"),
@@ -19,7 +32,9 @@ function create() {
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => { if (st.max && !st.full) win.maximize(); win.show(); });
+  for (const ev of ["enter-full-screen", "leave-full-screen", "maximize", "unmaximize", "resized"]) win.on(ev, storeWin);
+  win.on("close", storeWin);
   win.webContents.on("before-input-event", (e, input) => {
     if (input.type === "keyDown" && input.key === "F11") { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
   });

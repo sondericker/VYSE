@@ -4,6 +4,19 @@ import { keyCode, padInfo, readPad } from "./input";
 import { C, Scene } from "./ui/common";
 import { save, storeSave } from "./save";
 import { pointerOwner } from "./ui/mural-view";
+import pointer1x from "./images/cursor.png";
+import pointer2x from "./images/cursor@2x.png";
+
+/** The VYSE pointer, a gilded pyramidion (drawn by scratch/agents/cursor/make.mjs); its tip is at (2, 2). A sharp
+ *  copy for high-density screens where the browser takes image-set(), the plain one where it doesn't. */
+const POINTER = (() => {
+  const plain = `url("${pointer1x}") 2 2, auto`;
+  for (const fn of ["image-set", "-webkit-image-set"]) {
+    const v = `${fn}(url("${pointer1x}") 1x, url("${pointer2x}") 2x) 2 2, auto`;
+    if (typeof CSS !== "undefined" && CSS.supports?.("cursor", v)) return v;
+  }
+  return plain;
+})();
 
 /** Keys for the six ways, clockwise from east. */
 const SIX = ["KeyD", "KeyX", "KeyZ", "KeyA", "KeyQ", "KeyE"];
@@ -127,7 +140,13 @@ class App {
       if (kind === "down" && took) { owned.add(e.pointerId); canvas.setPointerCapture?.(e.pointerId); }
       return took || kind !== "down";
     };
-    canvas.addEventListener("pointermove", (e) => { if (!own("move", e)) this.scene?.hover?.(e.clientX * this.dpr, e.clientY * this.dpr); });
+    // a mouse that really moves brings the pointer back after a controller hid it (a few pixels of jitter do not)
+    let mx = NaN, my = NaN;
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse" && this.input === "pad") { if (Number.isNaN(mx)) { mx = e.clientX; my = e.clientY; } else if (Math.hypot(e.clientX - mx, e.clientY - my) > 12) { this.input = "keys"; this.stirred = this.now; mx = NaN; } }
+      else mx = NaN;
+      if (!own("move", e)) this.scene?.hover?.(e.clientX * this.dpr, e.clientY * this.dpr);
+    });
     canvas.addEventListener("pointerdown", (e) => {
       audio.init(); this.stirred = this.now;
       if (e.pointerType === "touch") this.input = "touch";
@@ -277,6 +296,8 @@ class App {
   /** When the player last touched a key, the pointer or the controller. */
   private stirred = 0;
   private unstored = 0;
+  /** The canvas cursor last set (the browser rewrites the style string, so it can't be compared directly). */
+  private cursorSet: string | null = null;
   /** Time played: in a room or on the map, with the window in front, and not left alone for two minutes. */
   private played(dt: number) {
     if (!this.scene?.counts || this.now - this.stirred > 120 || !document.hasFocus()) return;
@@ -289,8 +310,8 @@ class App {
     this.last = t;
     this.now += dt;
     this.gamepad();
-    const cur = this.input === "pad" ? "none" : "";
-    if (this.canvas.style.cursor !== cur) this.canvas.style.cursor = cur;
+    const cur = this.input === "pad" ? "none" : POINTER;
+    if (this.cursorSet !== cur) { this.cursorSet = cur; this.canvas.style.cursor = cur; }
     const c = this.c;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
