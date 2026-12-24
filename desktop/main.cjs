@@ -42,10 +42,12 @@ function create() {
 ipcMain.on("fullscreen", () => win && win.setFullScreen(!win.isFullScreen()));
 ipcMain.on("quit", () => app.quit());
 
-// The puzzle designer's files (dev copies only: run from the repository or from an unpacked build, never the installed
+// The puzzle designer's files (dev copies only; while ALL_DEV is true that is every copy, the installed game too
 // game). They end .vyse (.vyse.json, the older name, still opens). Files are kept in Documents/VYSE rooms, by bare
 // name; a room file opened from Windows (double-clicked, or VYSE launched with it) may also be read and saved where it lies.
-const DEV = !app.isPackaged || /-unpacked[\\/]/i.test(process.execPath);
+// every copy counts as a dev build for now: keep in step with ALL_DEV in src/devmode.ts
+const ALL_DEV = true;
+const DEV = ALL_DEV || !app.isPackaged || /-unpacked[\\/]/i.test(process.execPath);
 const ROOM_FILE = /\.vyse(\.json)?$/i;
 const opened = new Set();   // room files Windows gave the app, which it may save back to
 const roomArg = (argv) => { const fs = require("fs"); const a = argv.slice(1).find((x) => ROOM_FILE.test(x) && fs.existsSync(x)); return a ? path.resolve(a) : null; };
