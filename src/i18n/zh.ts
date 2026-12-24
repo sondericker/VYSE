@@ -708,7 +708,7 @@ const table: Table = {
   "Stood up in the Eye's beam and was burned. Steam in the way would have hidden me.": "在眼的光束中站起来，被烧了。中间有蒸汽的话本可以藏住我。",
   "Stood in a blue beam that names me: I became a rock. (Undo.)": "站在点我名的蓝色光束里：我变成了岩石。（撤销。）",
   "Stood in a blue beam that names me: I became a torch. (Undo.)": "站在点我名的蓝色光束里：我变成了火把。（撤销。）",
-  "Stood in a blue beam that names me: I became ice. (Undo.)": "站在点我名的蓝色光束里：我变成了冰。（撤销。）",
+  "Stood in a blue beam that names me: I became ice. (Undo.)": "站在点我名的蓝色光束里：我变成了冰块。（撤销。）",
   "The cat looks along the six lines, as light goes, and walks at the nearest beetle it can see. One it reaches out in the open, it catches.": "猫像光一样沿六条线看去，走向它看得见的最近的甲虫。在空旷处追上一只，就捉住它。",
   "A beetle that is PUSH, the cat only bats along ahead of it, until the beetle has nowhere left to go. Then it pounces.": "若甲虫是 PUSH，猫只把它往前拍，直到它无处可去。这时猫才扑上去。",
   "Coal shoved into water boils it to steam and goes out, but a cinder is left, cold enough to push by hand.": "把炭推进水里，水沸成蒸汽，炭也熄了，但留下一块熄炭，凉得可以用手推。",
