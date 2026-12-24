@@ -11,9 +11,10 @@
 | 5-n5 | The Slow Match | Floor 5, chamber 6 (after 5-4) | cinder, thaw, skating | 37 |
 | 5-n1 | The Envoy | Floor 5, chamber 8 (after 5-5) | watch, thaw, waterClock | 26 |
 | 6-n1 | The Ferryman | Floor 6, chamber 5 (after 6-4) | resonance | 22 |
-| 6-n2 | The Night Porters | Floor 6, chamber 7 (after 6-5) | sleeperLight | 22 |
-| 6-n5 | The Sentinel | Floor 6, chamber 8 (after 6-n2) | watch, sleeperLight | 22 |
-| 6-n4 | The Hunting Gallery | Floor 6, chamber 9 (after 6-n5) | fair, filter | 24 |
+| 6-n10 | The Mourner | Floor 6, chamber 7 (after 6-5) | filter (lesson) | 33 |
+| 6-n2 | The Night Porters | Floor 6, chamber 8 (after 6-n10) | sleeperLight | 22 |
+| 6-n5 | The Sentinel | Floor 6, chamber 9 (after 6-n2) | watch, sleeperLight | 22 |
+| 6-n4 | The Hunting Gallery | Floor 6, chamber 10 (after 6-n5) | fair, filter | 24 |
 | 7-n3 | Bastet | Floor 7, chamber 3 (after 7-2) | cat, sun | 28 |
 | 7-n2 | The Aten's Hands | Floor 7, chamber 6 (after 7-4) | light | 27 |
 | 7-n4 | The Shadow Ford | Floor 7, chamber 8 (after 7-5) | light | 24 |
