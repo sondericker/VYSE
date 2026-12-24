@@ -6,7 +6,8 @@
  *
  * Turn: Act, Light, World, Light, Heat, Effects, Judgment.
  */
-import { Dir, stepX, stepY, turn } from "./hex";
+import { Dir, hexDist, hexX, hexY, stepX, stepY, turn } from "./hex";
+import { RULES, fired } from "./rules";
 import { BITS_COLOR, COLOR_BITS, Color, Kind, NOUN_KIND, Q, Sign, TAKES_SIGN, VERB, isNoun, isSign } from "./words";
 
 export const WALL = 0, FLOOR = 1, GRILLE = 2, LINTEL = 3, VOID = 4;
@@ -20,6 +21,7 @@ export interface Ent {
   word?: string;          // tablet: its word. portal, well, plate, gate: the name shared with its partner
   color?: Color;          // crystal: its verb. torch: the colour of its light. filter: its glass
   socket?: boolean;       // held in place
+  sealed?: boolean;       // one of the room's own rules, built in an alcove under it: drawn muted and still
   rail?: number;          // a mirror on a rail slides along this axis (0..2) only
   pivot?: boolean;        // a mirror that turns 30° when pushed
   asleep?: boolean;       // a crystal that needs plain light to speak
@@ -29,6 +31,9 @@ export interface Ent {
   back?: boolean;         // barque: going back along an open rail
   closed?: boolean;       // gate, door: across the way now
   echo?: number[];        // ECHO: turns left for each quality
+  watch?: boolean;        // eye: drawn with a pupil, it turns toward whatever is I
+  out?: boolean;          // coal: put out by water, a cinder you can push by hand
+  bask?: number;          // crocodile: turns left basking after it has eaten
   dead?: boolean;
   props: number;          // qualities now
   neg: number;            // qualities taken away by green light
@@ -54,6 +59,8 @@ export interface State {
   tiles: Uint8Array;
   ents: Ent[];
   carved: Carving[];
+  /** The room's rules as built in sealed alcoves under it (RULES.sealed): what they say, for the words on screen. */
+  sealed?: Carving[];
   rail: [number, number][];
   every: number;          // the barque moves once in this many turns
   turn: number;
@@ -63,9 +70,15 @@ export interface State {
   dark: Uint8Array;       // hexes crossed by a beam of darkness
   shade: Int16Array;      // hexes in shadow: the id of the thing that casts it, or 0
   shadeQ: number;         // what SHADOW is
+  lit?: Uint8Array;       // hexes a beam crosses, when the room has the word LIGHT
+  litBefore?: Uint8Array; // the same, as the light stood when the turn began: a light bridge holds only where it already stood
+  litQ?: number;          // what LIGHT is
+  lamp?: Uint8Array;      // hexes in plain lamp light
+  sun?: Uint8Array;       // hexes in daylight: 1 + the way to the sun
+  glowAt?: Uint8Array | null; // hexes beside something glowing, from the last reading
   start: number[];        // how things stood at the start of this turn, for paradoxes
   paradox: boolean;
-  uses: { shadow: boolean; parity: boolean; walk?: boolean };
+  uses: { shadow: boolean; parity: boolean; walk?: boolean; light?: boolean };
   broken?: number[];      // grilles smashed by something that grew tall in them (the tiles are copied, never changed in place)
 }
 
@@ -92,18 +105,20 @@ export const has = (e: Ent, q: number) => (e.props & q) !== 0;
 
 // ---------------------------------------------------------------- what things are by nature
 
-const TALL_KINDS = new Set<Kind>(["vyse", "rock", "statue", "wood", "steam", "brazier", "torch", "barque", "ice", "crystal", "tablet", "sleeper", "stone", "eye", "walker"]);
-const FLAT_KINDS = new Set<Kind>(["water", "stair", "floe", "plate", "gate", "door", "well", "portal", "apex", "steam", "sand"]);
+const TALL_KINDS = new Set<Kind>(["vyse", "rock", "statue", "wood", "steam", "brazier", "torch", "barque", "ice", "crystal", "tablet", "sleeper", "stone", "eye", "walker", "shaft"]);
+const FLAT_KINDS = new Set<Kind>(["water", "stair", "floe", "plate", "gate", "door", "well", "portal", "apex", "steam", "sand", "glass"]);
 /** Part of the floor rather than something standing on it. */
-export const isFlat = (e: Ent) => FLAT_KINDS.has(e.kind);
+export const isFlat = (e: Ent) => FLAT_KINDS.has(e.kind) || (e.kind === "coal" && !!e.out);
 
 export function natureOf(e: Ent): number {
   switch (e.kind) {
     case "rock": case "statue": case "mirror": case "torch": case "barque": case "sleeper": case "eye": case "prism":
-    case "combiner": case "splitter": case "filter": case "walker":
+    case "combiner": case "splitter": case "filter": case "walker": case "shaft":
       return e.kind === "walker" ? Q.STOP | Q.WALK | Q.DEADLY : Q.STOP;
-    case "crystal": case "tablet": case "wood": case "ice": return Q.STOP | Q.PUSH;
-    case "coal": return Q.STOP | Q.PUSH | Q.HOT;
+    case "crystal": case "tablet": case "ice": return Q.STOP | Q.PUSH;
+    case "wood": return Q.STOP | Q.PUSH | (RULES.float ? Q.FLOAT : 0);
+    case "coal": return e.out ? Q.PUSH : Q.STOP | Q.PUSH | Q.HOT;   // a cinder lies low, like sand
+    case "croc": return Q.DEVOURS;
     case "brazier": return Q.STOP | (e.burning ? Q.HOT | Q.GLOW : 0);
     case "sand": return Q.PUSH;
     default: return 0;
@@ -197,9 +212,10 @@ function trace(s: State, f: Field, src: Ent, dir: number, color: Color, half: Se
           for (const b of [1, -1]) { const o = turn(d, b); seg(-1, o); rays.push({ x, y, d: o, c, n }); }
           break;
         }
-        if (plain && g.kind === "filter") {
-          // coloured glass lets through only the colours it is made of
+        if ((plain || (word && RULES.filter)) && g.kind === "filter") {
+          // coloured glass lets through only the colours it is made of; in a sentence beam, that changes the verb
           const left = (COLOR_BITS[c] ?? 7) & (COLOR_BITS[g.color!] ?? 7);
+          if (word && BITS_COLOR[left] !== c) fired("filter");
           seg(d, -1);
           if (!left) { tips.push({ x, y, color: c }); break; }
           c = BITS_COLOR[left]!;
@@ -253,7 +269,7 @@ function castLight(s: State): void {
   for (const e of s.ents) {
     if (e.dead) continue;
     if (e.kind === "crystal") (e.color === "night" ? night : crystals).push(e);
-    else if (e.kind === "torch" || (e.kind === "barque" && e.color)) lamps.push(e);
+    else if (e.kind === "torch" || e.kind === "shaft" || (e.kind === "barque" && e.color)) lamps.push(e);
     else if (e.kind === "combiner" || e.kind === "splitter") mixers.push(e);
     else if (e.kind === "eye") eyes.push(e);
     if (has(e, Q.GLOW) || (e.kind === "barque" && !e.color)) {
@@ -265,6 +281,12 @@ function castLight(s: State): void {
     glow ??= new Uint8Array(s.w * s.h);
     for (let i = 0; i < s.shade.length; i++) if (s.shade[i]) glow[i] = DAY;
   }
+  // LIGHT IS GLOW: every lit hex, as the light last stood, glows
+  if (RULES.light && s.lit && (s.litQ ?? 0) & Q.GLOW) {
+    glow ??= new Uint8Array(s.w * s.h);
+    for (let i = 0; i < s.lit.length; i++) if (s.lit[i]) { glow[i] = DAY; fired("light"); }
+  }
+  s.glowAt = glow;
   // darkness first: it cuts every sentence it crosses
   if (night.length) {
     s.dark = new Uint8Array(s.w * s.h);
@@ -278,6 +300,7 @@ function castLight(s: State): void {
   }
   // plain light carries nothing: it only wakes crystals
   const wake = new Map<Ent, number>();
+  let caught: Uint8Array | null = null;
   if (lamps.length) {
     const into = new Map<Ent, number>();
     const shine = (from: Ent, dir: number, c: Color) => {
@@ -286,6 +309,11 @@ function castLight(s: State): void {
       for (const t of tips) {
         if (!t.ent) continue;
         const bits = COLOR_BITS[t.color] ?? DAY;
+        // lamp light caught in ice or a cloud: the block or cloud glows in the lamp's colour
+        if (RULES.caught && (t.ent.kind === "ice" || t.ent.kind === "steam")) {
+          caught ??= new Uint8Array(s.w * s.h);
+          for (const i of around(s, t.ent.x, t.ent.y)) caught[i] |= bits;
+        }
         const m = t.ent.kind === "crystal" ? wake : t.ent.kind === "combiner" || t.ent.kind === "splitter" ? into : null;
         if (m) m.set(t.ent, (m.get(t.ent) ?? 0) | bits);
       }
@@ -306,19 +334,52 @@ function castLight(s: State): void {
       }
     }
   }
+  // what lamps light: sleepers wake in it; daylight (a shaft, the sun boat) leads the scarabs
+  if (RULES.sleeperLight || RULES.sun) {
+    s.lamp = new Uint8Array(s.w * s.h);
+    s.sun = new Uint8Array(s.w * s.h);
+    const sunny = new Set(lamps.filter((e) => e.kind === "shaft" || e.kind === "barque").map((e) => e.id));
+    for (const g of segs) {
+      if (g.half !== "plain") continue;
+      const i = idx(s, g.x, g.y);
+      s.lamp[i] = 1;
+      if (g.n > 0 && g.din >= 0 && sunny.has(g.src)) s.sun[i] = turn(g.din, 3) + 1;
+    }
+  }
   for (const e of eyes) trace(s, f, e, e.dir, "fire", "fire", segs, []);
   // and the crystals speak
+  const colourOf = (e: Ent, extra: number) => {
+    const bits = (wake.get(e) ?? 0) | (glow ? glow[idx(s, e.x, e.y)] : 0) | extra;
+    return !bits ? undefined : e.color === "clear" ? BITS_COLOR[bits] : e.color;
+  };
   for (const e of crystals) {
     let c = e.color;
     if (e.asleep || c === "clear") {
-      const bits = (wake.get(e) ?? 0) | (glow ? glow[idx(s, e.x, e.y)] : 0);
-      c = !bits ? undefined : c === "clear" ? BITS_COLOR[bits] : c;
+      const more = caught ? caught[idx(s, e.x, e.y)] : 0;
+      c = colourOf(e, more);
+      if (more && c !== colourOf(e, 0)) fired("caught");
       e.awake = c;
       if (!c) continue;
     }
     speak(s, f, e, c!, segs);
   }
+  // a voice wakes its own kind: a beam that strikes a sleeping crystal of its colour wakes it, and that can chain
+  if (RULES.resonance) for (let more = true, k = 0; more && k < 12; k++) {
+    more = false;
+    for (const e of crystals) {
+      if (!e.asleep || e.awake || e.color === "clear") continue;
+      if (!segs.some((g) => g.half === "tip" && g.dout === -1 && g.src !== e.id && g.x === e.x && g.y === e.y && g.color === e.color)) continue;
+      e.awake = e.color;
+      speak(s, f, e, e.color!, segs);
+      fired("resonance");
+      more = true;
+    }
+  }
   if (s.uses.shadow) castShade(s, f);
+  if (s.uses.light) {
+    s.lit = new Uint8Array(s.w * s.h);
+    for (const g of segs) if (g.n > 0 && g.half !== "night") s.lit[idx(s, g.x, g.y)] = 1;
+  }
 }
 
 /** Shadows: past every tall thing a beam stops at, the hexes it would have lit. */
@@ -346,6 +407,8 @@ function speak(s: State, f: Field, e: Ent, color: Color, segs: Seg[]): void {
   const tip: Tip[] = [], base: Tip[] = [];
   trace(s, f, e, turn(e.dir, 3), color, "tip", segs, tip);
   trace(s, f, e, e.dir, color, "base", segs, base);
+  // coloured glass on the way: each pair of halves says the colour both still carry
+  if (RULES.filter && [...tip, ...base].some((t) => t.ent && t.color !== color)) { speakFiltered(s, e, tip, base, segs, at); return; }
   const subj: Ref[] = [], obj: Sentence["obj"] = [];
   let cutBy: number | undefined;
   for (const t of tip) {
@@ -366,6 +429,34 @@ function speak(s: State, f: Field, e: Ent, color: Color, segs: Seg[]): void {
   const formed = subj.length > 0 && obj.length > 0;
   s.sentences.push({ src: e.id, color, subj, obj, formed, cutBy });
   if (formed) for (let k = at; k < segs.length; k++) segs[k].formed = true;
+}
+
+/** A sentence whose halves passed coloured glass: the verb is the colour the two halves share. */
+function speakFiltered(s: State, e: Ent, tip: Tip[], base: Tip[], segs: Seg[], at: number): void {
+  const by = new Map<Color, Sentence>();
+  const get = (c: Color) => { let m = by.get(c); if (!m) by.set(c, (m = { src: e.id, color: c, subj: [], obj: [], formed: false })); return m; };
+  for (const t of tip) {
+    if (!t.ent) continue;
+    const a: Ref | null = t.ent.kind === "tablet" ? (isNoun(t.ent.word!) ? { noun: t.ent.word } : null) : t.ent.kind === "apex" ? { noun: "APEX" } : { id: t.ent.id };
+    if (!a) continue;
+    for (const b of base) {
+      if (!b.ent) continue;
+      const v = BITS_COLOR[(COLOR_BITS[t.color] ?? 0) & (COLOR_BITS[b.color] ?? 0)];
+      if (!v) continue;
+      const m = get(v);
+      if (!m.subj.some((r) => r.noun === a.noun && r.id === a.id)) m.subj.push(a);
+      if (b.ent.kind === "tablet") {
+        const w = b.ent.word!;
+        if (TAKES_SIGN.has(v)) { if (isSign(w) && !m.obj.some((o) => o.sign === w)) m.obj.push({ sign: w }); }
+        else if (isNoun(w) && !m.obj.some((o) => o.noun === w)) m.obj.push({ noun: w });
+      } else if (v === "magenta" || v === "cyan") { if (!m.obj.some((o) => o.id === b.ent!.id)) m.obj.push({ id: b.ent.id }); }
+      else m.cutBy = b.ent.id;
+    }
+  }
+  let any = false;
+  for (const m of by.values()) { m.formed = m.subj.length > 0 && m.obj.length > 0; any ||= m.formed; s.sentences.push(m); }
+  if (!by.size) s.sentences.push({ src: e.id, color: e.awake ?? e.color!, subj: [], obj: [], formed: false });
+  if (any) for (let k = at; k < segs.length; k++) segs[k].formed = true;
 }
 
 // ---------------------------------------------------------------- law
@@ -399,9 +490,11 @@ function applyLaw(s: State): void {
   const even = s.turn % 2 === 0;
   for (const e of s.ents) { e.props = natureOf(e); e.neg = 0; e.given = 0; }
   s.shadeQ = 0;
+  s.litQ = 0;
   const must: Clause[] = [], minus: Clause[] = [];
   const give = (r: Ref, q: number) => {
     if (r.noun === "SHADOW") { s.shadeQ |= q; return; }
+    if (r.noun === "LIGHT") { if (RULES.light) s.litQ! |= q & ~Q.I; return; }   // LIGHT IS I would make every crystal walk with you
     for (const e of s.ents) if (!e.dead && refHits(e, r)) { e.props |= q; e.given |= q; }
   };
   const say = (color: Color, a: Ref, q: number) => {
@@ -417,6 +510,7 @@ function applyLaw(s: State): void {
   // green takes away, whatever gave it: a sentence, the wall or nature
   for (const { a, q } of minus) {
     if (a.noun === "SHADOW") { s.shadeQ &= ~q; continue; }
+    if (a.noun === "LIGHT") { s.litQ! &= ~q; continue; }
     for (const e of s.ents) if (!e.dead && refHits(e, a)) { e.props &= ~q; e.given &= ~q; e.neg |= q; }
   }
   // GIVES and TAKES pass on what things are by now
@@ -425,7 +519,7 @@ function applyLaw(s: State): void {
     const was = new Map(s.ents.map((e) => [e, e.props]));
     for (const m of pass) for (const a of m.subj) for (const b of m.obj) {
       const from = m.color === "magenta" ? a : b, to = m.color === "magenta" ? b : a;
-      let q = from.noun === "SHADOW" ? s.shadeQ : 0;
+      let q = from.noun === "SHADOW" ? s.shadeQ : from.noun === "LIGHT" ? s.litQ! : 0;
       for (const e of s.ents) if (!e.dead && refHits(e, from)) q |= was.get(e)!;
       give(to, q);
       if (m.color === "cyan") for (const e of s.ents) if (!e.dead && refHits(e, from) && !refHits(e, to)) { e.props &= ~q; e.given &= ~q; e.neg |= q; }
@@ -446,7 +540,7 @@ function applyLaw(s: State): void {
 const snap = (s: State): number[] => {
   const out: number[] = [];
   for (const e of s.ents) out.push(e.props * 2 + (e.closed ? 1 : 0), e.neg);
-  out.push(s.shadeQ);
+  out.push(s.shadeQ, s.litQ ?? 0);
   return out;
 };
 function same(a: number[], b: number[]): boolean {
@@ -456,7 +550,8 @@ function same(a: number[], b: number[]): boolean {
 }
 function put(s: State, p: number[]): void {
   s.ents.forEach((e, i) => { e.props = p[i * 2] >> 1; e.closed = (p[i * 2] & 1) === 1; e.neg = p[i * 2 + 1]; });
-  s.shadeQ = p[p.length - 1];
+  s.shadeQ = p[p.length - 2];
+  s.litQ = p[p.length - 1];
 }
 
 /**
@@ -518,21 +613,29 @@ function canMove(s: State, e: Ent, dir: number, hands: boolean, depth = 0): bool
     const c = s.shade[idx(s, to.x, to.y)];
     if (c && c !== e.id && !wet(s, to.x, to.y)) return false;
   }
+  // and light told to be solid is a wall on the floor and a bridge on the water
+  if (RULES.light && (s.litQ ?? 0) & Q.STOP && s.lit?.[idx(s, to.x, to.y)] && !wet(s, to.x, to.y)) { fired("light"); return false; }
   for (const o of entsAt(s, to.x, to.y)) {
     if (isPush(o)) {
       if (o.kind === "mirror" && o.pivot && !has(o, Q.PUSH)) return false;
       if (hands && has(o, Q.HOT)) return false;
+      if (cinder(o) && !canMove(s, o, dir, false, depth + 1)) continue;   // a cinder that cannot roll on is stepped over
       if (!canMove(s, o, dir, false, depth + 1)) return false;
     } else if (isSolid(o)) return false;
     // something tall and solid does not walk over somebody
     else if (tall && isSolid(e) && bodyTall(o) && !isFlat(o)) return false;
+    // nor does one tall I walk into another: VYSE bumps into his double as he bumps into a rock
+    else if (tall && has(e, Q.I) && (has(o, Q.I) || o.kind === "vyse") && bodyTall(o) && !isFlat(o)) return false;
   }
   return true;
 }
 
+/** A coal put out by water: low, pushed along when it can go, stepped over when it can't. */
+const cinder = (o: Ent) => o.kind === "coal" && !!o.out;
+
 function doMove(s: State, e: Ent, dir: Dir, ev: Event[], pushed: boolean, moved: Map<Ent, Dir>): void {
   const to = landing(s, e.x, e.y, dir)!;
-  for (const o of entsAt(s, to.x, to.y)) if (isPush(o)) doMove(s, o, dir, ev, true, moved);
+  for (const o of entsAt(s, to.x, to.y)) if (isPush(o) && !(cinder(o) && !canMove(s, o, dir, false, 1))) doMove(s, o, dir, ev, true, moved);
   ev.push({ t: "move", id: e.id, fx: e.x, fy: e.y, tx: to.x, ty: to.y, pushed });
   const fx = e.x, fy = e.y;
   e.x = to.x; e.y = to.y;
@@ -598,6 +701,7 @@ export function step(s: State, input: Input): Event[] {
   if (s.won) return ev;
   s.turn++;
   s.start = snap(s);
+  s.litBefore = s.lit;
   const moved = new Map<Ent, Dir>();
 
   // 1. Act: everything that is I moves, the front ones first
@@ -609,12 +713,14 @@ export function step(s: State, input: Input): Event[] {
   // 3. World: turning things turn, walking things step, the barque follows its rail, ice slides, portals carry
   const acted = ev.length;
   wheel(s, ev);
-  for (const e of s.ents) {
-    if (e.dead || !has(e, Q.WALK) || has(e, Q.I)) continue;
-    if (e.kind === "sleeper" && s.turn % 2) continue;   // a sleeper is slow, walking or carried
-    if (!canMove(s, e, e.dir, false)) { e.dir = turn(e.dir, 3); ev.push({ t: "turn", id: e.id }); }
-    if (canMove(s, e, e.dir, false)) doMove(s, e, e.dir, ev, false, moved);
-  }
+  watchEyes(s, ev);
+  const ms = intents(s, ev, moved);
+  if (RULES.fair && ms.length > 1) {
+    const alt = clone(s);
+    walkInTurn(alt, ms.map((m) => ({ ...m, e: alt.ents[s.ents.indexOf(m.e)] })), [], new Map());
+    walkTogether(s, ms, ev, moved);
+    if (s.ents.some((e, i) => e.x !== alt.ents[i].x || e.y !== alt.ents[i].y || e.dir !== alt.ents[i].dir)) fired("fair");
+  } else walkInTurn(s, ms, ev, moved);
   if (s.rail.length > 1 && s.turn % s.every === 0) for (const e of s.ents) if (!e.dead && e.kind === "barque") sail(s, e, ev);
   for (const [e, dir] of moved) if (!e.dead) { carry(s, e, ev); slide(s, e, dir, ev); }
 
@@ -652,7 +758,7 @@ function act(s: State, input: Dir, ev: Event[], moved: Map<Ent, Dir>): void {
   if (movers.length > 1) movers.sort((a, b) => along(b) - along(a));
   for (const e of movers) {
     if (e.dead) continue;
-    if (e.kind === "sleeper" && s.turn % 2) continue;   // the sleepers are slow
+    if (e.kind === "sleeper" && !sleeperMoves(s, e)) continue;   // the sleepers are slow
     if (e.socket || e.kind === "gate" || e.kind === "door" || e.kind === "eye" || e.kind === "apex") continue;   // built in or held fast: a name cannot walk it out
     // standing in turning light, he comes out of it one notch round from the way he meant to go
     const dir = turn(input, (has(e, Q.TURN) ? 1 : 0) - (has(e, Q.UNTURN) ? 1 : 0));
@@ -668,6 +774,192 @@ function act(s: State, input: Dir, ev: Event[], moved: Map<Ent, Dir>): void {
     }
     if (canMove(s, e, dir, true)) doMove(s, e, dir, ev, false, moved);
     else ev.push({ t: "bump", id: e.id, dir });
+  }
+}
+
+// ---------------------------------------------------------------- things that move by themselves
+
+/** Does a sleeper move this turn? Slow in the dark (even turns); every turn in lamp light or beside a glow; never when cold. */
+function sleeperMoves(s: State, e: Ent): boolean {
+  const old = s.turn % 2 === 0;
+  if (!RULES.sleeperLight) return old;
+  const i = idx(s, e.x, e.y);
+  let now = old;
+  if (has(e, Q.COLD) || s.ents.some((o) => !o.dead && o !== e && has(o, Q.COLD) && hexDist(o.x, o.y, e.x, e.y) <= 1)) now = false;
+  else if (s.lamp?.[i] || s.glowAt?.[i]) now = true;
+  if (now !== old) fired("sleeperLight");
+  return now;
+}
+
+/** An Eye drawn with a pupil turns one notch a turn toward the nearest thing that is I; torn between two, it holds. */
+function watchEyes(s: State, ev: Event[]): void {
+  if (!RULES.watch) return;
+  for (const e of s.ents) {
+    if (e.dead || e.kind !== "eye" || !e.watch || e.socket) continue;
+    let best = Infinity, who: Ent[] = [];
+    for (const o of s.ents) {
+      if (o.dead || o === e || !has(o, Q.I) || o.sealed) continue;   // the room's own built rules are not looked at
+      const d = hexDist(e.x, e.y, o.x, o.y);
+      if (d < best) { best = d; who = [o]; } else if (d === best) who.push(o);
+    }
+    if (who.length !== 1) continue;
+    const o = who[0];
+    // the angle from where it looks to where the I stands: within half a notch it holds, dead behind it is torn
+    let a = Math.atan2(hexY(o.y) - hexY(e.y), hexX(o.x, o.y) - hexX(e.x, e.y)) * 180 / Math.PI - e.dir * 60;
+    a = ((a % 360) + 540) % 360 - 180;
+    if (Math.abs(a) <= 30 || Math.abs(Math.abs(a) - 180) < 1e-6) continue;
+    spin(e, a > 0 ? 1 : -1, ev);
+    fired("watch");
+  }
+}
+
+/** The way to the nearest scarab the cat can see, looking as light travels; none if two are as near. */
+function prey(s: State, f: Field, c: Ent): Dir | undefined {
+  let best = Infinity, dirs: Dir[] = [];
+  for (let d = 0; d < 6; d++) {
+    const segs: Seg[] = [];
+    trace(s, f, c, d, "white", "plain", segs, []);
+    for (const g of segs) {
+      if (g.n === 0 || !s.ents.some((o) => !o.dead && o.kind === "scarab" && o.x === g.x && o.y === g.y)) continue;
+      if (g.n < best) { best = g.n; dirs = [d as Dir]; } else if (g.n === best && !dirs.includes(d as Dir)) dirs.push(d as Dir);
+      break;
+    }
+  }
+  return dirs.length === 1 ? dirs[0] : undefined;
+}
+
+/** One thing that means to move in station |||: turns, it turns about at a wall; swim, it keeps to the water. */
+interface Mover { e: Ent; dir: Dir; turns: boolean; swim?: boolean; go?: boolean; turned?: boolean; chain?: [Ent, number, number][] }
+
+function intents(s: State, ev: Event[], moved: Map<Ent, Dir>): Mover[] {
+  const out: Mover[] = [];
+  let f: Field | null = null;
+  for (const e of s.ents) {
+    if (e.dead || has(e, Q.I)) continue;
+    const i = idx(s, e.x, e.y);
+    if (has(e, Q.WALK)) {
+      if (e.kind === "sleeper" && !sleeperMoves(s, e)) continue;   // a sleeper is slow, walking or carried
+      out.push({ e, dir: e.dir, turns: true });
+    } else if (RULES.croc && e.kind === "croc") {
+      if (e.bask) continue;
+      // a hungry crocodile snaps up what lies in the water ahead of it (it shoves only floating things): it swims in,
+      // eats, and basks there
+      // (where the water ends it turns about first, as it does when it swims)
+      const ahead = landing(s, e.x, e.y, e.dir), d = (ahead && wet(s, ahead.x, ahead.y) ? e.dir : turn(e.dir, 3)) as Dir;
+      const to = has(e, Q.DEVOURS) ? landing(s, e.x, e.y, d) : undefined;
+      const food = to && wet(s, to.x, to.y) ? s.ents.filter((o) => !o.dead && o !== e && o.x === to.x && o.y === to.y && o.kind !== "croc"
+        && !(isFlat(o) && o.kind !== "sand") && !has(o, Q.FLOAT)) : [];
+      if (food.length) {
+        for (const o of food) o.dead = true;
+        const room = canMove(s, e, d, false);
+        for (const o of food) o.dead = false;
+        if (room) { for (const o of food) kill(o, "devour", ev); e.dir = d; doMove(s, e, d, ev, false, moved); e.bask = 4; fired("croc"); continue; }
+      }
+      out.push({ e, dir: e.dir, turns: true, swim: true });
+    } else if (RULES.sun && e.kind === "scarab" && s.sun?.[i]) {
+      out.push({ e, dir: (s.sun[i] - 1) as Dir, turns: false });
+      fired("sun");
+    } else if (RULES.cat && e.kind === "cat" && !s.sun?.[i]) {
+      f ??= field(s);
+      const d = prey(s, f, e);
+      if (d === undefined) continue;
+      // a beetle it would bat along but that has nowhere to go is cornered: the cat pounces on it, eats it, and sits
+      // where it was
+      const to = landing(s, e.x, e.y, d), b = to && s.ents.find((o) => !o.dead && o.kind === "scarab" && o.x === to.x && o.y === to.y);
+      if (b && isPush(b) && tileAt(s, b.x, b.y) !== GRILLE && !canMove(s, e, d, false)) {
+        b.dead = true; const room = canMove(s, e, d, false); b.dead = false;
+        if (room) { e.dir = d; kill(b, "deadly", ev); doMove(s, e, d, ev, false, moved); fired("cat"); continue; }
+      }
+      out.push({ e, dir: d, turns: false });
+    }
+  }
+  return out;
+}
+
+function canGo(s: State, m: Mover): boolean {
+  if (!m.swim) return canMove(s, m.e, m.dir, false);
+  const to = landing(s, m.e.x, m.e.y, m.dir);
+  return !!to && wet(s, to.x, to.y) && canMove(s, m.e, m.dir, false);
+}
+
+/** The engine before the fair meeting: each in the engine's list order, seeing the board as the ones before left it. */
+function walkInTurn(s: State, ms: Mover[], ev: Event[], moved: Map<Ent, Dir>): void {
+  for (const m of ms) {
+    const e = m.e;
+    if (e.dead) continue;
+    if (!m.turns) e.dir = m.dir;
+    m.dir = e.dir;
+    if (!canGo(s, m)) {
+      if (!m.turns) continue;
+      e.dir = m.dir = turn(e.dir, 3);
+      ev.push({ t: "turn", id: e.id });
+    }
+    if (canGo(s, m)) doMove(s, e, m.dir, ev, false, moved);
+  }
+}
+
+/** Where a step takes a thing and everything it pushes: pushed things first, as doMove goes. */
+function chainOf(s: State, e: Ent, dir: Dir, out: [Ent, number, number][] = []): [Ent, number, number][] {
+  const to = landing(s, e.x, e.y, dir)!;
+  for (const o of entsAt(s, to.x, to.y)) if (isPush(o) && !(cinder(o) && !canMove(s, o, dir, false, 1))) chainOf(s, o, dir, out);
+  out.push([e, to.x, to.y]);
+  return out;
+}
+
+/**
+ * The fair meeting: everything that moves looks at the board at once, then all step at once. Two that want
+ * one hex, or want to swap, or push one block, both meet a wall and turn about. One may step where another
+ * is leaving, so a procession moves as one.
+ */
+function walkTogether(s: State, ms: Mover[], ev: Event[], moved: Map<Ent, Dir>): void {
+  const lift = (who: Mover[], keep: Mover | null, on: boolean) => { for (const m of who) if (m !== keep) m.e.dead = on; };
+  const wall = (m: Mover) => {
+    m.go = false;
+    if (m.turns && !m.turned) { m.e.dir = m.dir = turn(m.dir, 3); m.turned = true; ev.push({ t: "turn", id: m.e.id }); }
+  };
+  // look, with every mover lifted off the board: walls turn them about as before
+  for (const m of ms) {
+    if (!m.turns) m.e.dir = m.dir;
+    m.dir = m.e.dir;
+    lift(ms, m, true);
+    let ok = canGo(s, m);
+    if (!ok && m.turns) { m.e.dir = m.dir = turn(m.dir, 3); m.turned = true; ev.push({ t: "turn", id: m.e.id }); ok = canGo(s, m); }
+    lift(ms, m, false);
+    m.go = ok;
+  }
+  // then settle who may step: the ones staying are in the way; two claims on one hex or one block cancel
+  for (let changed = true, k = 0; changed && k < 20; k++) {
+    changed = false;
+    const going = ms.filter((m) => m.go);
+    for (const m of going) {
+      lift(going, m, true);
+      m.chain = canGo(s, m) ? chainOf(s, m.e, m.dir) : undefined;
+      lift(going, m, false);
+    }
+    const hexes = new Map<number, Mover[]>(), things = new Map<Ent, Mover[]>();
+    for (const m of going) for (const [o, x, y] of m.chain ?? []) {
+      const i = idx(s, x, y);
+      hexes.set(i, [...(hexes.get(i) ?? []), m]);
+      things.set(o, [...(things.get(o) ?? []), m]);
+    }
+    const stop = new Set<Mover>(going.filter((m) => !m.chain));
+    for (const l of [...hexes.values(), ...things.values()]) if (new Set(l).size > 1) for (const m of l) stop.add(m);
+    for (const a of going) for (const b of going) {
+      if (a === b || !a.chain || !b.chain) continue;
+      const [, ax, ay] = a.chain[a.chain.length - 1], [, bx, by] = b.chain[b.chain.length - 1];
+      if (ax === b.e.x && ay === b.e.y && bx === a.e.x && by === a.e.y) { stop.add(a); stop.add(b); }
+    }
+    for (const m of stop) { wall(m); changed = true; }
+  }
+  // and all step at once
+  const steps: [Mover, Ent, number, number][] = [];
+  for (const m of ms) if (m.go && m.chain) for (const [o, x, y] of m.chain) steps.push([m, o, x, y]);
+  for (const [m, o, x, y] of steps) {
+    ev.push({ t: "move", id: o.id, fx: o.x, fy: o.y, tx: x, ty: y, pushed: o !== m.e });
+    const fx = o.x, fy = o.y;
+    o.x = x; o.y = y;
+    moved.set(o, m.dir);
+    if (o.kind === "tablet" && (o.word === "TURN" || o.word === "UNTURN")) brush(s, o, fx, fy, m.dir, ev);
   }
 }
 
@@ -708,7 +1000,13 @@ function slide(s: State, e: Ent, dir: Dir, ev: Event[]): void {
   for (let n = 0; n < 60 && !e.dead; n++) {
     const under = entsAt(s, e.x, e.y);
     const water = under.find((o) => o.kind === "water");
-    if (e.kind === "ice" && water) { change(water, "floe", ev); kill(e, "freeze", ev); return; }
+    if (e.kind === "ice" && water) {
+      change(water, "floe", ev); kill(e, "freeze", ev);
+      if (RULES.croc) for (const c of under) if (c.kind === "croc" && !c.dead) kill(c, "freeze", ev);   // and a crocodile in it is frozen in
+      return;
+    }
+    const cloud = RULES.condense && e.kind === "ice" ? under.find((o) => o.kind === "steam") : undefined;
+    if (cloud) { change(cloud, "water", ev); kill(e, "freeze", ev); fired("condense"); return; }
     if (water || under.some((o) => o.kind === "sand")) return;
     if (e.kind !== "ice" && !under.some((o) => o.kind === "floe")) return;
     const to = landing(s, e.x, e.y, dir);
@@ -727,20 +1025,27 @@ function heat(s: State, ev: Event[]): void {
   const hot = s.ents.filter((e) => !e.dead && has(e, Q.HOT));
   const cold = s.ents.filter((e) => !e.dead && has(e, Q.COLD));
   const fire = s.segs.filter((g) => g.half === "fire" && g.n > 0);
-  const shade = (s.shadeQ & Q.HOT) !== 0;
-  if (!hot.length && !cold.length && !fire.length && !shade) return;
+  const shade = (s.shadeQ & Q.HOT) !== 0, shadeCold = RULES.shadowCold && (s.shadeQ & Q.COLD) !== 0;
+  const lq = RULES.light && s.lit ? s.litQ ?? 0 : 0;
+  if (!hot.length && !cold.length && !fire.length && !shade && !shadeCold && !(lq & (Q.HOT | Q.COLD))) return;
   const warm = new Uint8Array(s.w * s.h), chill = new Uint8Array(s.w * s.h);
   for (const h of hot) for (const i of around(s, h.x, h.y)) warm[i] = 1;
   for (const h of cold) for (const i of around(s, h.x, h.y)) chill[i] = 1;
   for (const g of fire) warm[idx(s, g.x, g.y)] = 1;
   if (shade) for (let i = 0; i < s.shade.length; i++) if (s.shade[i]) warm[i] = 1;
+  if (shadeCold) for (let i = 0; i < s.shade.length; i++) if (s.shade[i]) { chill[i] = 1; fired("shadowCold"); }
+  if (lq & Q.HOT) for (let i = 0; i < s.lit!.length; i++) if (s.lit![i]) { warm[i] = 1; fired("light"); }
+  if (lq & Q.COLD) for (let i = 0; i < s.lit!.length; i++) if (s.lit![i]) { chill[i] = 1; fired("light"); }
   // boiling comes before devouring
+  const quenched = new Set<Ent>();
   for (const h of hot) {
     if (h.dead || has(h, Q.FLOAT)) continue;
     const w = entsAt(s, h.x, h.y).find((o) => o.kind === "water");
     if (!w) continue;
     change(w, "steam", ev);
-    if (h.kind === "coal") kill(h, "quench", ev);
+    if (h.kind !== "coal") continue;
+    if (RULES.cinder) { h.out = true; quenched.add(h); h.props &= ~Q.HOT; ev.push({ t: "change", id: h.id, x: h.x, y: h.y, from: "coal", to: "coal" }); fired("cinder"); }
+    else kill(h, "quench", ev);
   }
   for (const o of s.ents) {
     if (o.dead) continue;
@@ -749,7 +1054,10 @@ function heat(s: State, ev: Event[]): void {
       if (o.kind === "ice" || o.kind === "floe") change(o, "water", ev);
       else if (o.kind === "wood") change(o, "coal", ev);
       else if (o.kind === "brazier" && !o.burning) { o.burning = true; ev.push({ t: "change", id: o.id, x: o.x, y: o.y, from: "brazier", to: "brazier" }); }
+      else if (o.kind === "coal" && o.out && !quenched.has(o)) { o.out = undefined; ev.push({ t: "change", id: o.id, x: o.x, y: o.y, from: "coal", to: "coal" }); fired("cinder"); }
+      else if (RULES.glass && o.kind === "sand") { change(o, "glass", ev); fired("glass"); }
     } else if (chill[i] && o.kind === "water") change(o, "floe", ev);
+    else if (RULES.condense && chill[i] && o.kind === "steam") { change(o, "water", ev); fired("condense"); }
   }
 }
 
@@ -770,27 +1078,48 @@ function effects(s: State, ev: Event[]): void {
     for (const e of here) if (has(e, Q.I) && isTall(e)) kill(e, "burn", ev);
   }
   const lid = (s.shadeQ & Q.STOP) !== 0;
+  const bridge = s.litBefore ?? s.lit;
+  const litLid = RULES.light && ((s.litQ ?? 0) & Q.STOP) !== 0 && !!bridge && !!s.lit;
   // who stands where, gathered once: a river is many waters, and each looks only at its own hex
   const at = new Map<number, Ent[]>();
   for (const e of s.ents) if (!e.dead) { const i = idx(s, e.x, e.y), l = at.get(i); if (l) l.push(e); else at.set(i, [e]); }
+  // a fed crocodile basks; when it sinks it takes whoever is still on its back
+  if (RULES.croc) for (const c of s.ents) {
+    if (c.dead || c.kind !== "croc" || !c.bask) continue;
+    if (--c.bask === 0) for (const b of at.get(idx(s, c.x, c.y)) ?? []) if (b !== c && !b.dead && !isFlat(b)) kill(b, "devour", ev);
+  }
+  // the cat catches the scarab it reaches, out in the open
+  if (RULES.cat) for (const c of s.ents) {
+    if (c.dead || c.kind !== "cat") continue;
+    // a grating shelters the beetle: the cat's paw cannot reach between the bars
+    if (tileAt(s, c.x, c.y) === GRILLE) continue;
+    for (const b of at.get(idx(s, c.x, c.y)) ?? []) if (!b.dead && b.kind === "scarab") kill(b, "deadly", ev);
+  }
   for (const a of s.ents) {
     if (a.dead) continue;
-    const here = at.get(idx(s, a.x, a.y))!;
+    const i = idx(s, a.x, a.y);
+    const here = at.get(i)!;
     if (here.length === 1 && a.kind !== "stone") continue;
-    if (has(a, Q.DEVOURS) && !(lid && s.shade[idx(s, a.x, a.y)])) {
+    const back = RULES.croc && here.some((c) => c.kind === "croc" && !c.dead && c.bask);   // a basking back is a stepping stone
+    // a hungry crocodile eats first, whichever way it swam in: the river leaves its hex to it
+    const crocEats = RULES.croc && a.kind !== "croc" && here.some((c) => c.kind === "croc" && !c.dead && has(c, Q.DEVOURS));
+    if (has(a, Q.DEVOURS) && !(lid && s.shade[i]) && !(litLid && bridge![i] && s.lit![i]) && !back && !crocEats) {
       let fed = false;
       for (const b of here) {
-        if (b.dead || b === a || (isFlat(b) && b.kind !== "sand" && b.kind !== "stair") || has(b, Q.FLOAT)) continue;
+        if (b.dead || b === a || (isFlat(b) && b.kind !== "sand" && b.kind !== "stair")) continue;
+        if (b.kind === "croc" && a.kind !== "croc") continue;   // the river does not eat its crocodile
+        if (has(b, Q.FLOAT)) { if (b.kind === "wood" && !(b.given & Q.FLOAT)) fired("float"); continue; }
         kill(b, "devour", ev);
         fed = true;
       }
-      if (fed) kill(a, "devour", ev);
+      if (fed) { if (a.kind === "croc") a.bask = 3; else kill(a, "devour", ev); }
     }
     if (has(a, Q.DEADLY)) for (const b of here) if (!b.dead && b !== a && has(b, Q.I)) kill(b, "deadly", ev);
     // the casing cracks when the wall sign is taken from it
     if (a.kind === "stone" && !has(a, Q.STOP)) kill(a, "peel", ev);
   }
   if (s.shadeQ & Q.DEADLY) for (const e of s.ents) if (!e.dead && has(e, Q.I) && s.shade[idx(s, e.x, e.y)]) kill(e, "deadly", ev);
+  if (RULES.light && s.lit && (s.litQ ?? 0) & Q.DEADLY) for (const e of s.ents) if (!e.dead && has(e, Q.I) && s.lit[idx(s, e.x, e.y)]) { kill(e, "deadly", ev); fired("light"); }
   // BECOMES: for good
   for (const m of s.sentences) {
     if (!m.formed || m.color !== "blue") continue;
@@ -848,6 +1177,8 @@ export function stateKey(s: State): string {
     k += e.props.toString(36);
     if (e.closed) k += "c";
     if (e.burning) k += "!";
+    if (e.out) k += "x";
+    if (e.bask) k += "b" + e.bask;
     if (e.step !== undefined) k += (e.back ? "<" : ">") + e.step;
     if (e.echo) k += "e" + e.echo.join("");
     parts.push(k);

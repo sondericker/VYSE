@@ -30,13 +30,18 @@ export const GLYPH: Partial<Record<Sign, string>> = {
 export type Kind =
   | "vyse" | "rock" | "stair" | "scarab" | "door" | "statue" | "mirror" | "water" | "coal" | "wood" | "steam"
   | "brazier" | "torch" | "barque" | "ice" | "floe" | "crystal" | "tablet" | "sleeper" | "sand" | "apex" | "stone"
-  | "plate" | "gate" | "prism" | "combiner" | "splitter" | "filter" | "eye" | "well" | "portal" | "walker";
+  | "plate" | "gate" | "prism" | "combiner" | "splitter" | "filter" | "eye" | "well" | "portal" | "walker"
+  // the deeper world (src/core/rules.ts): a shaft of daylight, the temple cat, the crocodile, fused sand
+  | "shaft" | "cat" | "croc" | "glass";
 
 export const NOUN_KIND: Record<string, Kind> = {
   VYSE: "vyse", ROCK: "rock", STAIR: "stair", SCARAB: "scarab", DOOR: "door", STATUE: "statue", MIRROR: "mirror",
   WATER: "water", COAL: "coal", WOOD: "wood", STEAM: "steam", BRAZIER: "brazier", TORCH: "torch", BARQUE: "barque",
   ICE: "ice", CRYSTAL: "crystal", TABLET: "tablet", SLEEPER: "sleeper", SAND: "sand", APEX: "apex", STONE: "stone",
+  CAT: "cat", CROCODILE: "croc", GLASS: "glass",
 };
-export const NOUNS = [...Object.keys(NOUN_KIND), "SHADOW"];
-export const isNoun = (w: string) => w === "SHADOW" || w in NOUN_KIND;
+/** Nouns that name no thing but a field: every shadow, every lit hex. */
+export const FIELD_NOUNS = ["SHADOW", "LIGHT"];
+export const NOUNS = [...Object.keys(NOUN_KIND), ...FIELD_NOUNS];
+export const isNoun = (w: string) => FIELD_NOUNS.includes(w) || w in NOUN_KIND;
 export const isSign = (w: string): w is Sign => w in Q;

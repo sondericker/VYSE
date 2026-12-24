@@ -5,7 +5,7 @@ import { LevelDef, buildState } from "../core/level";
 import { DIR_OF, Dir, stepX, stepY } from "../core/hex";
 import { Input, State, clone, has, isFlat, stateKey, step, tileAt } from "../core/sim";
 import { Color, Q, isSign } from "../core/words";
-import { Tier, tierOf } from "../levels";
+import { TIERS, Tier, tierOf } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
 import { BEAM, FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
@@ -62,10 +62,19 @@ const BECAME: Record<string, string> = {
 };
 
 import { paceMs, settingsMenu } from "./settings";
+import { isDevBuild } from "../devmode";
 export { settingsMenu };
 
+/** A room played from the puzzle designer: its floor's look and law, and the way back. Nothing is saved. */
+export interface Trial {
+  floor: number;
+  law: string[];
+  /** Called on leaving, with the moves it took if the room was won. */
+  back: (won: number | null) => void;
+}
+
 export class PlayScene implements Scene {
-  readonly counts = true;
+  get counts() { return !this.trial; }
   private s: State;
   private view: RoomView;
   /** What was, and how many moves it had taken; and what was undone, for as long as nothing new is done. */
@@ -102,17 +111,17 @@ export class PlayScene implements Scene {
   private rumbled = false;
   private buttons: { x: number; y: number; r: number; code: string; icon: string }[] = [];
   /** Moves to play back at once, for screenshots and tests ("E SE . NW"). */
-  constructor(private def: LevelDef, auto = "") {
-    this.tier = tierOf(def.id);
+  constructor(private def: LevelDef, auto = "", private trial?: Trial) {
+    this.tier = trial ? TIERS[trial.floor] ?? tierOf(def.id) : tierOf(def.id);
     this.s = buildState(def, this.floorLaw());
     this.vyseId = this.s.ents.find((e) => e.kind === "vyse")?.id ?? -1;
     // ?alien=0.7 shows a chamber as it would look higher up the pyramid
-    const q = new URLSearchParams(location.search).get("alien");
+    const q = isDevBuild() ? new URLSearchParams(location.search).get("alien") : null;
     const alien = q ? parseFloat(q) : this.tier.alien;
     this.view = new RoomView(this.s, def.id, alien);
     audio.alien = alien;
     // the ways out, in the pause menu and again at the foot of Settings
-    const exits: MenuItem[] = [
+    const exits: MenuItem[] = trial ? [{ label: "Back to the designer", select: () => this.leave() }] : [
       { label: tk("Return to map"), select: () => app.go(new MapScene(this.def.id)) },
       // i18n: in the pause menu and Settings: leave the chamber for the title screen
       { label: tk("Main menu"), select: () => { import("./title").then((m) => app.go(new m.TitleScene())); } },
@@ -125,7 +134,7 @@ export class PlayScene implements Scene {
     ], tk("Paused"));
     this.view.murals = (def.mural ?? []).filter(isSign);
     this.view.placeCarvings();
-    this.freshSign = meet([...this.s.ents.map((e) => e.word ?? ""), ...this.s.carved.map((r) => r.obj), ...(def.mural ?? [])]);
+    this.freshSign = !trial && meet([...this.s.ents.map((e) => e.word ?? ""), ...this.s.carved.map((r) => r.obj), ...(def.mural ?? [])]);
     this.view.blank = !save.used.includes("VYSE");
     this.note();
     try {
@@ -134,12 +143,12 @@ export class PlayScene implements Scene {
       this.worker.onerror = () => (this.worker = null);
     } catch { /* then the torch simply never gutters */ }
     for (const mv of auto.split(/[ ,]+/).filter(Boolean)) this.act(mv === "." ? "wait" : DIR_OF[mv], true);
-    if (auto || location.search.includes("t=")) this.view.settle();
-    save.last = def.id; storeSave();
+    if (auto || (isDevBuild() && location.search.includes("t="))) this.view.settle();
+    if (!trial) { save.last = def.id; storeSave(); }
   }
 
   /** White sentences left standing in a floor's map rooms hold in every room of it. */
-  private floorLaw() { return tierOf(this.def.id).rooms.flatMap((r) => (r.id === this.def.id ? [] : save.law[r.id] ?? [])); }
+  private floorLaw() { if (this.trial) return this.trial.law; return tierOf(this.def.id).rooms.flatMap((r) => (r.id === this.def.id ? [] : save.law[r.id] ?? [])); }
   /** Remember what has been said in this room, for the notebook. */
   private note() { for (const q of inForce(this.s)) { if (isSign(q.obj)) this.worked.add(q.obj); if (!q.carved) this.worked.add("verb:" + q.color); } }
   /** Can the room still be solved from here? */
@@ -157,7 +166,7 @@ export class PlayScene implements Scene {
   enter() {
     this.startAt = this.bornAt = app.now; audio.setMood("room"); audio.sfx("enter");
     // ?examine=X,Y opens Examine on that hex at once: for screenshots and checks
-    const q = new URLSearchParams(location.search).get("examine");
+    const q = isDevBuild() ? new URLSearchParams(location.search).get("examine") : null;
     if (q) { const [x, y] = q.split(",").map(Number); if (!Number.isNaN(x) && !Number.isNaN(y)) this.examineAt(x, y); }
     // ?book=<page> (or rules) opens the notebook there
     const page = bookParam();
@@ -214,6 +223,7 @@ export class PlayScene implements Scene {
   }
 
   private finish() {
+    if (this.trial) return;
     const best = save.solved[this.def.id];
     if (best === undefined || this.moves < best) save.solved[this.def.id] = this.moves;
     for (const w of [...this.worked, ...(this.def.id === "1-8" ? ["VYSE"] : [])]) if (!save.used.includes(w)) save.used.push(w);
@@ -286,6 +296,7 @@ export class PlayScene implements Scene {
   }
 
   key(code: string, repeat: boolean) {
+    this.view.poke(app.now); // VYSE snaps out of whatever he was idly doing
     if (this.book) { if (!repeat) this.book.key(code); return; }
     if (this.menu) {
       if ((code === "Escape" || code === "KeyU") && !this.menu.page) { audio.sfx("back"); this.menu = this.menu === this.pause ? null : this.pause; }
@@ -341,6 +352,7 @@ export class PlayScene implements Scene {
   private leave() {
     this.book?.dispose(); this.book = null;
     this.worker?.terminate(); this.worker = null;
+    if (this.trial) { this.trial.back(this.s.won ? this.moves : null); return; }
     app.go(this.def.id.startsWith("F") ? new EndScene() : new MapScene(this.def.id, true));   // solving the Apex launches the ship
   }
 
@@ -441,6 +453,10 @@ export class PlayScene implements Scene {
     c.textAlign = "left";
     // i18n: in the corner of a room, before the count of moves made
     c.fillText(`${upper(t("Moves"))}  ${this.moves}`, app.safe.l + u * 28, touch ? app.safe.t + u * 48 : h - u * 24);
+    if (this.trial) {
+      c.font = `600 ${u * 11}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.75); c.textAlign = "left";
+      c.fillText("DESIGNER TEST PLAY  ·  ESC FOR THE MENU", app.safe.l + u * 28, app.safe.t + u * 26);
+    }
     if (save.prompts) keycaps(c, prompts(app.input), w - u * 28, h - u * 24, u, w - u * 200);
 
     // ---- buttons for mouse and touch

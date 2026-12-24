@@ -145,6 +145,11 @@ export function t(en: string, vars?: Record<string, string | number>): string {
   return out;
 }
 
+/** A line in every language the game has (for keeping a menu line one width whatever the language). */
+export function everyLang(en: string, vars?: Record<string, string | number>): string[] {
+  return [en, ...LANGS.map((l) => (TABLES[l.code] && TABLES[l.code][en]) || en)].map((s) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s));
+}
+
 /** Marks a line for the catalogue without translating it yet: for lists made before the language is known.
  *  Pass the value through t() where it is drawn. */
 export const tk = (en: string) => en;

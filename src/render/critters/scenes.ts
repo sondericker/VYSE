@@ -27,7 +27,7 @@ class Hall implements Habitat {
 
   /** Born once the hall's size is known. More of them than in a room: the halls are long. */
   populate() {
-    const R = this.R, kinds: Kind[] = cast(this.alien, 6, R, (k) => k !== "fly");
+    const R = this.R, kinds: Kind[] = cast(this.alien, 6, R, (k) => k !== "fly" && k !== "bat" && k !== "antlion");
     // the walls are theirs too: a gecko or a spider low down, something many-legged higher up
     kinds.push(this.alien < 0.6 ? "gecko" : "hexlizard", this.alien < 0.5 ? "spider" : "skitter");
     if (this.alien < 0.3) kinds.push("gecko");
@@ -38,7 +38,7 @@ class Hall implements Habitat {
         continue;
       }
       // the walkers along the floor, the climbers on the wall (the lizards can do either)
-      const layer = layerOf(k) === Layer.Air ? Layer.Wall : k === "cobra" || k === "viper" || k === "scarab" || k === "cricket" || k === "larva" || k === "drone" || k === "triskel" || k === "blinker" || k === "eelpede" || k === "scorpion" ? Layer.Floor : Layer.Wall;
+      const layer = layerOf(k) === Layer.Air ? Layer.Wall : k === "cobra" || k === "viper" || k === "scarab" || k === "cricket" || k === "larva" || k === "drone" || k === "triskel" || k === "blinker" || k === "eelpede" || k === "scorpion" || FLOORED.has(k) ? Layer.Floor : Layer.Wall;
       if (!this.spot(layer, 0, 0, 0)) continue;
       this.col.add(k, SPOT.x, SPOT.y, this, R() < 0.85, layer);
     }
@@ -84,9 +84,11 @@ class Hall implements Habitat {
     if (dt <= 0) return;
     // two passes, so that the floor ones know they are on the floor
     const all = this.col.bugs, floor = all.filter((b) => b.layer === Layer.Floor), wall = all.filter((b) => b.layer !== Layer.Floor);
+    const nf = floor.length, nw = wall.length;
     this.isFloor = true; this.col.bugs = floor; this.col.update(this, now, dt);
     this.isFloor = false; this.col.bugs = wall; this.col.update(this, now, dt);
-    this.col.bugs = all;
+    // any newcomers (a rival scarab, say) were born into one pass's list: keep them
+    this.col.bugs = all; for (let i = nf; i < floor.length; i++) all.push(floor[i]); for (let i = nw; i < wall.length; i++) all.push(wall[i]);
   }
 }
 
@@ -117,6 +119,9 @@ export function hallLife(c: C, n: number, alien: number, x0: number, x1: number,
   c.save(); c.translate(x0, yF); c.scale(S, S * SLANT); h.col.drawMarks(c); h.col.draw(c, Layer.Floor); c.restore();
   K.up = 1;
 }
+
+/** The newer kin that keep to the floor of a hall (a mantis or a toad has no business up the wall). */
+const FLOORED = new Set<Kind>(["mantis", "toad", "millipede", "solifuge", "silverfish", "nutcrab", "prismite", "reeler"]);
 
 // ------------------------------------------------------------------ the desert of the title
 

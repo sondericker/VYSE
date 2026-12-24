@@ -15,6 +15,7 @@ import { crystal, face } from "../render/pieces";
 import { desertLife } from "../render/critters/scenes";
 import type { Look } from "../render/sprites";
 import type { Ent } from "../core/sim";
+import { isDevBuild } from "../devmode";
 
 const RED = "#ff4a3d", EMBER = "#ff8a5c";
 const HORIZON = 0.69;
@@ -237,8 +238,8 @@ export class TitleScene implements Scene {
   constructor() {
     this.build();
     // ?credits and ?settings open those panels directly: for screenshots and checks
-    if (location.search.includes("credits")) { this.credits = true; this.creditsAt = -9; }
-    if (location.search.includes("settings")) {
+    if (isDevBuild() && location.search.includes("credits")) { this.credits = true; this.creditsAt = -9; }
+    if (isDevBuild() && location.search.includes("settings")) {
       this.menu = settingsMenu(() => (this.menu = this.main));
       const page = new URLSearchParams(location.search).get("settings");
       if (page && !this.menu.page) { this.menu.index = +page; this.menu.key("Enter"); }
@@ -509,7 +510,8 @@ export class TitleScene implements Scene {
     ornament(c, cx, h * 0.247, u * 210 * easeOut((t - 1.9) / 1.2), u, ease((t - 1.9) / 0.8));
 
     // ---- the menu, on the dark ground
-    const a3 = ease((t - 2.5) / 0.9);
+    // the menu is there at once (the owner wants no wait to choose): only a quick fade, while the scene plays on behind it
+    const a3 = ease(t / 0.25);
     if (!this.credits || now - this.creditsAt < 0.4) {
       c.globalAlpha = a3;
       const step = u * 42;

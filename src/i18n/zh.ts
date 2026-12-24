@@ -231,7 +231,7 @@ const table: Table = {
   "Not yet seen at work": "尚未见其作用",
   "I call it…": "我称之为……",
   "Nothing yet to record.": "尚无可记之事。",
-  "first met with in {room}": "初见于{room}",
+  "first found in {room}": "初次发现于{room}",
 
   // ---------------------------------------------------------------- in a room
   "Wait": "等待",

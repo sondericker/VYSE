@@ -228,7 +228,7 @@ const table: Table = {
   "Not yet seen at work": "まだ働きを見ていない",
   "I call it…": "私の呼び名は…",
   "Nothing yet to record.": "記すことは、まだない。",
-  "first met with in {room}": "初めて出会った場所：{room}",
+  "first found in {room}": "初めて見つけた場所：{room}",
 
   // ---------------------------------------------------------------- in a chamber
   "Wait": "待つ",

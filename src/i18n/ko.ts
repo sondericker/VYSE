@@ -230,7 +230,7 @@ const table: Table = {
   "Not yet seen at work": "아직 작용을 보지 못함",
   "I call it…": "내가 붙인 이름은…",
   "Nothing yet to record.": "아직 기록할 것이 없다.",
-  "first met with in {room}": "처음 본 곳: {room}",
+  "first found in {room}": "처음 찾은 곳: {room}",
 
   // ---------------------------------------------------------------- in a chamber
   "Wait": "쉬기",

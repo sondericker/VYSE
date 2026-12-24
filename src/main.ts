@@ -23,6 +23,7 @@ import { PlayScene } from "./ui/play";
 import { applyAudio } from "./ui/settings";
 import { SplashScene } from "./ui/splash";
 import { TitleScene } from "./ui/title";
+import { isDevBuild } from "./devmode";
 
 loadSave();
 applyAudio();
@@ -39,7 +40,7 @@ async function boot() {
   try { await Promise.all(fonts.map((f) => document.fonts.load(f))); } catch { /* fall back to system fonts */ }
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   // ?room=0-3&moves=EEN opens a chamber directly, ?map opens the map: for screenshots and checks
-  const q = new URLSearchParams(location.search);
+  const q = new URLSearchParams(isDevBuild() ? location.search : "");
   // ?json={...} plays a room given in the address itself (a LevelDef), for trying pieces out
   const def = q.has("json") ? { id: "0-1", name: "Trial", ...JSON.parse(q.get("json")!) } : ALL_LEVELS.find((l) => l.id === q.get("room"));
   if (q.has("solved")) for (const id of q.get("solved")!.split(",")) save.solved[id] = 9;
@@ -53,8 +54,8 @@ async function boot() {
 }
 boot();
 
-// For measuring the mix without ears: renders some seconds of the score offline and returns 16-bit mono PCM.
-(window as any).__render = async (mood: Mood, alien: number, secs: number, sfx: string[] = []) => {
+// For measuring the mix without ears (dev builds): renders some seconds of the score offline and returns 16-bit mono PCM.
+if (isDevBuild()) (window as any).__render = async (mood: Mood, alien: number, secs: number, sfx: string[] = []) => {
   const sr = 32000;
   const ctx = new OfflineAudioContext(2, sr * secs, sr);
   const e = new AudioEngine();

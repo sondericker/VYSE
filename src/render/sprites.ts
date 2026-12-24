@@ -4,6 +4,7 @@ import { Ent, has } from "../core/sim";
 import { Color, Q } from "../core/words";
 import { apex, barque, crystal, eye, glassware, hexPath, kit, mirror, plinth as facing, setDrawer, sleeper, spark, stair, stoneBlock, tablet, torch, vyse, walker } from "./pieces";
 import { BEAM, BEAM_RGB, FONT_MONO, rgba } from "./theme";
+import { cat, cinder, croc, glassSlab, shaft } from "./deeper";
 
 export type C = CanvasRenderingContext2D;
 export type RGB = [number, number, number];
@@ -88,11 +89,27 @@ export interface Look {
   wake?: number;    // 1..0 after it became I: the spark
   gaze?: [number, number]; // unit vector towards what it is looking at
   glare?: number;   // 0..1 a bright beam in his eyes
+  // VYSE's idle business, chosen by Ambient (ambient.ts, runIdle): what he is doing, how far into it, how long it lasts
+  idle?: string;    // "" for nothing just now; when undefined, vyse() falls back to its own simple round
+  idleU?: number;   // seconds into it
+  idleLen?: number; // seconds it lasts
+  peer?: number;    // -1 / 1: which way (on screen) the nearest crystal or tablet is, for "peer"
   formed?: number;  // crystal: 1..0 after its sentence formed
   speaks?: boolean; // crystal: its sentence is in force
   spin?: number;    // how far it still has to turn, in its own notches: 30 degrees for a mirror, 60 for the rest
   shore?: number;   // water: a bit for each of the six ways that is not water
   icon?: boolean;   // a small picture on a tablet, not the thing itself
+  // the deeper world (RoomView works these out)
+  act?: string;     // a one-off just done: "pounce" (cat), "snap" (crocodile), "glaze" (sand to glass), "quench" / "relight" (coal)
+  since?: number;   // seconds since that act
+  pose?: "stalk" | "sit" | "torn" | "sleep"; // cat
+  sun?: boolean;    // standing in daylight
+  lamp?: boolean;   // sleeper: in lamp light or beside a glow, so it moves every turn
+  cold?: boolean;   // sleeper: cold, or beside a cold thing, so it does not move at all
+  caught?: RGB;     // ice, steam: the lamp light caught in it
+  slide?: number;   // 0..1 while it slides across the ice
+  croc?: boolean;   // water: a crocodile lies in this hex (so the pool's own watcher keeps away)
+  dry?: boolean;    // crocodile: drawn out of the water (a picture, or in the hand)
 }
 
 export function drawFlame(c: C, x: number, y: number, r: number, t: number, seed = 0) {
@@ -607,7 +624,7 @@ export function fitWord(c: C, word: string, maxW: number, maxPx: number, weight 
 
 
 // ---------------------------------------------------------------------------------------- sand
-function sand(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+export function sand(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lw = outline(T);
   c.lineJoin = "round"; c.lineCap = "round";
   // spilled grains around the heap
@@ -782,7 +799,7 @@ function maw(c: C, x: number, y: number, T: number, L: Look, seed: number) {
 }
 /** A hex of water as it is just now: the pool, its banks (Look.shore), and the crocodile in it when it DEVOURS. */
 export function water(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  drawWater(c, x, y, T, L.t, e.id, has(e, Q.DEVOURS) ? 0 : 1); if (has(e, Q.DEVOURS)) maw(c, x, y, T, L, e.id); if (L.shore) shore(c, x, y, T, L);
+  drawWater(c, x, y, T, L.t, e.id, has(e, Q.DEVOURS) ? 0 : 1); if (has(e, Q.DEVOURS) && !L.croc) maw(c, x, y, T, L, e.id); if (L.shore) shore(c, x, y, T, L);
 }
 
 // -------------------------------------------------------------------------------------- crystal
@@ -855,7 +872,8 @@ function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 // ------------------------------------------------------------------------------------ materials
 /** A block of ice: pale, cloudy, with a frosted rim and a crack. It stands tall and stops light. */
 function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = kit.line(T), { D, HEX, grad } = kit; shadow(c, x, y + T * 0.05, T, 0.42, 0.3); glow(c, x, y + T * 0.2, T * 0.5, [120, 210, 255], 0.2);
+  const lw = kit.line(T), { D, HEX, grad } = kit, cg = L.caught, pul = 0.85 + 0.15 * Math.sin(L.t * 2.3 + e.id); shadow(c, x, y + T * 0.05, T, 0.42, 0.3); glow(c, x, y + T * 0.2, T * 0.5, [120, 210, 255], 0.2);
+  if (cg) glow(c, x, y, T * 0.95, cg, 0.55 * pul);
   kit.unit(c, x, y, T, 1, () => {
     // a six-sided block: a frosted lid, two clear faces, and a cloud caught inside
     const side = D("M-.42 -.36V.235L0 .478L.42 .235V-.36Z"), lid = D("M0 -.52L.42 -.3V-.06L0 .18L-.42 -.06V-.3Z");
@@ -866,6 +884,15 @@ function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     const q = hash(e.id) * 0.1; c.strokeStyle = "rgba(70,150,190,0.55)"; c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(-0.25 + q, -0.36); c.lineTo(-0.06, -0.2 + q); c.lineTo(0.12, -0.24); c.moveTo(-0.06, -0.2 + q); c.lineTo(-0.1 + q, 0.02); c.stroke();
     // cold falls off it
     for (let k = 0; k < 3; k++) { const p = (L.t * 0.22 + k / 3 + hash(e.id + k)) % 1; kit.dot(c, -0.3 + k * 0.3 + 0.04 * Math.sin(p * 5 + k), 0.36 + p * 0.12, 0.05 + p * 0.06, `rgba(235,250,255,${0.3 * Math.sin(p * Math.PI)})`, 0.025); }
+    if (cg) {
+      // lamp light caught in it: the block fills with the lamp's colour, brightest in the cloud at its heart, and the
+      // light runs along the cracks
+      c.save(); c.clip(D("M0 -.52L.42 -.3V.235L0 .478L-.42 .235V-.3Z")); c.globalCompositeOperation = "lighter";
+      const g = c.createRadialGradient(-0.04, 0.02, 0, 0, 0.02, 0.5); g.addColorStop(0, rgba(cg, 0.75 * pul)); g.addColorStop(0.5, rgba(cg, 0.35 * pul)); g.addColorStop(1, rgba(cg, 0.08)); c.fillStyle = g; c.fillRect(-0.5, -0.6, 1, 1.2);
+      c.strokeStyle = rgba(cg.map((v) => Math.min(255, v + 90)) as RGB, 0.8 * pul); c.lineWidth = lw * 0.6; c.beginPath(); c.moveTo(-0.25 + q, -0.36); c.lineTo(-0.06, -0.2 + q); c.lineTo(0.12, -0.24); c.moveTo(-0.06, -0.2 + q); c.lineTo(-0.1 + q, 0.02); c.stroke();
+      for (let k = 0; k < 4; k++) { const p = (L.t * 0.3 + k / 4 + hash(e.id * 3 + k)) % 1; kit.dot(c, (hash(e.id + k * 7) - 0.5) * 0.6, 0.3 - p * 0.6, 0.012, rgba([255, 255, 255], 0.8 * Math.sin(p * Math.PI))); }
+      c.restore();
+    }
   });
   const tw = Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6); glint(c, x - T * 0.26, y - T * 0.3, T * 0.12 * tw, 0.95 * tw);
 }
@@ -884,6 +911,19 @@ function floe(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 
 /** Coal: a heap of black lumps with fire in the cracks. Hot: it glows and breathes. */
 function coal(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  if (e.out) {
+    // put out by water: a cinder; just now, the red dies out of it under the steam
+    const q = L.act === "quench" && !L.icon ? clamp01(1 - (L.since ?? 9) / 1.3) : 0, ga = c.globalAlpha;
+    if (q > 0.01) { c.globalAlpha = ga * q; coal(c, { ...e, out: undefined, props: e.props | Q.HOT }, x, y, T, { ...L, act: undefined }); c.globalAlpha = ga; }
+    c.globalAlpha = ga * (1 - q * 0.85); cinder(c, e, x, y, T, L); c.globalAlpha = ga;
+    return;
+  }
+  // lit again: the warmth takes, and the heap flares before it settles to its glow
+  const fl = L.act === "relight" && !L.icon ? clamp01(1 - (L.since ?? 9) / 1.1) : 0;
+  if (fl > 0.01) {
+    glow(c, x, y + T * 0.02, T * (0.5 + 0.7 * (1 - fl)), [255, 190, 90], 0.9 * fl);
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * TAU + e.id, r = T * (0.18 + 0.45 * (1 - fl)); kit.dot(c, x + Math.cos(a) * r, y + T * 0.05 + Math.sin(a) * r * 0.5 - T * 0.25 * (1 - fl), T * 0.016 * fl + 0.5, `rgba(255,${180 + 60 * fl},90,${fl})`); }
+  }
   const lw = kit.line(T), hot = has(e, Q.HOT), br = 0.5 + 0.5 * Math.sin(L.t * 1.7 + e.id); shadow(c, x, y - T * 0.02, T, 0.4, 0.38);
   if (hot) glow(c, x, y + T * 0.06, T * (0.66 + 0.06 * br), [255, 110, 36], 0.42 + 0.2 * br);
   kit.unit(c, x, y, T, 1, () => {
@@ -946,6 +986,14 @@ function steam(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     const g = c.createRadialGradient(px - R * 0.35, py - R * 0.4, R * 0.1, px, py, R); g.addColorStop(0, "rgba(255,255,255,0.97)"); g.addColorStop(0.5, "rgba(228,234,240,0.9)"); g.addColorStop(0.82, "rgba(168,182,198,0.62)"); g.addColorStop(1, "rgba(150,166,186,0)"); c.fillStyle = g; c.beginPath(); c.arc(px, py, R, 0, TAU); c.fill();
   };
   puff(0, -0.2, 0.18, 0.24); puff(1, 0.21, 0.17, 0.25); puff(2, 0, -0.2, 0.26); puff(3, -0.22, -0.05, 0.23); puff(4, 0.22, -0.07, 0.23); puff(5, 0, 0.12, 0.29);
+  if (L.caught) {
+    // lamp light caught in the cloud: it glows through in the lamp's colour, brighter where the cloud is thick
+    const cg = L.caught, p = 0.85 + 0.15 * Math.sin(L.t * 1.7 + e.id);
+    glow(c, x, y, T * 0.85, cg, 0.4 * p);
+    for (const [k, dx, dy, r] of [[0, -0.2, 0.18, 0.24], [1, 0.21, 0.17, 0.25], [2, 0, -0.2, 0.26], [3, -0.22, -0.05, 0.23], [4, 0.22, -0.07, 0.23], [5, 0, 0.12, 0.29]]) {
+      const a = L.t * (0.35 + 0.1 * hash(k)) + k * 2.1 + e.id; glow(c, x + T * (dx + 0.035 * Math.sin(a)), y + T * (dy + 0.03 * Math.cos(a * 0.8)), T * r * 1.05, cg, 0.42 * p * (0.7 + 0.3 * Math.sin(L.t * 1.3 + k)));
+    }
+  }
   for (let k = 0; k < 3; k++) { const p = (L.t * 0.2 + k / 3 + hash(e.id + k)) % 1; c.fillStyle = `rgba(244,247,250,${0.5 * Math.sin(p * Math.PI)})`; c.beginPath(); c.arc(x + T * ((hash(e.id * 2 + k) - 0.5) * 0.5 + 0.05 * Math.sin(p * 5)), y - T * (0.24 + p * 0.3), T * (0.09 - p * 0.04), 0, TAU); c.fill(); }
 }
 
@@ -1030,7 +1078,7 @@ function well(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 }
 const hashPair = (p: string) => { let h = 0; for (const ch of p) h = (h * 31 + ch.charCodeAt(0)) % 360; return (170 + h) % 360; };
 
-const FLAT = new Set(["water", "stair", "floe", "plate", "gate", "door", "well", "portal", "apex", "sand"]);
+const FLAT = new Set(["water", "stair", "floe", "plate", "gate", "door", "well", "portal", "apex", "sand", "glass", "croc"]);
 /** Where the eyes open in a thing that has none of its own, once it is I (in hexes from its middle). */
 const EYES: Partial<Record<string, [number, number]>> = { rock: [-0.03, -0.04], wood: [0, -0.06], ice: [0, 0.16], coal: [0, 0.06], brazier: [0, 0.07], sand: [0, 0.1], stone: [0, 0.26] };
 
@@ -1085,6 +1133,10 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "brazier": brazier(c, e, x, y, T, L); break;
     case "portal": portal(c, e, x, y, S, L); break;
     case "well": well(c, e, x, y, S, L); break;
+    case "shaft": shaft(c, e, x, y, T, L); break;
+    case "cat": cat(c, e, x, y, T, L); break;
+    case "croc": croc(c, e, x, y, T, L); break;
+    case "glass": glassSlab(c, e, x, y, T, L); break;
   } };
   if (hot && !L.icon) heated(c, x, y, T, L.t, e.id, body); else body(c);
   if (hot && !L.icon) { heatBase(c, x0, y0, T, L.t, e.id, true); shimmer(c, x0, y0, T, L.t, e.id); }

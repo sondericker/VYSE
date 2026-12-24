@@ -19,6 +19,23 @@ import { Scrapbook } from "./scrapbook";
 import { Examine } from "./examine";
 import { Gestures, MuralView, PointerOwner, claimPointer, releasePointer } from "./mural-view";
 import { drawRules, rulesFresh, rulesSpreads } from "./rules";
+import { devNotebook, isDevBuild } from "../devmode";
+
+/** The signs the book shows: those met, or (Developer menu) every one. Read only: the save is never written for it. */
+const seenSigns = (): readonly string[] => (devNotebook() ? everySign() : save.seen);
+let allSigns: string[] | null = null;
+/** Every sign the rooms show, in the order a player meets them climbing the pyramid. */
+function everySign(): string[] {
+  if (allSigns) return allSigns;
+  const out: string[] = [];
+  for (const d of ALL_LEVELS) {
+    let words: string[] = [...(d.mural ?? [])];
+    try { const s = buildState(d); words = [...s.ents.map((e) => e.word ?? ""), ...s.carved.map((r) => r.obj), ...words]; } catch { /* a room that will not build shows nothing */ }
+    for (const w of words) if ((SIGNS as readonly string[]).includes(w) && !out.includes(w)) out.push(w);
+  }
+  return (allSigns = out);
+}
+const usedSign = (s: string) => devNotebook() || save.used.includes(s);
 
 /** His own reading, written only after the sign has helped him out of a room. */
 // i18n-all: VYSE's notebook (1837; a Victorian gentleman explorer, dry and wry): his reading of an Egyptian hieroglyph once he has seen it work. "I" is the sign for the self (the player)
@@ -46,7 +63,11 @@ const INK = "#33210d", inkA = (a: number) => `rgba(60,38,14,${a})`;
 
 /** The things of the chambers, in his words: only what a man sees on first looking. What they do, he finds out. */
 // i18n-all: VYSE's notebook: a thing found in the chambers, as a short title, then what he made of it at first sight (Victorian, dry)
-const ITEMS: [Kind, string, string][] = [
+/** A thing as the notebook files it: by its kind, or by the kind of it that looks and behaves apart (a cinder is a coal
+ *  gone out, a watching Eye is an Eye with a pupil). */
+type ItemKey = Kind | "cinder" | "watcher";
+const keyOf = (e: Ent): ItemKey => (e.kind === "coal" && e.out ? "cinder" : e.kind === "eye" && e.watch ? "watcher" : e.kind);
+const ITEMS: [ItemKey, string, string][] = [
   ["stair", tk("The Stair"), tk("Steps going on into the dark. Where there is a stair, a gentleman climbs it.")],
   ["tablet", tk("Tablet"), tk("A slab of pale limestone, one figure cut in its face. Some bear pictures; some, their writing.")],
   ["crystal", tk("Crystal"), tk("A long cut gem in a gilt mount, coloured right through. There is a light in it, and it is not the sun's.")],
@@ -63,11 +84,13 @@ const ITEMS: [Kind, string, string][] = [
   ["filter", tk("Tinted Glass"), tk("A pane of tinted glass on a stand, like a piece of church window.")],
   ["water", tk("Water"), tk("Still water standing in the floor, dark and cold. How it came so high up I cannot think.")],
   ["coal", tk("Coal"), tk("A heap of coals, red at the heart. They give off a fair heat.")],
+  ["cinder", tk("Cinder"), tk("A coal gone out in the wet: black, cold, and light as cork. There is a spark in it somewhere yet, sulking.")],
   ["wood", tk("Crate"), tk("A packing crate of good timber. Not ours: the joints are pegged, not nailed.")],
   ["steam", tk("Steam"), tk("A cloud of white vapour, hanging in the air.")],
   ["torch", tk("Lamp"), tk("A gilt lamp on a stone foot, burning steadily. I can find no oil in it.")],
   ["brazier", tk("Brazier"), tk("A bronze bowl of fire on three stout legs.")],
   ["eye", tk("The Eye"), tk("Their eye of Horus, cut in a stone. A well-drawn eye. I wish it would not look at me.")],
+  ["watcher", tk("The Watching Eye"), tk("Another of their Eyes, but this one has a pupil, and the pupil follows me about the room. I have given up raising my hat to it.")],
   ["barque", tk("Barque"), tk("A little gilded boat bearing the sun's disc, as in their paintings of the sun's voyage.")],
   ["well", tk("Well"), tk("A round black shaft in the floor, stars about its rim. I dropped a pebble and did not hear it land.")],
   ["walker", tk("Jackal"), tk("A jackal in black stone, ears pricked: their Anubis. A handsome piece.")],
@@ -77,12 +100,16 @@ const ITEMS: [Kind, string, string][] = [
   ["sleeper", tk("Sleeper"), tk("One of their dead, bound in linen and standing upright. I raised my hat.")],
   ["sand", tk("Sand"), tk("A drift of fine sand blown in across the floor.")],
   ["stone", tk("Block"), tk("A dressed block of the pyramid's own stone, squared and smooth.")],
+  ["shaft", tk("Daylight"), tk("A shaft of honest daylight, let in through a hole in the masonry. The first sun I have seen in days. I stood in it a while.")],
+  ["cat", tk("Cat"), tk("A black temple cat, with a gold ring in one ear. It has the run of the place and knows it.")],
+  ["croc", tk("Crocodile"), tk("A crocodile, in a river, indoors. It regarded me as a grocer regards a ham.")],
+  ["glass", tk("Fused Glass"), tk("Sand run together by the heat into a slab of greenish glass, smooth as a pond. One can read the floor through it.")],
   ["apex", tk("Capstone"), tk("The very point of the pyramid, sheathed in gold, and cut with a mark I do not know.")],
 ];
 const ORDER = ITEMS.map(([k]) => k);
 /** Under the small pictures the names go without their article. */
 // i18n: a thing's name under its small picture in the notebook, without "The"
-const SHORT: Partial<Record<Kind, string>> = { stair: tk("Stair"), eye: tk("Eye") };
+const SHORT: Partial<Record<ItemKey, string>> = { stair: tk("Stair"), eye: tk("Eye"), watcher: tk("Watching Eye"), glass: tk("Glass") };
 /** The verbs, as the notebook writes them under the colours (in lower case). */
 // i18n: a verb of the light (the colour's meaning), in capitals; the notebook shows it in lower case beside its colour
 const VERB_WORDS = [tk("IS"), tk("IS NOT"), tk("BECOMES"), tk("GIVES"), tk("PULSES"), tk("TAKES"), tk("MUST")];
@@ -100,7 +127,7 @@ function rulesCount() {
 const RULES_AREA = { x: 0, y: 56, w: 940, h: 554 };
 /** ?book=<page> | rules opens the notebook at once at that page: for screenshots. */
 export function bookParam(): number | undefined {
-  const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("book") : null;
+  const q = typeof location !== "undefined" && isDevBuild() ? new URLSearchParams(location.search).get("book") : null;
   if (q === null) return undefined;
   if (q === "rules") return RULES;
   if (q === "scrapbook") return RULES + rulesCount();
@@ -108,20 +135,21 @@ export function bookParam(): number | undefined {
 }
 
 /** The things he has met: everything standing in a room he has solved, or in the room he stands in now. */
-const metCache = { key: "", kinds: new Map<Kind, { e: Ent; room: string }>() };
-function metItems(here?: { id: string; ents: Ent[] }): { kind: Kind; e: Ent; room: string }[] {
-  const key = Object.keys(save.solved).sort().join(",") + "|" + (here?.id ?? "");
+const metCache = { key: "", kinds: new Map<ItemKey, { e: Ent; room: string }>() };
+function metItems(here?: { id: string; ents: Ent[] }): { kind: ItemKey; e: Ent; room: string }[] {
+  const all = devNotebook();
+  const key = (all ? "*" : Object.keys(save.solved).sort().join(",")) + "|" + (here?.id ?? "");
   if (metCache.key !== key) {
-    const kinds = new Map<Kind, { e: Ent; room: string }>();
+    const kinds = new Map<ItemKey, { e: Ent; room: string }>();
     for (const d of ALL_LEVELS) {
-      if (save.solved[d.id] === undefined && d.id !== here?.id) continue;
-      try { for (const e of buildState(d).ents) if (!kinds.has(e.kind)) kinds.set(e.kind, { e, room: d.name }); } catch { /* a room that will not build adds nothing */ }
+      if (!all && save.solved[d.id] === undefined && d.id !== here?.id) continue;
+      try { for (const e of buildState(d).ents) if (!kinds.has(keyOf(e))) kinds.set(keyOf(e), { e, room: d.name }); } catch { /* a room that will not build adds nothing */ }
     }
     metCache.key = key; metCache.kinds = kinds;
   }
   const kinds = new Map(metCache.kinds);
   // what the room has made since (steam off hot water, a floe) counts as met too
-  for (const e of here?.ents ?? []) if (!e.dead && !kinds.has(e.kind)) kinds.set(e.kind, { e, room: ALL_LEVELS.find((d) => d.id === here!.id)?.name ?? "" });
+  for (const e of here?.ents ?? []) if (!e.dead && !kinds.has(keyOf(e))) kinds.set(keyOf(e), { e, room: ALL_LEVELS.find((d) => d.id === here!.id)?.name ?? "" });
   return ORDER.filter((k) => kinds.has(k)).map((kind) => ({ kind, ...kinds.get(kind)! }));
 }
 
@@ -129,13 +157,13 @@ function metItems(here?: { id: string; ents: Ent[] }): { kind: Kind; e: Ent; roo
 function plain(e: Ent): Ent {
   const k = e.kind;
   return {
-    id: 7, kind: k, x: 0, y: 0, dir: k === "mirror" ? 1 : 0, color: e.color, word: e.word, socket: e.socket, rail: e.rail, pivot: e.pivot, asleep: e.asleep,
-    burning: k === "brazier", closed: k === "door" || k === "gate", props: k === "stair" ? Q.UP : k === "coal" ? Q.HOT : 0, neg: 0, given: 0,
+    id: 7, kind: k, x: 0, y: 0, dir: k === "mirror" ? 1 : 0, color: e.color, word: e.word, socket: e.socket, rail: e.rail, pivot: e.pivot, asleep: e.asleep, out: e.out, watch: e.watch,
+    burning: k === "brazier", closed: k === "door" || k === "gate", props: k === "stair" ? Q.UP : k === "coal" && !e.out ? Q.HOT : 0, neg: 0, given: 0,
   };
 }
 /** Draw one of his things, as it looks in the world. */
 function drawItem(c: C, e: Ent, x: number, y: number, T: number, now: number, icon: boolean) {
-  c.save(); drawEnt(c, plain(e), x, y, T, { t: now, alpha: c.globalAlpha, open: 0, still: 0, icon, shore: e.kind === "water" ? 0 : undefined }); c.restore();
+  c.save(); drawEnt(c, plain(e), x, y, T, { t: now, alpha: c.globalAlpha, open: 0, still: 0, icon, dry: true, shore: e.kind === "water" ? 0 : undefined }); c.restore();
 }
 
 export class Notebook {
@@ -148,7 +176,7 @@ export class Notebook {
   private page = 0;
   private scrap = new Scrapbook();
   private j = 0;
-  private items: { kind: Kind; e: Ent; room: string }[];
+  private items: { kind: ItemKey; e: Ent; room: string }[];
 
   /** A glyph or a thing taken out of the book and turned in the hands (A or Enter); B or Escape puts it back. */
   private viewer: Examine | null = null;
@@ -175,7 +203,7 @@ export class Notebook {
   };
 
   constructor(private close: () => void, here?: { id: string; ents: Ent[] }, private alien = 0, page = 0) {
-    this.i = Math.max(0, save.seen.length - 1); audio.sfx("page");
+    this.i = Math.max(0, seenSigns().length - 1); audio.sfx("page");
     this.items = metItems(here); this.j = Math.max(0, this.items.length - 1);
     this.page = Math.max(0, Math.min(this.pages - 1, page));
   }
@@ -185,10 +213,11 @@ export class Notebook {
   private get scrap0() { return RULES + rulesCount(); }
   /** Is a Rules spread open? */
   private get rules() { return this.page >= RULES && this.page < this.scrap0; }
-  private get sign(): Sign | undefined { return this.page === 0 ? (save.seen[this.i] as Sign | undefined) : undefined; }
+  private get sign(): Sign | undefined { return this.page === 0 ? (seenSigns()[this.i] as Sign | undefined) : undefined; }
   private turnTo(p: number) { if (p === this.page) return; this.done(); this.markSeen(); this.scrap.unzoom(); this.page = p; this.view.home(true); audio.sfx("page"); }
   /** The Rules rows on the spread being left have been looked at: their fresh dots go. */
   private markSeen() {
+    if (devNotebook()) { this.onSpread = []; return; }
     if (!this.onSpread.length) return;
     const shown = (save.rulesShown ??= []);
     const add = this.onSpread.filter((id) => !shown.includes(id));
@@ -197,7 +226,7 @@ export class Notebook {
   }
 
   private write() {
-    if (!this.sign) return;
+    if (!this.sign || devNotebook()) return;
     this.edit = true;
     // on a touch screen the letters have to come from the system's own keyboard
     if (app.input !== "touch") return;
@@ -216,7 +245,7 @@ export class Notebook {
     this.done();
     const e = s ? plain({ kind: "tablet", word: s } as Ent) : plain(it!.e);
     const room = { segs: [], ents: [], sentences: [] } as unknown as State;
-    this.viewer = new Examine({ kind: "ent", e }, { s: room, alien: this.alien, blank: !save.used.includes("VYSE") }, () => (this.viewer = null));
+    this.viewer = new Examine({ kind: "ent", e }, { s: room, alien: this.alien, blank: !usedSign("VYSE") }, () => (this.viewer = null));
   }
   /** Put away without a sound: the scene is being left. */
   dispose() { this.viewer?.dispose(); this.viewer = null; this.markSeen(); this.done(); releasePointer(this.owner); }
@@ -252,13 +281,13 @@ export class Notebook {
       if (code === "ArrowLeft" || code === "KeyA") { if (this.page === 2) { this.turnTo(1); this.j = Math.max(0, this.items.length - 1); } else this.turnTo(this.page - 1); return; }
       if (code === "ArrowRight" || code === "KeyD") { if (this.page < this.pages - 1) this.turnTo(this.page + 1); return; }
     }
-    const n = this.page === 0 ? save.seen.length : this.items.length, row = this.page === 0 ? 4 : ICOLS;
+    const n = this.page === 0 ? seenSigns().length : this.items.length, row = this.page === 0 ? 4 : ICOLS;
     const go = (d: number) => {
       const at = this.page === 0 ? this.i : this.j, j = Math.round(clamp01((at + d) / Math.max(1, n - 1)) * Math.max(0, n - 1));
       if (j !== at) { if (this.page === 0) this.i = j; else this.j = j; audio.sfx("page"); }
       // stepping on past the last glyph opens the things met with, and back past the first thing returns to the glyphs
       else if (d === 1 && this.page === 0) { this.turnTo(1); this.j = 0; }
-      else if (d === -1 && this.page === 1) { this.turnTo(0); this.i = Math.max(0, save.seen.length - 1); }
+      else if (d === -1 && this.page === 1) { this.turnTo(0); this.i = Math.max(0, seenSigns().length - 1); }
       // and on past the last thing met with, the scrapbook
       else if (d === 1 && this.page === 1) this.turnTo(2);
     };
@@ -410,15 +439,15 @@ export class Notebook {
   }
 
   private drawGlyphs(c: C, u: number, x0: number, y0: number, W: number, H: number, now: number, text: (s: string, x: number, y: number, size: number, col: string) => void) {
-    save.seen.forEach((s, i) => {
+    seenSigns().forEach((s, i) => {
       const cx = x0 + u * 78 + (i % 4) * u * 104, cy = y0 + u * 112 + Math.floor(i / 4) * u * 104;
       this.hits.push({ x: cx - u * 48, y: cy - u * 48, w: u * 96, h: u * 100, f: () => { this.done(); this.i = i; audio.sfx("page"); } });
       if (i === this.i) { c.fillStyle = "rgba(184,69,47,0.14)"; c.beginPath(); c.arc(cx, cy, u * 46, 0, 6.283); c.fill(); c.strokeStyle = "rgba(184,69,47,0.6)"; c.lineWidth = u * 2; c.stroke(); }
       drawSign(c, s as Sign, cx, cy - u * 5, u * 46, INK);
-      text(save.names[s] || "?", cx, cy + u * 38, 17, inkA(0.8));
+      text(s, cx, cy + u * 38, 17, inkA(0.8));
     });
     // the colours he has used, each by its own mark
-    const cols = COLORS.filter((q) => save.used.includes("verb:" + q));
+    const cols = COLORS.filter((q) => usedSign("verb:" + q));
     cols.forEach((q, i) => {
       const x = x0 + u * 36 + (i % 4) * u * 106, y = y0 + H - u * (cols.length > 4 ? 66 : 36) + Math.floor(i / 4) * u * 32;
       c.fillStyle = "#1b1521"; c.fillRect(x, y - u * 9, u * 36, u * 18); verbBar(c, x, y, u * 36, u * 12, q, now);
@@ -429,7 +458,7 @@ export class Notebook {
 
     const s = this.sign, px = x0 + W * 0.75;
     if (s) {
-      const used = save.used.includes(s), n = save.names[s] ?? "", by = y0 + u * 402;
+      const used = usedSign(s), by = y0 + u * 402;
       face(c, s, px, y0 + u * 120, u * 190, now, { flat: true });
       if (used) drawScene(c, s, px, y0 + u * 292, u * 360, u * 140, now);
       else {
@@ -437,10 +466,9 @@ export class Notebook {
         // i18n: in the notebook, where a picture of what a glyph does will go once it has been seen to work
         text(t("Not yet seen at work"), px, y0 + u * 292, 20, inkA(0.55));
       }
-      this.hits.push({ x: px - u * 160, y: by - u * 30, w: u * 320, h: u * 60, f: () => this.write() });
-      c.strokeStyle = this.edit ? "#b8452f" : inkA(0.45); c.lineWidth = u * 1.6; c.beginPath(); c.moveTo(px - u * 150, by + u * 20); c.lineTo(px + u * 150, by + u * 20); c.stroke();
-      // i18n: where the player writes their own name for a glyph (VYSE speaking)
-      text(n + (this.edit && now % 1 < 0.55 ? "|" : "") || (this.edit ? "" : t("I call it…")), px, by, 28, n || this.edit ? "#5a1c08" : inkA(0.45));
+      // its name, written in for the player (naming them all by hand was too much to ask)
+      c.strokeStyle = inkA(0.3); c.lineWidth = u * 1.2; c.beginPath(); c.moveTo(px - u * 110, by + u * 20); c.lineTo(px + u * 110, by + u * 20); c.stroke();
+      text(s, px, by, 28, "#5a1c08");
       if (used) { text("", px, 0, 21, INK); wrap(c, t(READING[s]), px, y0 + u * 462, W * 0.4, u * 26); }
     } else text(t("Nothing yet to record."), px, y0 + H / 2, 22, inkA(0.6));  // i18n: an empty page of the notebook
   }
@@ -481,7 +509,7 @@ export class Notebook {
     const title = upper(t(name));
     spaced(c, title, px, y0 + u * 338, u * 3 * fit(c, title, W * 0.44, u * 3));
     // i18n: under a thing's name in the notebook: {room} is a room name
-    const met = it.room ? t("first met with in {room}", { room: t(it.room) }) : "";
+    const met = it.room ? t("first found in {room}", { room: t(it.room) }) : "";
     c.font = `italic 500 ${u * 17}px ${FONT_TEXT}`;
     text(met, px, y0 + u * 370, 17 * fit(c, met, W * 0.44), inkA(0.6));
     c.fillStyle = INK; c.font = `italic 500 ${u * 21}px ${FONT_TEXT}`; wrap(c, t(note), px, y0 + u * 430, W * 0.4, u * 26);

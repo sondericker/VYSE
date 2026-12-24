@@ -52,15 +52,17 @@ export class EndScene implements Scene {
   private born = -1;
   private done = false;
   private fired = new Set<number>();
+  /** `then`: where it goes at its end (the Developer menu's preview: the launch is not marked as seen). */
+  constructor(private then?: () => void) {}
   enter() { this.born = app.now; audio.sfx("stair"); }
   key(code: string, repeat: boolean) {
     if (repeat) return;
     const t = app.now - this.born;
-    if (t > AT.end) { this.finish(); app.go(new MapScene()); }
+    if (t > AT.end) { this.finish(); if (this.then) this.then(); else app.go(new MapScene()); }
     else if (code === "Escape" && t < AT.title) { this.born = app.now - AT.title; CUES.forEach((_, i) => this.fired.add(i)); } // seen it before: straight to the title
   }
   click() { this.key("Enter", false); }
-  private finish() { if (!this.done) { this.done = true; save.ended = true; storeSave(); } }
+  private finish() { if (!this.done) { this.done = true; if (!this.then) { save.ended = true; storeSave(); } } }
 
   draw(c: C, w: number, h: number, now: number) {
     const t = now - this.born, u = app.u;

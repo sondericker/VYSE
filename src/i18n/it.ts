@@ -210,7 +210,7 @@ const table: Table = {
   "Not yet seen at work": "Non ancora visto all’opera",
   "I call it…": "Lo chiamo…",
   "Nothing yet to record.": "Ancora nulla da annotare.",
-  "first met with in {room}": "primo incontro: {room}",
+  "first found in {room}": "trovato per la prima volta in {room}",
   "Wait": "Aspetta",
   "Examine": "Esamina",
   "He is a rock now, and a rock has no will.": "Ormai è una roccia, e una roccia non ha volontà.",

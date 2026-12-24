@@ -11,6 +11,7 @@ import { clauseWidth, clauses, drawClause, type Clause } from "../render/room";
 import { Cam } from "../render/examine/view3d";
 import { Model, modelFor } from "../render/examine/models";
 import { keyHints, vignette, type C } from "./common";
+import { isDevBuild } from "../devmode";
 
 /** What can be examined: a thing in the room, an inlay cut in the floor, or the hex itself (wall, floor, grille ...). */
 export type ExamineTarget =
@@ -58,7 +59,7 @@ export class Examine {
     audio.sfx("page");
     this.model = modelFor(target, ctx.s, ctx.alien, ctx.blank);
     // ?yaw=60&pitch=-20 holds it at that angle, for screenshots
-    const q = new URLSearchParams(location.search);
+    const q = new URLSearchParams(isDevBuild() ? location.search : "");
     if (q.has("yaw")) { this.yaw = this.yawT = parseFloat(q.get("yaw")!) * DEG; this.fixed = true; }
     if (q.has("pitch")) { this.pitch = this.pitchT = clampP(parseFloat(q.get("pitch")!) * DEG); this.fixed = true; }
     // what a crystal's light is saying now, under it

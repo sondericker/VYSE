@@ -1,6 +1,8 @@
 // The ship's small life: things that came aboard with it, or grew in it, or were made by it. The higher
 // the floor, the more of them. Odd numbers of legs and eyes, light of their own, a little brass.
-import { Bug, C, K, NX, NY, SX, SY, TAU, blinkOf, frame, hair, normal, shadow, step, tube } from "./kit";
+import { Act, Bug, C, K, NX, NY, SX, SY, TAU, actE, actP, blinkOf, frame, hair, normal, shadow, step, tube } from "./kit";
+
+const ease = (u: number) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); };
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const glowA = (P: { g: string }, a: number) => `rgba(${P.g},${a})`;
@@ -18,7 +20,7 @@ function spark(c: C, x: number, y: number, r: number, P: { h1: string; h2: strin
 
 /** Three legs on its left, two on its right, stepping in a ring, so it never quite walks straight. */
 export function skitter(c: C, b: Bug) {
-  const P = b.pal, sz = b.sz, moving = clamp(b.v / 0.05), t = K.now + b.seed;
+  const P = b.pal, sz = b.sz, moving = clamp(b.v / 0.05), t = K.now + b.seed, lamps = actE(b, Act.Lamps, 0.1), groom = actE(b, Act.Groom, 0.2), pulse = actE(b, Act.Pulse, 0.2);
   shadow(c, b.x + sz * 0.06, b.y + sz * 0.1, sz * 0.45, sz * 0.2, 0.22);
   frame(c, b.x, b.y, b.a + Math.sin(b.ph * 0.5) * 0.06 * moving, sz);
   c.lineCap = "round"; c.lineJoin = "round";
@@ -34,12 +36,14 @@ export function skitter(c: C, b: Bug) {
   c.fillStyle = P.a; c.beginPath(); c.moveTo(0.02, -0.16); c.bezierCurveTo(-0.3, -0.24, -0.55, -0.1, -0.6, 0); c.bezierCurveTo(-0.55, 0.1, -0.3, 0.24, 0.02, 0.16); c.closePath(); c.fill();
   if (!P.ink) {
     c.globalCompositeOperation = "lighter";
-    for (let k = 0; k < 4; k++) { const q = (t * 0.8 + k / 4) % 1; c.fillStyle = glowA(P, 0.3 * Math.sin(q * Math.PI)); c.beginPath(); c.ellipse(-0.05 - q * 0.45, 0, 0.07 * (1 - q * 0.5), 0.1 * (1 - q * 0.6), 0, 0, TAU); c.fill(); }
+    for (let k = 0; k < 4; k++) { const q = (t * (0.8 + pulse * 2.5) + k / 4) % 1; c.fillStyle = glowA(P, (0.3 + pulse * 0.3) * Math.sin(q * Math.PI)); c.beginPath(); c.ellipse(-0.05 - q * 0.45, 0, 0.07 * (1 - q * 0.5), 0.1 * (1 - q * 0.6), 0, 0, TAU); c.fill(); }
     c.globalCompositeOperation = "source-over";
     c.strokeStyle = P.c; c.globalAlpha = K.ga * (0.6); c.lineWidth = hair(0.018); c.beginPath(); c.moveTo(-0.02, -0.12); c.quadraticCurveTo(-0.3, -0.16, -0.5, -0.04); c.stroke(); c.globalAlpha = K.ga;
   }
   c.fillStyle = P.b; c.beginPath(); c.ellipse(0.1, 0, 0.12, 0.13, 0, 0, TAU); c.fill();
   c.fillStyle = P.a; c.beginPath(); c.ellipse(0.25, 0, 0.09, 0.1, 0, 0, TAU); c.fill();
+  // grooming: its lone right foreleg comes up and wipes across its three eyes, again and again
+  if (groom > 0) { const w = Math.sin(t * 6) * 0.07 * groom; c.strokeStyle = P.b; c.lineWidth = hair(0.03); c.beginPath(); c.moveTo(0.12, 0.06); c.lineTo(0.26, 0.2 - groom * 0.05); c.lineTo(0.33, w); c.stroke(); }
   // feelers with lamps at the ends, swinging to whatever moved
   const sw = Math.sin(t * 4.3) * 0.12 + b.look * 0.3;
   c.strokeStyle = P.c; c.lineWidth = hair(0.014); c.beginPath();
@@ -49,22 +53,26 @@ export function skitter(c: C, b: Bug) {
   // three eyes in a row, and the two lamps
   const ca = Math.cos(b.a), sa = Math.sin(b.a), bl = blinkOf(t, b.seed, 2.9);
   for (let k = -1; k <= 1; k++) { const ex = b.x + (ca * 0.3 - sa * k * 0.05) * sz, ey = b.y + (sa * 0.3 + ca * k * 0.05) * sz; spark(c, ex, ey, sz * 0.022 * bl, P, 0.9); if (P.ink) { c.fillStyle = P.e; c.beginPath(); c.arc(ex, ey, sz * 0.015, 0, TAU); c.fill(); } }
-  for (const s of [-1, 1]) { const lx = 0.72, ly = s * 0.22 + (Math.sin(t * 4.3) * 0.12 + b.look * 0.3) * 1.3; spark(c, b.x + (ca * lx - sa * ly) * sz, b.y + (sa * lx + ca * ly) * sz, sz * 0.025, P, 0.6 + 0.4 * Math.sin(t * 3 + s)); }
+  // its lamps: a slow glow; now and then a burst of short and long flashes, as if it were saying something
+  const code = lamps > 0 ? (((Math.floor(t * 7) * 2654435761) >>> 0) % 3 === 0 ? 0.05 : 1) : -1;
+  for (const s of [-1, 1]) { const lx = 0.72, ly = s * 0.22 + (Math.sin(t * 4.3) * 0.12 + b.look * 0.3) * 1.3; spark(c, b.x + (ca * lx - sa * ly) * sz, b.y + (sa * lx + ca * ly) * sz, sz * (0.025 + (code > 0.5 ? 0.012 : 0)), P, code >= 0 ? code : 0.6 + 0.4 * Math.sin(t * 3 + s)); }
 }
 
 // ------------------------------------------------------------------ triskel: legs all round, no front
 
 /** A dome on three or five legs. It has no front: it goes any way without turning, its body slowly spinning. */
 export function triskel(c: C, b: Bug) {
-  const P = b.pal, sz = b.sz, n = b.legs, moving = clamp(b.v / 0.04), t = K.now + b.seed, spin = b.ph * 0.08 + t * 0.1;
-  const bob = moving * Math.abs(Math.sin(b.ph * n * 0.5)) * 0.04;
+  // spinning, it turns twice round on the spot (and ends as it began); squatting, it settles down on folded legs and dims; rising, it stands tall
+  const P = b.pal, sz = b.sz, n = b.legs, moving = clamp(b.v / 0.04), t = K.now + b.seed, spin = b.ph * 0.08 + t * 0.1 + (b.act === Act.Spin ? TAU * 2 * ease(actP(b)) : 0);
+  const squat = actE(b, Act.Squat, 0.15), rise = actE(b, Act.Rise, 0.25);
+  const bob = moving * Math.abs(Math.sin(b.ph * n * 0.5)) * 0.04 - squat * 0.09 + rise * 0.07;
   shadow(c, b.x + sz * 0.04, b.y + sz * 0.1, sz * 0.5, sz * 0.24, 0.24);
   const ca = Math.cos(b.a), sa = Math.sin(b.a);
   c.save(); c.translate(b.x, b.y); c.scale(sz, sz);
   c.strokeStyle = P.b; c.lineWidth = hair(0.05 / 1, 0.8); c.lineCap = "round"; c.lineJoin = "round"; c.beginPath();
   for (let k = 0; k < n; k++) {
     const th = spin + (k * TAU) / n, rx = Math.cos(th), ry = Math.sin(th), f = step(b.ph + (k * TAU) / n, 0.55) * 0.14 * moving;
-    const fx = rx * 0.52 + ca * f, fy = ry * 0.4 + sa * f, kx = rx * 0.4 + ca * f * 0.5, ky = ry * 0.3 - 0.18 - bob + sa * f * 0.5;
+    const fx = rx * (0.52 + squat * 0.06 - rise * 0.08) + ca * f, fy = ry * (0.4 + squat * 0.05 - rise * 0.06) + sa * f, kx = rx * (0.4 + squat * 0.12) + ca * f * 0.5, ky = ry * 0.3 - 0.18 - bob * (1 + rise) + sa * f * 0.5;
     c.moveTo(rx * 0.16, ry * 0.12 - 0.12 - bob); c.lineTo(kx, ky); c.lineTo(fx, fy);
   }
   c.stroke();
@@ -80,7 +88,7 @@ export function triskel(c: C, b: Bug) {
   for (let k = 0; k < n; k++) {
     const th = spin + ((k + 0.5) * TAU) / n, on = Math.pow(Math.max(0, Math.cos(th - t * 2.4)), 3), ex = b.x + Math.cos(th) * 0.2 * sz, ey = b.y + (Math.sin(th) * 0.12 - 0.15 - bob) * sz;
     if (Math.sin(th) < -0.2) continue;
-    spark(c, ex, ey, sz * 0.022, P, 0.35 + 0.65 * on);
+    spark(c, ex, ey, sz * 0.022, P, (0.35 + 0.65 * on) * (1 - squat * 0.75));
     if (P.ink) { c.fillStyle = P.e; c.beginPath(); c.arc(ex, ey, sz * 0.02, 0, TAU); c.fill(); }
   }
 }
@@ -89,8 +97,10 @@ export function triskel(c: C, b: Bug) {
 
 const EEL_N = 34;
 export function eelpede(c: C, b: Bug) {
-  const N = EEL_N, P = b.pal, sz = b.sz, moving = clamp(b.v / 0.06), t = K.now + b.seed;
+  const N = EEL_N, P = b.pal, sz = b.sz, moving = clamp(b.v / 0.06), t = K.now + b.seed, rear = actE(b, Act.Rear, 0.25), pulse = actE(b, Act.Pulse, 0.2);
   b.spine!.sample(b.x, b.y, N);
+  // rearing, it lifts its front off the deck and holds it there, swaying, tasting the air with its whiskers
+  if (rear > 0) for (let i = 0; i < 10; i++) { const u = 1 - i / 10; SY[i] -= sz * 0.12 * rear * u * u * K.up; SX[i] += Math.sin(t * 1.6) * sz * 0.025 * rear * u * u; }
   c.fillStyle = "rgba(0,0,0,0.2)"; c.save(); c.translate(sz * 0.015, sz * 0.025); tube(c, N, sz * 0.06, (u) => 1 - u * 0.6); c.restore();
   // rows of little feet down both sides, rippling
   c.strokeStyle = P.c; c.lineWidth = hair(sz * 0.006, 0.6); c.lineCap = "round"; c.beginPath();
@@ -119,7 +129,7 @@ export function eelpede(c: C, b: Bug) {
     c.stroke();
   }
   // its lights: a wave running from head to tail, faster when it is afraid
-  for (let i = 3; i < N - 2; i += 3) { const a = Math.pow(0.5 + 0.5 * Math.sin(t * (3 + b.fear * 6) - i * 0.35), 3); spark(c, SX[i], SY[i], sz * 0.009, P, 0.25 + 0.75 * a); }
+  for (let i = 3; i < N - 2; i += 3) { const a = Math.pow(0.5 + 0.5 * Math.sin(t * (3 + b.fear * 6 + pulse * 9) - i * (0.35 + pulse * 0.4)), 3); spark(c, SX[i], SY[i], sz * 0.009, P, 0.25 + 0.75 * a); }
   // the head: a blunt lamp-eyed snout and two whiskers
   const ha = Math.atan2(SY[0] - SY[1], SX[0] - SX[1]);
   frame(c, SX[0], SY[0], ha, sz);
@@ -135,7 +145,9 @@ export function eelpede(c: C, b: Bug) {
 
 const HX_HIPS = [0.12, 0.0, -0.12];
 export function hexlizard(c: C, b: Bug) {
-  const P = b.pal, sz = b.sz, moving = clamp(b.v / 0.06), t = K.now + b.seed, bend = Math.sin(b.ph) * 0.22 * moving + Math.sin(t * 0.6) * 0.04, fear = b.fear;
+  // a display: the frill flared for nothing; its three eyes off in three directions at once; its two tails lashing
+  const P = b.pal, sz = b.sz, moving = clamp(b.v / 0.06), t = K.now + b.seed, bend = Math.sin(b.ph) * 0.22 * moving + Math.sin(t * 0.6) * 0.04;
+  const frill = actE(b, Act.Frill, 0.2), roam = actE(b, Act.Eyes, 0.2), lash = actE(b, Act.Lash, 0.15), fear = Math.max(b.fear, frill);
   shadow(c, b.x + sz * 0.03, b.y + sz * 0.06, sz * 0.36, sz * 0.08, 0.22);
   frame(c, b.x, b.y, b.a, sz);
   c.lineCap = "round"; c.lineJoin = "round";
@@ -150,7 +162,7 @@ export function hexlizard(c: C, b: Bug) {
   // two tails from one root, flicking out of step
   c.fillStyle = P.a;
   for (let s = -1; s <= 1; s += 2) {
-    const tw = Math.sin(b.ph - 1.2 + s * 0.6) * 0.1 * moving + Math.sin(t * (1.3 + s * 0.3)) * 0.05 + s * 0.06;
+    const tw = Math.sin(b.ph - 1.2 + s * 0.6) * 0.1 * moving + Math.sin(t * (1.3 + s * 0.3)) * 0.05 + s * 0.06 + lash * Math.sin(t * (11 + s * 3)) * 0.09;
     c.beginPath(); c.moveTo(-0.14, -0.02 - bend * 0.12); c.bezierCurveTo(-0.3, -0.02 + tw * 0.5, -0.45, tw * 1.4, -0.62, tw * 1.6 + s * 0.04);
     c.bezierCurveTo(-0.45, tw * 1.4 + 0.012, -0.3, 0.02 + tw * 0.5, -0.14, 0.02 - bend * 0.12); c.fill();
   }
@@ -171,7 +183,7 @@ export function hexlizard(c: C, b: Bug) {
   for (let k = 0; k < 4; k++) { const x = 0.08 - k * 0.07, a = 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.5 - k), 2); spark(c, b.x + ca * x * sz, b.y + sa * x * sz, sz * 0.008, P, a); }
   // three eyes on stalks that each look about on their own; they pull in when it is frightened
   for (let k = -1; k <= 1; k++) {
-    const st = (0.07 + (k ? 0 : 0.02)) * (1 - fear * 0.7), look = b.look + Math.sin(t * (1.1 + k * 0.37) + k * 2) * 0.5, bx = 0.2, by = k * 0.025;
+    const st = (0.07 + (k ? 0 : 0.02)) * (1 - b.fear * 0.7), look = b.look + Math.sin(t * (1.1 + k * 0.37 + roam * (1.5 + k)) + k * 2) * (0.5 + roam * 1.3), bx = 0.2, by = k * 0.025;
     const ex = bx + Math.cos(look + k * 0.5) * st, ey = by + Math.sin(look + k * 0.5) * st * 0.9;
     const X = (u: number, v: number) => b.x + (ca * u - sa * v) * sz, Y = (u: number, v: number) => b.y + (sa * u + ca * v) * sz;
     c.strokeStyle = P.a; c.lineWidth = hair(sz * 0.012); c.beginPath(); c.moveTo(X(bx, by), Y(bx, by)); c.lineTo(X(ex, ey), Y(ex, ey) - st * sz * 0.4 * K.up); c.stroke();
@@ -192,8 +204,11 @@ export function larvaTrail(c: C, b: Bug) {
   c.restore();
 }
 export function larva(c: C, b: Bug) {
-  const N = LAR_N, P = b.pal, sz = b.sz, t = K.now + b.seed, lit = 0.55 + 0.45 * b.glow;
+  // its light goes down and comes back, slowly, like breath; or it rears its front up and waves it, blind, searching
+  const rear = actE(b, Act.Rear, 0.25), dim = actE(b, Act.Dim, 0.3);
+  const N = LAR_N, P = b.pal, sz = b.sz, t = K.now + b.seed, lit = (0.55 + 0.45 * b.glow) * (1 - dim * 0.75);
   b.spine!.sample(b.x, b.y, N);
+  if (rear > 0) for (let i = 0; i < 4; i++) { const u = 1 - i / 4; SY[i] -= sz * 0.3 * rear * u * K.up; SX[i] += Math.sin(t * 2.1) * sz * 0.12 * rear * u * u; }
   shadow(c, b.x + sz * 0.05, b.y + sz * 0.1, sz * 0.5, sz * 0.18, 0.18);
   if (!P.ink) {
     c.save(); c.globalCompositeOperation = "lighter";
@@ -215,7 +230,8 @@ export function larva(c: C, b: Bug) {
 
 export function blinker(c: C, b: Bug) {
   const P = b.pal, sz = b.sz, t = K.now + b.seed, moving = clamp(b.v / 0.04), fear = b.fear, n = b.legs, m = b.eyes;
-  const hop = moving * Math.abs(Math.sin(b.ph * 1.5)) * 0.12, squash = 1 + moving * 0.12 * Math.cos(b.ph * 3) - fear * 0.25, shiver = fear > 0.5 ? Math.sin(t * 50) * 0.015 : 0;
+  const wink = b.act === Act.Wink ? actP(b) : -1, stretch = actE(b, Act.Stretch, 0.25), sigh = actE(b, Act.Squash, 0.2);
+  const hop = moving * Math.abs(Math.sin(b.ph * 1.5)) * 0.12, squash = 1 + moving * 0.12 * Math.cos(b.ph * 3) - fear * 0.25 - sigh * 0.22 * Math.sin(actP(b) * Math.PI), shiver = fear > 0.5 ? Math.sin(t * 50) * 0.015 : 0;
   shadow(c, b.x, b.y + sz * 0.05, sz * 0.4 * (1 - hop), sz * 0.15 * (1 - hop), 0.24);
   c.save(); c.translate(b.x + shiver * sz, b.y - hop * sz * K.up); c.scale(sz, sz);
   const face = Math.cos(b.a) >= 0 ? 1 : -1;
@@ -238,12 +254,13 @@ export function blinker(c: C, b: Bug) {
   c.restore();
   // eyes on stalks: each one looks about by itself and blinks when it likes; afraid, they all pull in
   for (let k = 0; k < m; k++) {
-    const sp = (k - (m - 1) / 2) / Math.max(1, (m - 1) / 2), len = (0.32 + 0.08 * Math.cos(k * 2.1)) * (1 - fear * 0.85), sway = Math.sin(t * (1.3 + k * 0.4) + k * 2) * 0.25 + sp * 0.5;
+    const sp = (k - (m - 1) / 2) / Math.max(1, (m - 1) / 2), len = (0.32 + 0.08 * Math.cos(k * 2.1)) * (1 - fear * 0.85) * (1 + stretch * 0.6), sway = Math.sin(t * (1.3 + k * 0.4) + k * 2) * 0.25 * (1 - stretch * 0.6) + sp * 0.5 * (1 - stretch * 0.4);
     const bx = sp * 0.16, by = -0.22 * squash - 0.2;
     const ex = bx + Math.sin(sway) * len, ey = by - Math.cos(sway) * len;
     const X = b.x + shiver * sz, Y = b.y - hop * sz * K.up;
     c.strokeStyle = P.a; c.lineWidth = hair(sz * 0.035); c.lineCap = "round"; c.beginPath(); c.moveTo(X + bx * sz, Y + by * sz); c.quadraticCurveTo(X + (bx + ex) * 0.5 * sz - sz * 0.05 * sp, Y + (by + ey) * 0.5 * sz, X + ex * sz, Y + ey * sz); c.stroke();
-    const r = sz * (0.065 + 0.015 * Math.cos(k * 3.3)), bl = blinkOf(t, b.seed * 3 + k * 1.91, 2.3 + k * 0.7);
+    // a wink runs along its eyes, one shutting after another
+    const wk = wink >= 0 ? Math.abs(wink * (m + 1) - (k + 1)) : 9, r = sz * (0.065 + 0.015 * Math.cos(k * 3.3)), bl = Math.min(blinkOf(t, b.seed * 3 + k * 1.91, 2.3 + k * 0.7), wk < 0.5 ? wk * 2 : 1);
     c.fillStyle = P.ink ? P.a : "#f4efe4"; c.beginPath(); c.ellipse(X + ex * sz, Y + ey * sz, r, r * Math.max(0.12, bl), 0, 0, TAU); c.fill();
     if (bl > 0.3) {
       const lx = Math.cos(b.look + k) * r * 0.35 + face * r * 0.2, ly = Math.sin(b.look * 1.3 + k * 2) * r * 0.25;
@@ -258,12 +275,15 @@ function LIFTOF(ph: number) { let u = (ph / TAU) % 1; if (u < 0) u += 1; return 
 // ------------------------------------------------------------------ drone: brass legs, a lens, a scanning light
 
 export function drone(c: C, b: Bug) {
-  const P = b.pal, sz = b.sz, t = K.now + b.seed, moving = clamp(b.v / 0.04);
+  // off: run down (ecology.ts): its light out, its body sunk on its legs
+  const off = b.off ?? 0, P = b.pal, sz = b.sz, t = K.now + b.seed, moving = clamp(b.v / 0.04) * (1 - off);
   shadow(c, b.x + sz * 0.05, b.y + sz * 0.12, sz * 0.48, sz * 0.22, 0.26);
   // the scan: a thin fan of light swept over the floor ahead of it
-  const look = b.a + b.look, sweep = look + Math.sin(t * 1.7) * 0.5 * (1 - b.fear);
-  if (!P.ink) {
-    c.save(); c.globalCompositeOperation = "lighter";
+  // a full scan: its turret goes once right round; a calibration: it lifts each leg in turn and sets it down
+  const scan = b.act === Act.Scan ? ease(actP(b)) : 0, calib = b.act === Act.Calib ? actP(b) : -1;
+  const look = b.a + b.look + scan * TAU, sweep = look + Math.sin(t * 1.7) * 0.5 * (1 - b.fear) * (1 - Math.sin(scan * Math.PI));
+  if (!P.ink && off < 0.95) {
+    c.save(); c.globalCompositeOperation = "lighter"; c.globalAlpha *= 1 - off;
     const L = sz * (1.4 + b.fear * 0.6), ex = Math.cos(sweep), ey = Math.sin(sweep);
     c.fillStyle = glowA(P, 0.07); c.beginPath(); c.moveTo(b.x + Math.cos(look) * sz * 0.12, b.y + Math.sin(look) * sz * 0.12 - sz * 0.16 * K.up);
     c.lineTo(b.x + (ex - ey * 0.14) * L, b.y + (ey + ex * 0.14) * L); c.lineTo(b.x + (ex + ey * 0.14) * L, b.y + (ey - ex * 0.14) * L); c.closePath(); c.fill();
@@ -275,13 +295,14 @@ export function drone(c: C, b: Bug) {
   c.strokeStyle = P.b; c.lineWidth = hair(0.04); c.lineCap = "butt"; c.lineJoin = "miter"; c.beginPath();
   for (let i = 0; i < 3; i++) for (let s = -1; s <= 1; s += 2) {
     const off = ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI, f = step(b.ph + off, 0.55) * 0.1 * moving, hx = 0.14 - i * 0.14, kx = hx + (1 - i) * 0.06 + f * 0.4, fx = hx + (1 - i) * 0.12 + f;
-    c.moveTo(hx, s * 0.16); c.lineTo(kx, s * 0.36); c.lineTo(fx, s * 0.5);
+    const li = i * 2 + (s > 0 ? 1 : 0), up = calib >= 0 ? Math.max(0, Math.sin((calib * 6 - li) * Math.PI)) * (Math.floor(calib * 6) === li ? 1 : 0) : 0;
+    c.moveTo(hx, s * 0.16); c.lineTo(kx, s * (0.36 + up * 0.06)); c.lineTo(fx + up * 0.06, s * (0.5 - up * 0.16));
   }
   c.stroke();
   c.fillStyle = P.c; for (let i = 0; i < 3; i++) for (let s = -1; s <= 1; s += 2) { const off = ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI, f = step(b.ph + off, 0.55) * 0.1 * moving; c.beginPath(); c.arc(0.14 - i * 0.14 + (1 - i) * 0.06 + f * 0.4, s * 0.36, 0.022, 0, TAU); c.fill(); }
   c.restore();
   // the body: a hexagonal plate, riveted, and its turret, turned to what it is looking at
-  c.save(); c.translate(b.x, b.y - sz * 0.12 * K.up); c.scale(sz, sz);
+  c.save(); c.translate(b.x, b.y - sz * 0.12 * (1 - off * 0.55) * K.up); c.scale(sz, sz);
   c.fillStyle = P.a; c.beginPath(); for (let k = 0; k < 6; k++) { const th = b.a + (k * TAU) / 6 + Math.PI / 6; k ? c.lineTo(Math.cos(th) * 0.27, Math.sin(th) * 0.2) : c.moveTo(Math.cos(th) * 0.27, Math.sin(th) * 0.2); } c.closePath(); c.fill();
   if (!P.ink) {
     c.fillStyle = P.b; c.beginPath(); c.ellipse(0, 0.03, 0.27, 0.05, 0, 0, Math.PI); c.fill();
@@ -292,10 +313,10 @@ export function drone(c: C, b: Bug) {
   c.fillStyle = P.ink ? P.a : "#0b1016"; c.beginPath(); c.ellipse(lx, ly, 0.07, 0.06, 0, 0, TAU); c.fill();
   c.restore();
   const iris = 0.6 + b.fear * 0.6;
-  spark(c, b.x + Math.cos(look) * 0.08 * sz, b.y + (Math.sin(look) * 0.06 - 0.06 - 0.12 * K.up) * sz, sz * 0.03 * iris, P, 1);
+  spark(c, b.x + Math.cos(look) * 0.08 * sz, b.y + (Math.sin(look) * 0.06 - 0.06 - 0.12 * (1 - off * 0.55) * K.up) * sz, sz * 0.03 * iris, P, 1 - off);
   // a running light at the back: red, red, green
   const led = Math.floor(t * 2) % 3 === 2, bx = b.x - Math.cos(b.a) * 0.22 * sz, by = b.y - Math.sin(b.a) * 0.16 * sz - 0.12 * sz * K.up;
-  if (!P.ink && (t * 2) % 1 < 0.5) { c.save(); c.globalCompositeOperation = "lighter"; c.fillStyle = led ? "rgba(120,255,150,0.9)" : "rgba(255,90,70,0.9)"; c.beginPath(); c.arc(bx, by, sz * 0.02, 0, TAU); c.fill(); c.fillStyle = led ? "rgba(120,255,150,0.2)" : "rgba(255,90,70,0.2)"; c.beginPath(); c.arc(bx, by, sz * 0.06, 0, TAU); c.fill(); c.restore(); }
+  if (!P.ink && off < 0.5 && (t * 2) % 1 < 0.5) { c.save(); c.globalCompositeOperation = "lighter"; c.fillStyle = led ? "rgba(120,255,150,0.9)" : "rgba(255,90,70,0.9)"; c.beginPath(); c.arc(bx, by, sz * 0.02, 0, TAU); c.fill(); c.fillStyle = led ? "rgba(120,255,150,0.2)" : "rgba(255,90,70,0.2)"; c.beginPath(); c.arc(bx, by, sz * 0.06, 0, TAU); c.fill(); c.restore(); }
 }
 
 // ------------------------------------------------------------------ nanites: an ant road of the ship's own small machines

@@ -1,0 +1,1483 @@
+// The puzzle designer (dev builds only, from Settings → Developer): build a room hex by hex with the game's own pieces,
+// see its light and sentences as you go, play it in the real play scene, have the solver find the shortest way through
+// and step through it, and save it as a puzzle file. It only ever reads the game's rooms: nothing here writes into
+// src/levels or the player's save.
+import { app } from "../../app";
+import { audio } from "../../audio/audio";
+import { DIR_NAMES } from "../../core/hex";
+import { LevelDef, buildState } from "../../core/level";
+import { Event, Input, State, clone, step } from "../../core/sim";
+import { NOUNS, SIGNS, VERB, isSign } from "../../core/words";
+import { TIERS, tierOf } from "../../levels";
+import { RoomView, drawClause, clauseWidth, inForce } from "../../render/room";
+import { hexPath } from "../../render/pieces";
+import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, TEAL, rgba } from "../../render/theme";
+import { LAW } from "../../../tests/shortest";
+import { C, Scene, body, diamond, drawSky, fit, goldFill, keyHints, ornament, panel, spaced, vignette, wrapLines } from "../common";
+import { PlayScene } from "../play";
+import { Host, closeSheet, downloadText, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen } from "./dom";
+import { drawPiece, drawTile, iconOf } from "./icons";
+import {
+  Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
+  parseRooms, problems, resize, toDef, toFile, toTS, tryBuild,
+} from "./model";
+import { Entry, FieldId, GROUPS, PALETTE, colorsFor, fieldsFor, kindLabel } from "./palette";
+import type { SolveSays } from "./solve.worker";
+
+const STORE = "vyse.designer.v1";
+interface Saved { d: Draft; at: number; file?: string | null }
+interface Store { drafts: Record<string, Saved>; last?: string }
+const loadStore = (): Store => { try { return { drafts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") }; } catch { return { drafts: {} }; } };
+const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* full or private: drafts live only in memory */ } };
+
+interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string> }
+const roomsApi = (): RoomsApi | null => (window as any).vyse?.rooms ?? null;
+
+interface Hit { x: number; y: number; w: number; h: number; on?: () => void; right?: () => void; tip?: string; title?: string }
+type Box = { x: number; y: number; w: number; h: number };
+const inBox = (b: Box, x: number, y: number) => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
+
+const RAIL_NAMES = ["none", "E – W", "SE – NW", "SW – NE"];
+const NAMES = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", ..."abcdefghijklmnopqrstuvwxyz"];
+const WORDS = [...NOUNS, ...SIGNS];
+const fmt = (n: number) => n.toLocaleString("en-US");
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const moveName = (m: Input) => (m === "wait" ? "wait" : DIR_NAMES[m]);
+const SPEEDS = [0.25, 0.5, 1, 2, 4];
+const readable = (c: string) => !carvingError(c);
+const artName = (n: number) => { const t = TIERS[n]; return `${t.n === 9 ? "The Apex" : `Floor ${t.n} · ${t.name}`}`; };
+
+interface Replay {
+  states: State[];
+  events: Event[][];
+  moves: Input[];
+  at: number;
+  playing: boolean;
+  speed: number;
+  next: number;
+  view: RoomView;
+  keys: string[];
+}
+interface Solving { worker: Worker; states: number; depth: number; frontier: number; t0: number; max: number }
+
+export class DesignerScene implements Scene, Host {
+  readonly hex = false;
+  private mode: "setup" | "edit" = "setup";
+  private d: Draft = emptyDraft(0, 13, 10);
+  get draft() { return this.d; }
+  private dkey = "";
+  /** The puzzle file this room was last saved to or opened from: a full path on the desktop, a name in a browser. */
+  private file: string | null = null;
+  private dirty = false;
+  private undoStack: string[] = [];
+  private redoStack: string[] = [];
+  private lastMerge = ""; private lastMergeAt = -9;
+
+  private s: State | null = null;
+  private view: RoomView | null = null;
+  private probs: Problem[] = [];
+
+  private brush: Entry = PALETTE.find((e) => e.id === "tile:wall")!;
+  private brushPiece: Piece | null = null;
+  private tool: "paint" | "select" = "paint";
+  private fhex: { x: number; y: number } | null = null;
+  private focusItem = -1;
+  private hoverHex: { x: number; y: number } | null = null;
+  private kbCursor = false;
+  private sel: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  private selDrag = false;
+  /** A piece picked up by the mouse: dropped on another hex it moves there; let go where it was, the click paints. */
+  private grab: { x: number; y: number; to: { x: number; y: number } | null } | null = null;
+  /** The mouse went down on the palette: let go over the room, and the chosen piece is put down there. */
+  private palDrag = false;
+  private clip: { w: number; h: number; y0: number; cells: Cell[][] } | null = null;
+  private pasting = false;
+  private stroke: { before: string; erase: boolean; seen: Set<string> } | null = null;
+
+  private search = "";
+  private palScroll = 0; private palMax = 0;
+  private insScroll = 0; private insMax = 0;
+  private help = false;
+  private toastMsg: { text: string; at: number; long?: boolean } | null = null;
+  private savedPath = "";
+  private solving: Solving | null = null;
+  private result: (SolveRecord & { moveInputs: Input[] }) | null = null;
+  private replay: Replay | null = null;
+  /** The last solution's replay, kept while the room is unchanged so it can be opened again. */
+  private kept: Replay | null = null;
+  private details: { refresh: () => void } | null = null;
+  private searchUi: ReturnType<typeof searchBox> | null = null;
+
+  private hits: Hit[] = [];
+  private px = -1; private py = -1;
+  private hoverAt = 0; private hoverTip: Hit | null = null;
+  private boxes = { room: { x: 0, y: 0, w: 0, h: 0 }, pal: { x: 0, y: 0, w: 0, h: 0 }, ins: { x: 0, y: 0, w: 0, h: 0 }, list: { x: 0, y: 0, w: 0, h: 0 } };
+
+  // the setup page
+  private newFloor = 0; private newW = 13; private newH = 10;
+  private listScroll = 0; private listMax = 0; private listAt = 0;
+  private listRows: { label: string; sub?: string; open: () => void; del?: () => void; head?: boolean }[] = [];
+  private lastPx = 0; private lastPy = 0;
+
+  private listening = false;
+
+  /** `back`: where leaving the designer goes (the title, by default). `open`: a game room to open at once, as a copy. */
+  constructor(private back?: () => Scene, open?: LevelDef) {
+    (window as unknown as { __designer?: DesignerScene }).__designer = this;   // for the designer's own checks (dev builds only)
+    const st = loadStore();
+    const last = st.last && st.drafts[st.last];
+    if (last) { this.dkey = st.last!; this.load(last.d, last.file ?? null, false); this.mode = "setup"; }
+    if (open) this.openBuilt(open);
+  }
+
+  // ------------------------------------------------------------ scene life
+
+  enter() {
+    audio.setMood("menu");
+    if (!this.listening) {
+      this.listening = true;
+      window.addEventListener("keydown", this.onKeyDown, true);
+      app.canvas.addEventListener("pointerdown", this.onDown);
+      window.addEventListener("pointermove", this.onMove);
+      window.addEventListener("pointerup", this.onUp);
+      app.canvas.addEventListener("wheel", this.onWheel, { passive: false });
+      window.addEventListener("dragover", this.onDragOver);
+      window.addEventListener("drop", this.onDrop);
+    }
+    // Enter in the search box takes the first thing found as the brush
+    this.searchUi ??= searchBox((v) => { this.search = v; this.palScroll = 0; }, () => {
+      const first = this.search ? this.shownPalette()[0] : undefined;
+      if (first) { this.pick(first); this.toast(`Brush: ${first.label}`); }
+      app.canvas.focus();
+    });
+  }
+  private get active(): boolean { return (app.scene as unknown) === this; }
+  /** Leave for another screen: the HTML bits go, and the listeners stand down until we are back. */
+  private leaveTo(scene: Scene) {
+    closeSheet();
+    this.searchUi?.remove(); this.searchUi = null;
+    this.stopSolve(false);
+    window.removeEventListener("keydown", this.onKeyDown, true);
+    app.canvas.removeEventListener("pointerdown", this.onDown);
+    window.removeEventListener("pointermove", this.onMove);
+    window.removeEventListener("pointerup", this.onUp);
+    app.canvas.removeEventListener("wheel", this.onWheel);
+    window.removeEventListener("dragover", this.onDragOver);
+    window.removeEventListener("drop", this.onDrop);
+    this.listening = false;
+    app.go(scene);
+  }
+  private quit() {
+    this.persist();
+    if (this.back) { this.leaveTo(this.back()); return; }
+    import("../title").then((m) => this.leaveTo(new m.TitleScene()));
+  }
+
+  // ------------------------------------------------------------ the room
+
+  /** Start editing a room. */
+  private load(d: Draft, file: string | null, fresh = true) {
+    this.d = d;
+    this.file = file;
+    this.undoStack = []; this.redoStack = [];
+    this.fhex = null; this.focusItem = -1; this.sel = null; this.pasting = false;
+    this.result = null; this.replay = null; this.kept = null; this.dirty = false;
+    if (fresh) this.dkey = Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+    this.mode = "edit";
+    this.rebuild();
+    if (fresh) this.persist();
+  }
+  private openBuilt(def: LevelDef) {
+    this.load(fromDef(def, tierOf(def.id).n, LAW[def.id] ?? []), null);
+    this.toast(`Opened room ${def.id}, ${def.name}. The game's own room is never changed: Save makes a new puzzle file.`);
+  }
+  private floorOf(id: string) { return Math.max(0, TIERS.findIndex((t) => t.rooms.some((r) => r.id === id))); }
+  private openText(name: string, text: string, path: string | null) {
+    try {
+      let json: any = null;
+      try { json = JSON.parse(text); } catch { /* not JSON: TypeScript, perhaps */ }
+      if (isPuzzleFile(json)) {
+        // a file picked from anywhere on the desktop has no known folder: its first Save asks for a name (never overwriting)
+        this.load(fromFile(json), path ?? (roomsApi() ? null : name));
+        this.toast(`Opened ${path ?? name}`);
+        return;
+      }
+      const defs = parseRooms(text);
+      const def = defs[0];
+      this.load(fromDef(def, this.floorOf(def.id), LAW[def.id] ?? []), null);
+      this.toast(`Imported ${def.id}, ${def.name}${defs.length > 1 ? ` (the first of ${defs.length} rooms)` : ""}.`);
+    } catch (e) { this.toast(`Could not open ${name}: ${(e as Error).message}`); }
+  }
+
+  private shapeKey(d: Draft) { try { const x = toDef(d); return JSON.stringify([x.map, x.legend, x.carved, x.rail, x.every, d.law]); } catch { return Math.random().toString(); } }
+
+  edit(fn: (d: Draft) => void, merge?: string) {
+    const before = JSON.stringify(this.d);
+    fn(this.d);
+    if (JSON.stringify(this.d) === before) return;
+    if (!(merge && merge === this.lastMerge && app.now - this.lastMergeAt < 2)) { this.undoStack.push(before); this.redoStack = []; }
+    this.lastMerge = merge ?? ""; this.lastMergeAt = app.now;
+    this.changed(before);
+  }
+  /** After any change: the solve goes stale if the puzzle changed, the picture is rebuilt, the draft is kept. */
+  private changed(before: string) {
+    const was = JSON.parse(before) as Draft;
+    if (this.shapeKey(was) !== this.shapeKey(this.d)) { this.d.solve = undefined; this.result = null; this.replay = null; this.kept = null; }
+    this.dirty = true;
+    this.rebuild();
+    this.persistSoon();
+    this.details?.refresh();
+  }
+  resizeRoom(left: number, top: number, right: number, bottom: number) {
+    const n = resize(this.d, left, top, right, bottom);
+    if (n === this.d) { this.toast("A room is between 3 and 40 hexes wide and 3 and 30 high."); return; }
+    const before = JSON.stringify(this.d);
+    this.undoStack.push(before); this.redoStack = [];
+    this.d = n;
+    if (this.fhex) this.fhex = { x: this.fhex.x + left, y: this.fhex.y + top };
+    this.sel = null;
+    this.changed(before);
+  }
+  /** Another floor's art: a preview, so no step of undo and the solve stands. */
+  setArt(floor: number) {
+    this.d.floor = Math.max(0, Math.min(TIERS.length - 1, floor));
+    this.dirty = true;
+    this.rebuild();
+    if (this.replay) { const r = this.replay; const v = this.makeView(r.states[r.at]); r.view = v; }
+    this.persistSoon();
+    this.details?.refresh();
+  }
+  sheetClosed() { this.details = null; app.canvas.focus(); }
+
+  private undo() { this.swap(this.undoStack, this.redoStack, "undo"); }
+  private redo() { this.swap(this.redoStack, this.undoStack, "redo"); }
+  private swap(from: string[], to: string[], what: string) {
+    const p = from.pop();
+    if (!p) { this.toast("Nothing to " + what + "."); return; }
+    const before = JSON.stringify(this.d);
+    to.push(before);
+    this.d = JSON.parse(p);
+    this.lastMerge = "";
+    this.changed(before);
+  }
+
+  private rebuild() {
+    const r = tryBuild(this.d);
+    this.s = r.s;
+    this.probs = problems(this.d, r.s, r.error);
+    let s = r.s;
+    if (!s) {
+      // it will not build: show the bare stone, so the room can still be mended
+      const bare = cloneDraft(this.d);
+      for (const row of bare.cells) for (const c of row) c.items = [];
+      bare.carved = []; bare.law = [];
+      s = tryBuild(bare).s;
+    }
+    if (!s) { this.view = null; return; }
+    this.view = this.makeView(s);
+  }
+  private makeView(s: State) {
+    const v = new RoomView(s, this.d.id || "draft", TIERS[this.d.floor]?.alien ?? 0);
+    v.murals = this.d.mural.filter(isSign);
+    v.placeCarvings();
+    v.blank = false;
+    v.settle();
+    return v;
+  }
+
+  private persistAt = 0;
+  private persistSoon() { clearTimeout(this.persistAt); this.persistAt = window.setTimeout(() => this.persist(), 400); }
+  private persist() {
+    if (!this.dkey) return;
+    const st = loadStore();
+    st.drafts[this.dkey] = { d: this.d, at: Date.now(), file: this.file };
+    st.last = this.dkey;
+    // keep the thirty most recent
+    const keys = Object.keys(st.drafts).sort((a, b) => st.drafts[b].at - st.drafts[a].at);
+    for (const k of keys.slice(30)) delete st.drafts[k];
+    putStore(st);
+  }
+
+  // ------------------------------------------------------------ the brush
+
+  private pick(e: Entry) {
+    this.brush = e;
+    this.brushPiece = e.piece ? e.piece() : null;
+    if (this.tool === "select") this.tool = "paint";
+  }
+  private cyclePalette(by: number) {
+    const list = this.shownPalette();
+    if (!list.length) return;
+    const i = list.indexOf(this.brush);
+    this.pick(list[(((i < 0 ? 0 : i + by) % list.length) + list.length) % list.length]);
+    this.toast(this.brush.label);
+  }
+  private shownPalette(): Entry[] {
+    const words = this.search.toLowerCase().split(/\s+/).filter(Boolean);
+    return PALETTE.filter((e) => words.every((w) => e.find.includes(w) || e.label.toLowerCase().includes(w)));
+  }
+  private entryFor(p: Piece): Entry | undefined {
+    return PALETTE.find((q) => q.piece && q.piece().kind === p.kind && (p.kind !== "tablet" || q.piece().word === p.word)) ?? PALETTE.find((q) => q.piece && q.piece().kind === p.kind);
+  }
+  /** Take what is on a hex as the brush, with its settings. */
+  private eyedrop(x: number, y: number) {
+    const c = this.cell(x, y);
+    if (!c) return;
+    const top = c.items[c.items.length - 1];
+    if (top) {
+      const e = this.entryFor(top);
+      if (e) { this.brush = e; this.brushPiece = { ...top, raw: undefined }; }
+    } else { this.brush = PALETTE.find((p) => p.tile === c.tile)!; this.brushPiece = null; }
+    this.tool = "paint";
+    this.toast(`Brush: ${this.brushName()}`);
+  }
+  private brushName() { return this.brushPiece ? this.describe(this.brushPiece) : this.brush.label; }
+  private describe(p: Piece) {
+    const bits = [kindLabel(p.kind)];
+    if (p.word) bits.push(p.kind === "tablet" ? p.word : `"${p.word}"`);
+    if (p.color) bits.push(p.color);
+    if (fieldsFor(p.kind).includes("dir")) bits.push(DIR_NAMES[p.dir]);
+    if (p.kind === "mirror") bits.push(`${(p.dir % 6) * 30}°`);
+    for (const f of ["socket", "pivot", "asleep", "burning", "watch"] as const) if (p[f]) bits.push(f);
+    if (p.rail !== undefined) bits.push("rail");
+    return bits.join(" · ");
+  }
+  private rotateBrush(by: number) {
+    if (!this.brushPiece) return;
+    this.brushPiece.dir = (((this.brushPiece.dir + by) % 6) + 6) % 6;
+  }
+  private cycleBrushColor(by: number) {
+    if (!this.brushPiece || !fieldsFor(this.brushPiece.kind).includes("color")) return;
+    const cs = colorsFor(this.brushPiece.kind), i = Math.max(0, cs.indexOf(this.brushPiece.color ?? ""));
+    this.brushPiece.color = cs[(((i + by) % cs.length) + cs.length) % cs.length] || undefined;
+  }
+
+  private cell(x: number, y: number): Cell | null { return x >= 0 && y >= 0 && x < this.d.w && y < this.d.h ? this.d.cells[y][x] : null; }
+
+  /** Put the brush down on a hex (inside a stroke: no undo step of its own). */
+  private paintAt(x: number, y: number) {
+    const c = this.cell(x, y);
+    if (!c) return;
+    const b = this.brush;
+    if (b.tile) { c.tile = b.tile; if (b.tile === "void") c.items = []; return; }
+    if (!this.brushPiece) return;
+    if (c.tile === "void" || c.tile === "wall") c.tile = "floor";
+    const p: Piece = { ...this.brushPiece, raw: undefined };
+    const i = c.items.findIndex((q) => q.kind === p.kind);
+    if (i >= 0) c.items[i] = p; else c.items.push(p);
+    this.fhex = { x, y }; this.focusItem = i >= 0 ? i : c.items.length - 1;
+  }
+  private eraseAt(x: number, y: number) {
+    const c = this.cell(x, y);
+    if (!c) return;
+    if (c.items.length) c.items.pop();
+    else if (c.tile !== "wall" && c.tile !== "void") c.tile = "wall";
+  }
+  /** Pressed on a hex. */
+  private pressHex(x: number, y: number, button: number, alt: boolean) {
+    if (button === 1 || (button === 0 && alt)) { this.eyedrop(x, y); return; }
+    if (this.pasting && button === 0) { this.pasteAt(x, y); return; }
+    if (this.pasting) { this.pasting = false; return; }
+    if (this.tool === "select" && button === 0) { this.selDrag = true; this.sel = { x0: x, y0: y, x1: x, y1: y }; this.fhex = { x, y }; this.focusItem = (this.cell(x, y)?.items.length ?? 0) - 1; return; }
+    if (this.brush.tool === "rail") { this.railAt(x, y, button === 2); return; }
+    if (this.brush.tool === "inlay") { if (button === 0) this.inlayAt(x, y); else this.edit((d) => (d.carved = d.carved.filter((c) => !c.endsWith(` @${x},${y}`)))); return; }
+    if (button === 0 && this.cell(x, y)?.items.length) { this.grab = { x, y, to: null }; return; }
+    this.stroke = { before: JSON.stringify(this.d), erase: button === 2, seen: new Set() };
+    this.strokeAt(x, y);
+  }
+  /** Let go of a picked-up piece: move it to the hex it was carried to, or (not carried) paint the click. */
+  private dropGrab() {
+    const g = this.grab!; this.grab = null;
+    const t = g.to;
+    if (!t || (t.x === g.x && t.y === g.y)) {
+      this.stroke = { before: JSON.stringify(this.d), erase: false, seen: new Set() };
+      this.strokeAt(g.x, g.y); this.endStroke();
+      return;
+    }
+    const i = this.cell(g.x, g.y)!.items.length - 1;
+    this.edit((d) => {
+      const p = d.cells[g.y][g.x].items.splice(i, 1)[0];
+      const c = d.cells[t.y][t.x];
+      if (c.tile === "wall" || c.tile === "void") c.tile = "floor";
+      c.items.push(p);
+    });
+    this.fhex = t; this.focusItem = this.cell(t.x, t.y)!.items.length - 1;
+    audio.sfx("move");
+  }
+  private strokeAt(x: number, y: number) {
+    const st = this.stroke!;
+    const k = x + "," + y;
+    if (st.seen.has(k)) return;
+    st.seen.add(k);
+    if (st.erase) this.eraseAt(x, y); else this.paintAt(x, y);
+    this.rebuild();
+  }
+  private endStroke() {
+    const st = this.stroke;
+    this.stroke = null;
+    if (!st || JSON.stringify(this.d) === st.before) return;
+    this.undoStack.push(st.before); this.redoStack = []; this.lastMerge = "";
+    this.changed(st.before);
+  }
+
+  private railAt(x: number, y: number, cut: boolean) {
+    const r = this.d.rail, i = r.findIndex(([a, b]) => a === x && b === y);
+    if (cut) { if (i >= 0) this.edit((d) => (d.rail = d.rail.slice(0, i))); return; }
+    if (i === r.length - 1 && i >= 0) { this.edit((d) => d.rail.pop()); return; }
+    if (i >= 0) { this.toast("That hex is on the rail already: right-click it to cut the rail there."); return; }
+    const last = r[r.length - 1];
+    if (last && !this.adjacent(last[0], last[1], x, y)) this.toast("The rail jumps there: a rail usually runs hex to hex.");
+    this.edit((d) => { d.rail.push([x, y]); const c = d.cells[y][x]; if (c.tile === "wall" || c.tile === "void") c.tile = "floor"; });
+  }
+  private adjacent(ax: number, ay: number, bx: number, by: number) {
+    const ns = ay & 1 ? [[1, 0], [1, 1], [0, 1], [-1, 0], [0, -1], [1, -1]] : [[1, 0], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1]];
+    return ns.some(([dx, dy]) => ax + dx === bx && ay + dy === by);
+  }
+  private inlayAt(x: number, y: number) {
+    const i = this.d.carved.findIndex((c) => c.endsWith(` @${x},${y}`));
+    openInlay(x, y, i >= 0 ? this.d.carved[i] : null, this.d, (text) => {
+      this.edit((d) => {
+        const j = d.carved.findIndex((c) => c.endsWith(` @${x},${y}`));
+        if (text === null) { if (j >= 0) d.carved.splice(j, 1); }
+        else if (j >= 0) d.carved[j] = text; else d.carved.push(text);
+        const c = d.cells[y][x]; if (c.tile === "wall" || c.tile === "void") c.tile = "floor";
+      });
+    }, () => app.canvas.focus());
+  }
+
+  // ------------------------------------------------------------ selection, copy and paste
+
+  private selRect() { const s = this.sel!; return { x0: Math.min(s.x0, s.x1), y0: Math.min(s.y0, s.y1), x1: Math.max(s.x0, s.x1), y1: Math.max(s.y0, s.y1) }; }
+  private inSel(x: number, y: number) { if (!this.sel) return false; const r = this.selRect(); return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1; }
+  private copy(cut = false) {
+    if (!this.sel) { this.toast("Choose hexes first: the select tool (V), then drag."); return; }
+    const r = this.selRect();
+    const cells: Cell[][] = [];
+    for (let y = r.y0; y <= r.y1; y++) cells.push(this.d.cells[y].slice(r.x0, r.x1 + 1).map((c) => JSON.parse(JSON.stringify(c))));
+    this.clip = { w: r.x1 - r.x0 + 1, h: r.y1 - r.y0 + 1, y0: r.y0, cells };
+    if (cut) this.edit((d) => { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) d.cells[y][x] = { tile: "floor", items: [] }; });
+    this.toast(`${cut ? "Cut" : "Copied"} ${this.clip.w} × ${this.clip.h} hexes. Ctrl+V to paste.`);
+  }
+  /** Where a paste lands: rows keep their parity, so the shape does not shear. */
+  private pasteOrigin(x: number, y: number) { const c = this.clip!; return { x, y: y + ((((y - c.y0) % 2) + 2) % 2) }; }
+  private pasteAt(x: number, y: number) {
+    const c = this.clip!;
+    const o = this.pasteOrigin(x, y);
+    this.edit((d) => {
+      for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) {
+        const tx = o.x + i, ty = o.y + j;
+        if (tx >= 0 && ty >= 0 && tx < d.w && ty < d.h) d.cells[ty][tx] = JSON.parse(JSON.stringify(c.cells[j][i]));
+      }
+    });
+    this.sel = { x0: o.x, y0: o.y, x1: Math.min(this.d.w - 1, o.x + c.w - 1), y1: Math.min(this.d.h - 1, o.y + c.h - 1) };
+    this.pasting = false;
+  }
+  private deleteSel() {
+    if (!this.sel) return;
+    const r = this.selRect();
+    this.edit((d) => { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) d.cells[y][x].items = []; });
+  }
+  private fillSel() {
+    if (!this.sel) { this.toast("Choose hexes first: the select tool (V), then drag."); return; }
+    const r = this.selRect();
+    const before = JSON.stringify(this.d);
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) this.paintAt(x, y);
+    if (JSON.stringify(this.d) !== before) { this.undoStack.push(before); this.redoStack = []; this.changed(before); }
+  }
+
+  // ------------------------------------------------------------ play, solve, save
+
+  /** The room as it will be played: carvings that cannot be read are left out (and listed as problems). */
+  private playDef(): LevelDef { const def = toDef(this.d); return { ...def, carved: def.carved?.filter((c) => !carvingError(c, this.d)) }; }
+  private play() {
+    if (!this.s) { this.toast("The room will not build yet: see the problems above it."); return; }
+    if (!this.s.ents.some((e) => e.kind === "vyse")) { this.toast("Put VYSE in the room first."); return; }
+    this.persist();
+    this.leaveTo(new PlayScene(this.playDef(), "", {
+      floor: this.d.floor, law: this.d.law.filter(readable),
+      back: (won) => { this.leaveTo(this); this.toast(won !== null ? `Solved in ${won} moves.` : "Back from the test."); },
+    }));
+  }
+
+  private solve(max = 3_000_000) {
+    if (!this.s) { this.toast("The room will not build yet: see the problems above it."); return; }
+    this.stopSolve(false);
+    this.replay = null; this.result = null; this.kept = null;
+    let worker: Worker;
+    try { worker = new Worker(new URL("./solve.worker.ts", import.meta.url), { type: "module" }); }
+    catch (e) { this.toast("The solver could not start: " + (e as Error).message); return; }
+    const def = this.playDef(), law = this.d.law.filter(readable);
+    this.solving = { worker, states: 1, depth: 0, frontier: 1, t0: app.now, max };
+    worker.onmessage = (e: MessageEvent<SolveSays>) => {
+      const m = e.data;
+      if (!this.solving || this.solving.worker !== worker) return;
+      if (m.t === "progress") { this.solving.states = m.states; this.solving.depth = m.depth; this.solving.frontier = m.frontier; return; }
+      worker.terminate(); this.solving = null;
+      if (m.t === "error") { this.toast("The solver stopped: " + m.message); return; }
+      this.finishSolve(def, law, m.solved, m.moves, m.states, m.capped);
+    };
+    worker.onerror = (e) => { if (this.solving?.worker === worker) { this.solving = null; this.toast("The solver failed: " + e.message); } };
+    worker.postMessage({ def, law, max });
+  }
+  private stopSolve(say = true) {
+    if (!this.solving) return;
+    this.solving.worker.terminate();
+    this.solving = null;
+    if (say) this.toast("Search cancelled.");
+  }
+  private finishSolve(def: LevelDef, law: string[], solved: boolean, moves: Input[], states: number, capped: boolean) {
+    let richness: number | null = null;
+    if (solved) {
+      // every step's state, kept: stepping back shows exactly what was, light and all
+      const ss: State[] = [buildState(def, law)], evs: Event[][] = [];
+      for (const m of moves) { const n = clone(ss[ss.length - 1]); evs.push(step(n, m)); ss.push(n); }
+      const keys = ss.map((s) => inForce(s).map((q) => `${q.noun} ${q.color} ${q.obj}`).sort().join("|"));
+      richness = keys.reduce((n, k, i) => n + (i && k !== keys[i - 1] ? 1 : 0), 0);
+      this.replay = { states: ss, events: evs, moves, at: 0, playing: false, speed: 2, next: 0, view: this.makeView(ss[0]), keys };
+    }
+    this.result = {
+      solvable: solved ? true : capped ? null : false, moves: solved ? moves.length : null, moveList: moves.map(moveName),
+      states, richness, capped, at: new Date().toISOString(), moveInputs: moves,
+    };
+    const { moveInputs: _drop, ...rec } = this.result;
+    this.d.solve = rec;
+    this.dirty = true;
+    this.persistSoon();
+    audio.sfx(solved ? "win" : "back");
+  }
+  private replayTo(i: number, animate = false) {
+    const r = this.replay!;
+    i = Math.max(0, Math.min(r.states.length - 1, i));
+    if (animate && i === r.at + 1) { r.view.setState(r.states[i]); r.view.onEvents(r.events[r.at], app.now); }
+    else r.view.setState(r.states[i]);
+    r.at = i;
+  }
+
+  private async save(as: boolean) {
+    const api = roomsApi();
+    const write = async (name: string, replace: boolean) => {
+      const now = new Date().toISOString();
+      this.d.created ??= now;
+      this.d.modified = now;
+      const text = fileText(toFile(this.d));
+      try {
+        if (api) { this.file = await api.write(name, text, replace); this.savedPath = this.file; this.toast(`Saved to ${this.file}`, true); }
+        else {
+          const file = name.endsWith(".vyse.json") ? name : name + ".vyse.json";
+          downloadText(file, text);
+          this.file = file; this.savedPath = file + " (your browser's downloads folder)";
+          this.toast(`Saved as ${file}, in your browser's downloads folder.`, true);
+        }
+        this.dirty = false; this.persist();
+      } catch (e) { this.toast("Could not save: " + (e as Error).message); }
+    };
+    const base = (p: string) => p.split(/[\\/]/).pop()!;
+    if (!as && this.file) { await write(base(this.file), true); return; }
+    const folder = api ? await api.folder() : "your browser's downloads folder";
+    openPrompt(as ? "Save as" : "Save", `A puzzle file in ${folder}. A name already in use gets a number added, so nothing is overwritten.`, fileStem(this.d), (v) => {
+      if (!v.trim()) return "Give the file a name.";
+      write(v.trim().replace(/\.vyse\.json$/i, ""), false);
+      return null;
+    }, () => app.canvas.focus());
+  }
+  private async openFile() {
+    const api = roomsApi();
+    const browse = () => pickFile((name, text) => this.openText(name, text, null));
+    if (!api) { browse(); return; }
+    try {
+      const [folder, files] = await Promise.all([api.folder(), api.list()]);
+      openFileList(folder, files, async (p) => { try { this.openText(p, await api.read(p), p); } catch (e) { this.toast("Could not open it: " + (e as Error).message); } }, browse, () => app.canvas.focus());
+    } catch { browse(); }
+  }
+  private exportTS() {
+    openExport(toTS(toDef(this.d)), this.d.origin ? `Room ${this.d.origin} as changed here: a copy for reference only. The game is never changed from the designer.` : "For reference only: the puzzle file is how a room goes into the game.", () => app.canvas.focus());
+  }
+  private importText() {
+    openImport((t) => {
+      try { const j = JSON.parse(t); if (isPuzzleFile(j)) return [j.room]; } catch { /* not JSON */ }
+      return parseRooms(t);
+    }, (def) => {
+      this.load(fromDef(def, this.floorOf(def.id), LAW[def.id] ?? []), null);
+      this.toast(`Imported ${def.id}, ${def.name}.`);
+    }, () => app.canvas.focus());
+  }
+  private openDetailsSheet() { this.details = openDetails(this); }
+
+  toast(text: string, long = false) { this.toastMsg = { text, at: app.now, long }; }
+
+  // ------------------------------------------------------------ input
+
+  private onDragOver = (e: DragEvent) => { if (this.active) e.preventDefault(); };
+  private onDrop = async (e: DragEvent) => {
+    if (!this.active) return;
+    e.preventDefault();
+    const f = e.dataTransfer?.files?.[0];
+    if (f) this.openText(f.name, await f.text(), null);
+  };
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (!this.active) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (sheetOpen()) { e.stopImmediatePropagation(); if (e.key === "Escape") { e.preventDefault(); closeSheet(); } return; }
+    e.stopImmediatePropagation();
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "Backspace", "Slash", "F1", "Home", "End"].includes(e.code) || e.ctrlKey || e.metaKey) e.preventDefault();
+    audio.init();
+    app.input = "keys";
+    this.handle(e.code, e.repeat, e.ctrlKey || e.metaKey, e.shiftKey, false);
+  };
+  /** From a controller (the keyboard comes through onKeyDown). */
+  key(code: string, repeat: boolean) { if (!sheetOpen()) this.handle(code, repeat, false, false, true); }
+
+  private handle(code: string, repeat: boolean, ctrl: boolean, shift: boolean, pad: boolean) {
+    if (this.help) { if (!repeat) this.help = false; return; }
+    if (this.mode === "setup") { this.setupKey(code, repeat); return; }
+    if (!ctrl && (code === "KeyQ" || code === "KeyE") && !repeat) { this.setArt(this.d.floor + (code === "KeyE" ? 1 : -1)); this.toast(`Art preview: ${artName(this.d.floor)}`); return; }
+    const r = this.replay;
+    if (r) {
+      if (code === "ArrowRight" || code === "PageDown") { r.playing = false; this.replayTo(r.at + 1, true); return; }
+      if (code === "ArrowLeft" || code === "PageUp") { r.playing = false; this.replayTo(r.at - 1); return; }
+      if (code === "Home") { this.replayTo(0); return; }
+      if (code === "End") { this.replayTo(r.states.length - 1); return; }
+      if ((code === "Space" || code === "Enter") && !repeat) { this.togglePlay(); return; }
+      if (code === "Equal" || code === "NumpadAdd" || code === "ZoomIn" || code === "ArrowUp") { if (!repeat) this.speed(1); return; }
+      if (code === "Minus" || code === "NumpadSubtract" || code === "ZoomOut" || code === "ArrowDown") { if (!repeat) this.speed(-1); return; }
+      if (code === "Escape") { if (!repeat) this.closeReplay(); return; }
+    }
+    if (code === "Escape") {
+      if (repeat) return;
+      if (this.solving) { this.stopSolve(); return; }
+      if (this.result) { this.result = null; return; }
+      if (this.pasting) { this.pasting = false; return; }
+      if (this.sel) { this.sel = null; return; }
+      audio.sfx("back"); this.persist(); this.mode = "setup"; this.buildList(); return;
+    }
+    if (ctrl) {
+      if (code === "KeyZ") shift ? this.redo() : this.undo();
+      else if (code === "KeyY") this.redo();
+      else if (code === "KeyS" && !repeat) this.save(shift);
+      else if (code === "KeyO" && !repeat) this.openFile();
+      else if (code === "KeyC") this.copy();
+      else if (code === "KeyX") this.copy(true);
+      else if (code === "KeyV") { if (this.clip) { this.pasting = true; this.toast("Click where the top-left corner goes. Esc cancels."); } else this.toast("Nothing copied yet."); }
+      else if (code === "KeyA") { this.tool = "select"; this.sel = { x0: 0, y0: 0, x1: this.d.w - 1, y1: this.d.h - 1 }; }
+      else if (code === "KeyE" && !repeat) this.exportTS();
+      else if (code === "Enter" && !repeat) this.solve();
+      return;
+    }
+    if (repeat && !code.startsWith("Arrow")) return;
+    const cur = this.fhex ?? { x: Math.floor(this.d.w / 2), y: Math.floor(this.d.h / 2) };
+    const move = (dx: number, dy: number) => {
+      this.kbCursor = true;
+      const n = { x: Math.max(0, Math.min(this.d.w - 1, cur.x + dx)), y: Math.max(0, Math.min(this.d.h - 1, cur.y + dy)) };
+      this.fhex = n; this.focusItem = (this.cell(n.x, n.y)?.items.length ?? 0) - 1;
+      if (shift && this.tool === "select") this.sel = this.sel ? { ...this.sel, x1: n.x, y1: n.y } : { x0: cur.x, y0: cur.y, x1: n.x, y1: n.y };
+    };
+    switch (code) {
+      case "ArrowLeft": move(-1, 0); break;
+      case "ArrowRight": move(1, 0); break;
+      case "ArrowUp": move(0, -1); break;
+      case "ArrowDown": move(0, 1); break;
+      case "Enter": case "Space": this.kbCursor = true; this.fhex = cur; this.pressHex(cur.x, cur.y, 0, false); this.endStroke(); break;
+      case "Delete": case "Backspace": case "Clear":
+        if (this.sel) this.deleteSel();
+        else {
+          this.fhex = cur;
+          const k = this.focusItem;
+          this.edit((d) => { const c = d.cells[cur.y][cur.x]; if (c.items.length) c.items.splice(k >= 0 && k < c.items.length ? k : c.items.length - 1, 1); else if (c.tile !== "wall" && c.tile !== "void") c.tile = "wall"; });
+          this.focusItem = (this.cell(cur.x, cur.y)?.items.length ?? 0) - 1;
+        }
+        break;
+      case "KeyB": this.tool = "paint"; break;
+      case "KeyV": this.tool = "select"; break;
+      case "KeyI": { const h = this.hoverHex ?? cur; this.eyedrop(h.x, h.y); break; }
+      case "KeyR": this.rotateBrush(shift ? -1 : 1); break;
+      case "ZoomIn": this.rotateBrush(1); break;
+      case "ZoomOut": this.rotateBrush(-1); break;
+      case "KeyC": this.cycleBrushColor(shift ? -1 : 1); break;
+      case "KeyF": this.fillSel(); break;
+      case "KeyP": case "KeyN": this.play(); break;
+      case "KeyS": case "Examine": this.solve(); break;
+      case "KeyD": if (!pad) this.openDetailsSheet(); break;
+      case "KeyH": case "F1": this.help = true; break;
+      case "Slash": if (shift) this.help = true; else this.searchUi?.input.focus(); break;
+      case "BracketLeft": case "PageUp": this.cyclePalette(-1); break;
+      case "BracketRight": case "PageDown": this.cyclePalette(1); break;
+    }
+  }
+  private closeReplay() { if (this.replay) { this.replay.playing = false; this.kept = this.replay; } this.replay = null; }
+  private openReplay() { if (this.kept) { this.replay = this.kept; this.replay.view = this.makeView(this.replay.states[this.replay.at]); } }
+  private togglePlay() {
+    const r = this.replay!;
+    if (r.at >= r.states.length - 1) this.replayTo(0);
+    r.playing = !r.playing; r.next = app.now + 0.15;
+  }
+  private speed(by: number) { const r = this.replay!; r.speed = Math.max(0, Math.min(SPEEDS.length - 1, r.speed + by)); this.toast(`Replay speed ${SPEEDS[r.speed]}×`); }
+
+  private onDown = (e: PointerEvent) => {
+    if (!this.active || sheetOpen()) return;
+    audio.init();
+    const x = e.clientX * app.dpr, y = e.clientY * app.dpr;
+    this.px = x; this.py = y; this.kbCursor = false;
+    if (e.pointerType === "mouse") app.input = "keys";
+    if (this.help) { this.help = false; return; }
+    for (let i = this.hits.length - 1; i >= 0; i--) {
+      const h = this.hits[i];
+      if (x >= h.x && y >= h.y && x < h.x + h.w && y < h.y + h.h) {
+        if (e.button === 2) h.right?.(); else if (e.button === 0 && h.on) { audio.sfx("move"); h.on(); this.palDrag = this.mode === "edit" && inBox(this.boxes.pal, x, y); }
+        return;
+      }
+    }
+    if (this.mode !== "edit" || this.replay || !this.view || !inBox(this.boxes.room, x, y)) return;
+    const hx = this.view.pick(x, y);
+    if (!hx) { if (e.button === 0 && this.tool === "select") this.sel = null; return; }
+    if (e.button === 0 && this.tool !== "select") { this.fhex = hx; this.focusItem = (this.cell(hx.x, hx.y)?.items.length ?? 0) - 1; }
+    this.pressHex(hx.x, hx.y, e.button, e.altKey);
+  };
+  private onMove = (e: PointerEvent) => {
+    if (!this.active) return;
+    const x = e.clientX * app.dpr, y = e.clientY * app.dpr;
+    this.px = x; this.py = y;
+    this.hoverHex = this.mode === "edit" && !this.replay && this.view && inBox(this.boxes.room, x, y) && !sheetOpen() ? this.view.pick(x, y) : null;
+    if (this.hoverHex) this.kbCursor = false;
+    const h = this.hoverHex;
+    if (this.stroke && h) this.strokeAt(h.x, h.y);
+    if (this.selDrag && h && this.sel) { this.sel.x1 = h.x; this.sel.y1 = h.y; }
+    if (this.grab && h) this.grab.to = h;
+  };
+  private onUp = () => {
+    if (!this.active) return;
+    if (this.grab) this.dropGrab();
+    if (this.palDrag) {
+      this.palDrag = false;
+      const h = this.hoverHex;
+      if (h && !this.brush.tool) { this.stroke = { before: JSON.stringify(this.d), erase: false, seen: new Set() }; this.strokeAt(h.x, h.y); this.endStroke(); }
+    }
+    this.endStroke();
+    this.selDrag = false;
+  };
+  private onWheel = (e: WheelEvent) => {
+    if (!this.active || sheetOpen()) return;
+    e.preventDefault();
+    const x = e.clientX * app.dpr, y = e.clientY * app.dpr, dy = Math.sign(e.deltaY) * Math.min(80, Math.abs(e.deltaY)) * app.dpr;
+    if (this.mode === "setup") { this.listScroll = Math.max(0, Math.min(this.listMax, this.listScroll + dy * 1.2)); return; }
+    if (inBox(this.boxes.pal, x, y)) { this.palScroll = Math.max(0, Math.min(this.palMax, this.palScroll + dy * 1.2)); return; }
+    if (inBox(this.boxes.ins, x, y)) { this.insScroll = Math.max(0, Math.min(this.insMax, this.insScroll + dy * 1.2)); return; }
+    if (this.replay) { this.replay.playing = false; this.replayTo(this.replay.at + (e.deltaY > 0 ? 1 : -1), e.deltaY > 0); return; }
+    // over the room: turn what stands on the hex under the pointer, or else the brush
+    const h = this.view?.pick(x, y);
+    const by = e.deltaY > 0 ? 1 : -1;
+    if (h) {
+      const c = this.cell(h.x, h.y)!;
+      const i = [...c.items.keys()].reverse().find((k) => { const f = fieldsFor(c.items[k].kind); return f.includes("dir") || f.includes("angle"); });
+      if (i !== undefined) {
+        this.edit((d) => { const p = d.cells[h.y][h.x].items[i]; p.dir = (((p.dir + by) % 6) + 6) % 6; p.raw = undefined; }, `wheel${h.x},${h.y}`);
+        this.fhex = h; this.focusItem = i;
+        return;
+      }
+    }
+    this.rotateBrush(by);
+  };
+
+  // ------------------------------------------------------------ the setup page
+
+  private buildList() {
+    const rows: typeof this.listRows = [];
+    const st = loadStore();
+    const drafts = Object.entries(st.drafts).sort(([, a], [, b]) => b.at - a.at);
+    if (drafts.length) {
+      rows.push({ label: "Your drafts", head: true, open: () => {} });
+      for (const [k, v] of drafts) rows.push({
+        label: `${v.d.name || "Untitled"}`, sub: `${v.d.origin ? "from " + v.d.origin + " · " : ""}${v.file ? v.file.split(/[\\/]/).pop() + " · " : ""}${new Date(v.at).toLocaleString()}`,
+        open: () => { this.dkey = k; this.load(v.d, v.file ?? null, false); },
+        del: () => { const s = loadStore(); delete s.drafts[k]; if (s.last === k) s.last = undefined; putStore(s); if (this.dkey === k) this.dkey = ""; this.buildList(); },
+      });
+    }
+    for (const t of TIERS) {
+      if (!t.rooms.length) continue;
+      rows.push({ label: `Floor ${t.n === 9 ? "F" : t.n} · ${t.name}`, head: true, open: () => {} });
+      for (const r of t.rooms) rows.push({ label: `${r.id}   ${r.name}`, sub: r.type ?? "", open: () => this.openBuilt(r) });
+    }
+    this.listRows = rows;
+    this.listAt = Math.max(0, Math.min(this.listAt, rows.length - 1));
+    if (rows[this.listAt]?.head) this.listAt = rows.findIndex((r) => !r.head);
+  }
+  private setupKey(code: string, repeat: boolean) {
+    if (!this.listRows.length) this.buildList();
+    const n = this.listRows.length;
+    const go = (by: number) => { let i = this.listAt; do { i = (i + by + n) % n; } while (this.listRows[i].head); this.listAt = i; this.scrollListTo(i); audio.sfx("move"); };
+    if (code === "ArrowDown") go(1);
+    else if (code === "ArrowUp") go(-1);
+    else if (code === "PageDown") for (let k = 0; k < 8; k++) go(1);
+    else if (code === "PageUp") for (let k = 0; k < 8; k++) go(-1);
+    else if ((code === "Enter" || code === "Space") && !repeat) { audio.sfx("select"); this.listRows[this.listAt]?.open(); }
+    else if (code === "ArrowLeft" || code === "KeyQ") this.newFloor = Math.max(0, this.newFloor - 1);
+    else if (code === "ArrowRight" || code === "KeyE") this.newFloor = Math.min(TIERS.length - 1, this.newFloor + 1);
+    else if (code === "KeyN" && !repeat) this.create();
+    else if (code === "KeyH" || code === "F1") this.help = true;
+    else if (code === "Escape" && !repeat) { audio.sfx("back"); this.quit(); }
+  }
+  private listRowH() { return app.u * 30; }
+  private scrollListTo(i: number) {
+    const y = i * this.listRowH(), b = this.boxes.list;
+    if (y < this.listScroll) this.listScroll = y;
+    if (y + this.listRowH() > this.listScroll + b.h) this.listScroll = y + this.listRowH() - b.h;
+  }
+  private create() {
+    const d = emptyDraft(this.newFloor, this.newW, this.newH);
+    // VYSE and a stair to start with, so the room plays at once
+    d.cells[this.newH - 2][2].items.push({ kind: "vyse", dir: 0 });
+    d.cells[1][this.newW - 3].items.push({ kind: "stair", dir: 0 });
+    this.load(d, null);
+    this.toast("A new room. Paint with the left button, erase with the right; H shows every key.");
+  }
+
+  // ------------------------------------------------------------ drawing helpers
+
+  private hit(h: Hit) { this.hits.push(h); return h; }
+  private btn(c: C, label: string, x: number, y: number, on: () => void, o: { w?: number; tip?: string; title?: string; on?: boolean; dim?: boolean; main?: boolean; size?: number } = {}): number {
+    const u = app.u, size = o.size ?? 11;
+    c.font = `600 ${u * size}px ${FONT_DISPLAY}`;
+    const tw = c.measureText(label).width + label.length * u * 1.6;
+    const w = o.w ?? tw + u * 22, h = u * (size + 17);
+    const hov = this.px >= x && this.py >= y && this.px < x + w && this.py < y + h && !sheetOpen();
+    c.fillStyle = o.on ? rgba(TEAL, 0.2) : o.main ? rgba(GOLD, hov ? 0.3 : 0.2) : rgba(GOLD, hov ? 0.16 : 0.06);
+    c.strokeStyle = o.on ? rgba(TEAL, 0.7) : rgba(GOLD, o.dim ? 0.2 : hov ? 0.7 : 0.4); c.lineWidth = Math.max(1, u);
+    c.beginPath(); c.roundRect(x, y, w, h, u * 3); c.fill(); c.stroke();
+    c.fillStyle = o.dim ? rgba("#bfae8a", 0.4) : o.on ? "#bff5ee" : hov || o.main ? "#fff3cf" : GOLD;
+    c.textAlign = "center"; c.textBaseline = "middle";
+    const k = fit(c, label, w - u * 8, u * 1.6);
+    spaced(c, label, x + w / 2, y + h / 2 + u * 0.5, u * 1.6 * k);
+    this.hit({ x, y, w, h, on: o.dim ? undefined : on, tip: o.tip, title: o.title ?? label });
+    return w;
+  }
+  private label(c: C, text: string, x: number, y: number, color = rgba("#7fd9cc", 0.85), size = 10.5, align: CanvasTextAlign = "left") {
+    const u = app.u;
+    c.font = `600 ${u * size}px ${FONT_DISPLAY}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = "middle";
+    if (align === "left") { let cx = x; for (const ch of text) { c.fillText(ch, cx, y); cx += c.measureText(ch).width + u * 2.2; } return cx - x; }
+    spaced(c, text, x, y, u * 2.2);
+    return 0;
+  }
+  private text(c: C, s: string, x: number, y: number, size = 15, color = "rgba(233,220,192,0.86)", italic = true, align: CanvasTextAlign = "left") {
+    body(c, app.u, size, italic); c.fillStyle = color; c.textAlign = align; c.textBaseline = "middle"; c.fillText(s, x, y);
+  }
+
+  // ------------------------------------------------------------ drawing
+
+  update() {
+    const r = this.replay;
+    if (r?.playing && app.now >= r.next) {
+      if (r.at >= r.states.length - 1) r.playing = false;
+      else { this.replayTo(r.at + 1, true); r.next = app.now + 0.55 / SPEEDS[r.speed]; }
+    }
+  }
+
+  draw(c: C, w: number, h: number, now: number, dt: number) {
+    this.hits = [];
+    drawSky(c, w, h, now, 0.5);
+    c.fillStyle = rgba(NIGHT, 0.6); c.fillRect(0, 0, w, h);
+    if (this.mode === "setup") { this.searchUi?.place(0, 0, 0, 0, app.dpr, false); this.drawSetup(c, w, h); }
+    else this.drawEdit(c, w, h, now, dt);
+    this.drawToast(c, w, h, now);
+    this.drawTip(c, w, h, now);
+    if (this.help) this.drawHelp(c, w, h);
+  }
+
+  private drawSetup(c: C, w: number, h: number) {
+    const u = app.u;
+    if (!this.listRows.length) this.buildList();
+    vignette(c, w, h, 0.5);
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.font = `600 ${u * 34}px ${FONT_DISPLAY}`; c.fillStyle = goldFill(c, u * 64, u * 34); c.shadowColor = rgba(GOLD, 0.45); c.shadowBlur = u * 18;
+    spaced(c, "PUZZLE DESIGNER", w / 2, u * 62, u * 10);
+    c.shadowBlur = 0;
+    ornament(c, w / 2, u * 98, u * 220, u);
+    this.text(c, "Make a new room, or start from one of the game's. The game's own rooms are never changed: your rooms are saved as puzzle files.", w / 2, u * 124, 17, "rgba(226,212,184,0.75)", true, "center");
+
+    // left: a new room
+    const lw = u * 420, rw0 = u * 640, lx = Math.max(u * 30, (w - lw - rw0 - u * 30) / 2), top = u * 160, ph = h - top - u * 80;
+    panel(c, lx, top, lw, ph, u);
+    let y = top + u * 34;
+    this.label(c, "NEW ROOM", lx + lw / 2, y, rgba(GOLD, 0.95), 13, "center");
+    y += u * 40;
+    const stepper = (name: string, value: string, dec: () => void, inc: () => void, tip: string) => {
+      this.label(c, name, lx + u * 28, y, rgba("#cfc2a6", 0.85), 11);
+      this.btn(c, "◀", lx + lw - u * 270, y - u * 14, dec, { w: u * 34, tip });
+      c.font = `600 ${u * 13}px ${FONT_DISPLAY}`; c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
+      fit(c, value, u * 160); c.fillText(value, lx + lw - u * 151, y + u);
+      this.btn(c, "▶", lx + lw - u * 62, y - u * 14, inc, { w: u * 34, tip });
+      y += u * 46;
+    };
+    const t = TIERS[this.newFloor];
+    stepper("ART (PREVIEW)", artName(this.newFloor), () => (this.newFloor = Math.max(0, this.newFloor - 1)), () => (this.newFloor = Math.min(TIERS.length - 1, this.newFloor + 1)), "The floor whose stone and art the room is shown in while you work: a preview only, switch it any time (Q, E). Where the room goes is decided later.");
+    // a glimpse of the floor's stone
+    const sw = u * 30;
+    for (let i = 0; i < 7; i++) drawTile(c, i === 0 || i === 6 ? "wall" : i === 3 ? "grille" : "floor", lx + lw / 2 + (i - 3) * sw * 0.98, y - u * 10, sw, t.alien);
+    y += u * 34;
+    stepper("WIDTH", String(this.newW), () => (this.newW = Math.max(5, this.newW - 1)), () => (this.newW = Math.min(30, this.newW + 1)), "Hexes across, walls included.");
+    stepper("HEIGHT", String(this.newH), () => (this.newH = Math.max(5, this.newH - 1)), () => (this.newH = Math.min(24, this.newH + 1)), "Rows, walls included.");
+    y += u * 6;
+    this.btn(c, "CREATE THE ROOM", lx + u * 28, y, () => this.create(), { w: lw - u * 56, main: true, size: 12, tip: "A walled room of this size, with VYSE and a stair to start (N)." });
+    y += u * 64;
+    this.btn(c, "OPEN A PUZZLE FILE", lx + u * 28, y, () => this.openFile(), { w: lw - u * 56, tip: roomsApi() ? "From Documents/VYSE rooms, or any file. You can also drop a file on the window." : "Choose a .vyse.json file, or drop one on the window." });
+    y += u * 44;
+    this.btn(c, "IMPORT FROM TEXT", lx + u * 28, y, () => this.importText(), { w: lw - u * 56, tip: "Paste a room written as in src/levels." });
+    y += u * 44;
+    if (this.dkey && this.view) this.btn(c, `BACK TO ${this.d.name.toUpperCase()}`, lx + u * 28, y, () => { this.mode = "edit"; }, { w: lw - u * 56, tip: "Carry on with the room you were making." });
+
+    // right: the rooms
+    const rx = lx + lw + u * 30, rw = Math.min(rw0, w - rx - u * 30);
+    panel(c, rx, top, rw, ph, u);
+    this.label(c, "START FROM A ROOM", rx + rw / 2, top + u * 34, rgba(GOLD, 0.95), 13, "center");
+    const list = (this.boxes.list = { x: rx + u * 16, y: top + u * 62, w: rw - u * 32, h: ph - u * 80 });
+    const rh = this.listRowH();
+    this.listMax = Math.max(0, this.listRows.length * rh - list.h);
+    this.listScroll = Math.min(this.listScroll, this.listMax);
+    const moved = Math.abs(this.px - this.lastPx) + Math.abs(this.py - this.lastPy) > 0;
+    c.save(); c.beginPath(); c.rect(list.x, list.y, list.w, list.h); c.clip();
+    this.listRows.forEach((r, i) => {
+      const ry = list.y + i * rh - this.listScroll;
+      if (ry + rh < list.y || ry > list.y + list.h) return;
+      if (r.head) { this.label(c, r.label.toUpperCase(), list.x + u * 8, ry + rh / 2 + u * 3, rgba("#7fd9cc", 0.9), 10.5); return; }
+      const hov = this.px >= list.x && this.px < list.x + list.w && this.py >= Math.max(list.y, ry) && this.py < Math.min(list.y + list.h, ry + rh);
+      if (hov && moved) this.listAt = i;
+      const on = i === this.listAt;
+      if (on) { c.fillStyle = rgba(GOLD, 0.12); c.fillRect(list.x, ry + u * 2, list.w, rh - u * 4); c.fillStyle = GOLD; diamond(c, list.x + u * 10, ry + rh / 2, u * 3.5); c.fill(); }
+      c.font = `${on ? 600 : 500} ${u * 13}px ${FONT_DISPLAY}`; c.fillStyle = on ? "#fff3cf" : "rgba(220,206,176,0.85)"; c.textAlign = "left"; c.textBaseline = "middle";
+      c.fillText(r.label, list.x + u * 24, ry + rh / 2);
+      if (r.sub) this.text(c, r.sub, list.x + list.w - (r.del ? u * 40 : u * 10), ry + rh / 2, 14, "rgba(226,212,184,0.55)", true, "right");
+      if (ry >= list.y && ry + rh <= list.y + list.h) {
+        this.hit({ x: list.x, y: ry, w: list.w - (r.del ? u * 40 : 0), h: rh, on: () => { this.listAt = i; r.open(); } });
+        if (r.del) this.btn(c, "×", list.x + list.w - u * 32, ry + u * 2, r.del, { w: u * 26, size: 9, tip: "Forget this draft (a saved puzzle file is kept)." });
+      }
+    });
+    c.restore();
+    this.lastPx = this.px; this.lastPy = this.py;
+    keyHints(c, u, w - u * 30, h - u * 36, [["↑ ↓", "Choose"], ["ENTER", "Open"], ["Q E", "Art"], ["N", "New room"], ["H", "Help"], ["ESC", "Leave"]], 1, w * 0.6);
+    this.btn(c, "LEAVE THE DESIGNER", u * 30, h - u * 52, () => this.quit(), { tip: "Your drafts are kept." });
+  }
+
+  private drawEdit(c: C, w: number, h: number, now: number, dt: number) {
+    const u = app.u;
+    const topH = u * 58, botH = u * 34, palW = Math.min(u * 300, w * 0.24), insW = Math.min(u * 320, w * 0.25);
+    const room = (this.boxes.room = { x: palW + u * 12, y: topH + u * 8, w: w - palW - insW - u * 24, h: h - topH - botH - u * 16 });
+    const r = this.replay;
+    // the room itself: the real renderer
+    const view = r ? r.view : this.view;
+    if (view) {
+      const probH = this.probs.length && !r ? Math.min(5, this.probs.length) * u * 20 + u * 14 : 0;
+      const panelH = r ? u * 170 : this.solving || this.result ? u * 104 : 0;
+      view.hover = null;
+      view.layout(room.x + u * 10, room.y + probH + u * 6, room.w - u * 20, room.h - probH - panelH - u * 12, 0, dt);
+      view.draw(c, now, dt, false);
+      if (!r) this.drawOverlay(c, view, now);
+    } else this.text(c, "The room cannot be drawn.", room.x + room.w / 2, room.y + room.h / 2, 20, "#ff8a70", true, "center");
+    if (!r) this.drawProblems(c, room);
+    if (this.solving) this.drawSolving(c, room, now);
+    else if (r) this.drawReplay(c, room);
+    else if (this.result) this.drawResult(c, room);
+
+    this.drawTop(c, w, topH);
+    this.drawPalette(c, { x: 0, y: topH, w: palW, h: h - topH - botH });
+    this.drawInspector(c, { x: w - insW, y: topH, w: insW, h: h - topH - botH }, now);
+    this.drawBottom(c, w, h, botH);
+    // the search box sits over the palette's head
+    this.searchUi?.place(u * 14, topH + u * 50, palW - u * 28, u * 28, app.dpr, !this.help);
+  }
+
+  /** Grid lines, the rail, the selection, the cursor and what the brush would put down. */
+  private drawOverlay(c: C, v: RoomView, now: number) {
+    const T = v.T, u = app.u, alien = TIERS[this.d.floor]?.alien ?? 0;
+    c.save();
+    c.lineWidth = Math.max(1, u * 0.8);
+    for (let y = 0; y < this.d.h; y++) for (let x = 0; x < this.d.w; x++) {
+      const t = this.d.cells[y][x].tile;
+      c.beginPath(); hexPath(c, v.cx(x, y), v.cy(y), T * 0.98);
+      c.strokeStyle = t === "void" ? rgba(GOLD, 0.16) : "rgba(255,255,255,0.05)";
+      c.stroke();
+      if (this.inSel(x, y)) { c.fillStyle = rgba(TEAL, 0.18); c.fill(); c.strokeStyle = rgba(TEAL, 0.6); c.stroke(); }
+    }
+    // the sun boat's rail
+    const rail = this.d.rail;
+    if (rail.length) {
+      c.strokeStyle = rgba(GOLD, 0.75); c.lineWidth = Math.max(1.5, T * 0.05); c.setLineDash([T * 0.1, T * 0.08]);
+      c.beginPath(); rail.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](v.cx(x, y), v.cy(y))); c.stroke(); c.setLineDash([]);
+      rail.forEach(([x, y], i) => { c.fillStyle = i === 0 ? "#fff3cf" : rgba(GOLD, 0.9); c.beginPath(); c.arc(v.cx(x, y), v.cy(y), T * (i === 0 ? 0.1 : 0.06), 0, 6.283); c.fill(); });
+    }
+    // problems in place
+    for (const p of this.probs) if (p.at) {
+      const [x, y] = p.at;
+      c.beginPath(); hexPath(c, v.cx(x, y), v.cy(y), T * 0.92);
+      c.strokeStyle = p.level === "error" ? `rgba(255,90,60,${0.55 + 0.35 * Math.sin(now * 5)})` : `rgba(255,190,80,${0.45 + 0.25 * Math.sin(now * 4)})`;
+      c.lineWidth = Math.max(2, T * 0.06); c.stroke();
+    }
+    // the hex in focus (the inspector shows it)
+    if (this.fhex && this.cell(this.fhex.x, this.fhex.y)) {
+      c.beginPath(); hexPath(c, v.cx(this.fhex.x, this.fhex.y), v.cy(this.fhex.y), T * 0.94);
+      c.strokeStyle = rgba(GOLD, this.kbCursor ? 0.6 + 0.35 * Math.sin(now * 6) : 0.55); c.lineWidth = Math.max(2, T * (this.kbCursor ? 0.07 : 0.045)); c.stroke();
+    }
+    const at = this.kbCursor ? this.fhex : this.hoverHex;
+    if (this.pasting && this.clip && at) {
+      const o = this.pasteOrigin(at.x, at.y);
+      c.globalAlpha = 0.6;
+      for (let j = 0; j < this.clip.h; j++) for (let i = 0; i < this.clip.w; i++) {
+        const x = o.x + i, y = o.y + j;
+        if (!this.cell(x, y)) continue;
+        const cell = this.clip.cells[j][i];
+        drawTile(c, cell.tile, v.cx(x, y), v.cy(y), T, alien);
+        for (const p of cell.items) drawPiece(c, p, v.cx(x, y), v.cy(y), T, now, 0.8);
+      }
+      c.globalAlpha = 1;
+    } else if (at && this.tool === "paint" && !this.stroke && !this.brush.tool) {
+      // what the brush would put down
+      const x = v.cx(at.x, at.y), y = v.cy(at.y);
+      c.globalAlpha = 0.5 + 0.15 * Math.sin(now * 4);
+      if (this.brush.tile) drawTile(c, this.brush.tile, x, y, T, alien);
+      else if (this.brushPiece) drawPiece(c, this.brushPiece, x, y, T, now, 0.75);
+      c.globalAlpha = 1;
+      c.beginPath(); hexPath(c, x, y, T * 0.98); c.strokeStyle = rgba("#fff3cf", 0.8); c.lineWidth = Math.max(1.5, T * 0.035); c.stroke();
+    } else if (at) {
+      c.beginPath(); hexPath(c, v.cx(at.x, at.y), v.cy(at.y), T * 0.98); c.strokeStyle = rgba(TEAL, 0.85); c.lineWidth = Math.max(1.5, T * 0.035); c.stroke();
+    }
+    c.restore();
+  }
+
+  private drawProblems(c: C, room: Box) {
+    if (!this.probs.length) return;
+    const u = app.u, shown = this.probs.slice(0, 5);
+    const bw = Math.min(room.w - u * 20, u * 720), x = room.x + (room.w - bw) / 2, y = room.y;
+    c.fillStyle = "rgba(10,8,14,0.78)"; c.beginPath(); c.roundRect(x, y, bw, shown.length * u * 20 + u * 10, u * 4); c.fill();
+    shown.forEach((p, i) => {
+      const ly = y + u * 15 + i * u * 20;
+      c.fillStyle = p.level === "error" ? "#ff6a50" : "#ffc060"; diamond(c, x + u * 14, ly, u * 4); c.fill();
+      body(c, u, 15, false); c.fillStyle = p.level === "error" ? "#ffb4a0" : "#f6dca8"; c.textAlign = "left"; c.textBaseline = "middle";
+      let s = p.text + (p.at ? `  (hex ${p.at[0]},${p.at[1]})` : "");
+      while (c.measureText(s).width > bw - u * 40 && s.length > 10) s = s.slice(0, -2);
+      c.fillText(s, x + u * 26, ly);
+      if (p.at) this.hit({ x, y: ly - u * 10, w: bw, h: u * 20, on: () => { this.fhex = { x: p.at![0], y: p.at![1] }; this.focusItem = -1; }, tip: "Show this hex in the inspector." });
+    });
+    if (this.probs.length > 5) this.text(c, `and ${this.probs.length - 5} more`, x + bw - u * 10, y + u * 15, 13, "rgba(226,212,184,0.6)", true, "right");
+  }
+
+  private drawSolving(c: C, room: Box, now: number) {
+    const u = app.u, s = this.solving!, bw = Math.min(room.w - u * 20, u * 600), bh = u * 96, x = room.x + (room.w - bw) / 2, y = room.y + room.h - bh - u * 6;
+    panel(c, x, y, bw, bh, u);
+    // a turning sun: it is working
+    const cx = x + u * 48, cy = y + bh / 2;
+    c.lineCap = "round";
+    for (let k = 0; k < 12; k++) {
+      const a = (k * Math.PI) / 6, f = (((k / 12 - now * 0.9) % 1) + 1) % 1;
+      c.strokeStyle = rgba(GOLD, 0.15 + 0.85 * f); c.lineWidth = Math.max(1.5, u * 2.4);
+      c.beginPath(); c.moveTo(cx + Math.cos(a) * u * 13, cy + Math.sin(a) * u * 13); c.lineTo(cx + Math.cos(a) * u * 23, cy + Math.sin(a) * u * 23); c.stroke();
+    }
+    c.lineCap = "butt";
+    c.fillStyle = GOLD; c.beginPath(); c.arc(cx, cy, u * 6 + Math.sin(now * 4) * u, 0, 6.283); c.fill();
+    this.label(c, "SEARCHING FOR THE SHORTEST WAY" + ".".repeat(1 + (Math.floor(now * 2) % 3)), x + u * 90, y + u * 26, rgba(GOLD, 0.95), 12);
+    this.text(c, `${s.depth} moves deep  ·  ${fmt(s.states)} positions  ·  ${clock(app.now - s.t0)}`, x + u * 90, y + u * 52, 17, "#f2e8d5", false);
+    const fr = Math.min(1, s.states / s.max), bar = bw - u * 226;
+    c.fillStyle = rgba(GOLD, 0.12); c.fillRect(x + u * 90, y + u * 72, bar, u * 5);
+    c.fillStyle = rgba(TEAL, 0.8); c.fillRect(x + u * 90, y + u * 72, bar * fr, u * 5);
+    this.text(c, `of ${fmt(s.max)}`, x + u * 90 + bar, y + u * 84, 12, "rgba(226,212,184,0.6)", true, "right");
+    this.btn(c, "CANCEL", x + bw - u * 112, y + bh / 2 - u * 14, () => this.stopSolve(), { w: u * 92, tip: "Stop searching (Esc)." });
+  }
+
+  private drawResult(c: C, room: Box) {
+    const u = app.u, r = this.result!, bw = Math.min(room.w - u * 20, u * 640), bh = u * 92, x = room.x + (room.w - bw) / 2, y = room.y + room.h - bh - u * 6;
+    panel(c, x, y, bw, bh, u);
+    if (r.solvable) {
+      this.label(c, `SOLVED IN ${r.moves} MOVES`, x + u * 24, y + u * 28, rgba(GOLD, 0.98), 13);
+      this.text(c, `${fmt(r.states)} positions searched  ·  richness ${r.richness}${(r.moves ?? 0) < 12 ? "  ·  under 12 moves: likely too easy" : ""}`, x + u * 24, y + u * 60, 16, (r.moves ?? 0) < 12 ? "#f6dca8" : undefined);
+      if (this.kept) this.btn(c, "STEP THROUGH IT", x + bw - u * 300, y + u * 14, () => this.openReplay(), { tip: "Back to the solution, move by move" });
+    } else if (r.solvable === false) {
+      this.label(c, "NO SOLUTION EXISTS", x + u * 24, y + u * 28, "#ff9a80", 13);
+      this.text(c, `The whole room was searched: ${fmt(r.states)} positions, and no way leads up.`, x + u * 24, y + u * 60, 16);
+    } else {
+      this.label(c, "THE SEARCH GAVE UP", x + u * 24, y + u * 28, "#ffc060", 13);
+      this.text(c, `Gave up after ${fmt(r.states)} positions without finding a way. That is not proof there is none.`, x + u * 24, y + u * 60, 16);
+      this.btn(c, "SEARCH 4× DEEPER", x + bw - u * 300, y + u * 14, () => this.solve(Math.min(40_000_000, r.states * 4)), { tip: "Takes more memory and time; Cancel stops it." });
+    }
+    this.btn(c, "DISMISS", x + bw - u * 112, y + u * 14, () => (this.result = null), { w: u * 92 });
+  }
+
+  private drawReplay(c: C, room: Box) {
+    const u = app.u, r = this.replay!, res = this.result!;
+    const bw = Math.min(room.w - u * 10, u * 780), bh = u * 164, x = room.x + (room.w - bw) / 2, y = room.y + room.h - bh;
+    panel(c, x, y, bw, bh, u);
+    const n = r.moves.length;
+    this.label(c, `SOLVED IN ${n} MOVES`, x + u * 22, y + u * 22, rgba(GOLD, 0.98), 13);
+    this.text(c, `${fmt(res.states)} positions searched  ·  richness ${res.richness}: the sentences in force change ${res.richness} times${n < 12 ? "  ·  under 12 moves: likely too easy" : ""}`, x + u * 22, y + u * 46, 15, n < 12 ? "#f6dca8" : undefined);
+    this.btn(c, "BACK TO EDITING", x + bw - u * 170, y + u * 12, () => this.closeReplay(), { w: u * 150, tip: "Esc" });
+    // the transport
+    let bx = x + u * 22;
+    const by = y + u * 62;
+    bx += this.btn(c, "|◀", bx, by, () => { r.playing = false; this.replayTo(0); }, { w: u * 38, tip: "To the start (Home)" }) + u * 6;
+    bx += this.btn(c, "◀", bx, by, () => { r.playing = false; this.replayTo(r.at - 1); }, { w: u * 38, tip: "One move back (Left arrow; LB on a controller)" }) + u * 6;
+    bx += this.btn(c, r.playing ? "❚❚" : "PLAY", bx, by, () => this.togglePlay(), { w: u * 62, main: true, tip: "Play or pause (Space; A on a controller)" }) + u * 6;
+    bx += this.btn(c, "▶", bx, by, () => { r.playing = false; this.replayTo(r.at + 1, true); }, { w: u * 38, tip: "One move on (Right arrow; RB on a controller)" }) + u * 6;
+    bx += this.btn(c, "▶|", bx, by, () => { r.playing = false; this.replayTo(r.states.length - 1); }, { w: u * 38, tip: "To the end (End)" }) + u * 16;
+    c.font = `600 ${u * 18}px ${FONT_DISPLAY}`; c.fillStyle = goldFill(c, by + u * 14, u * 18); c.textAlign = "left"; c.textBaseline = "middle";
+    const counter = `${r.at} / ${n}`;
+    c.fillText(counter, bx, by + u * 14);
+    bx += Math.max(u * 70, c.measureText(counter).width + u * 20);
+    this.label(c, "SPEED", bx, by + u * 14, rgba("#cfc2a6", 0.8), 10);
+    bx += u * 56;
+    bx += this.btn(c, "−", bx, by, () => this.speed(-1), { w: u * 28, tip: "Slower (−)" }) + u * 2;
+    c.font = `600 ${u * 13}px ${FONT_DISPLAY}`; c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(`${SPEEDS[r.speed]}×`, bx + u * 22, by + u * 14);
+    bx += u * 44;
+    this.btn(c, "+", bx, by, () => this.speed(1), { w: u * 28, tip: "Faster (+)" });
+    // the moves, the current one lit; a teal dot where the sentences in force change
+    let mx = x + u * 22, my = y + u * 110;
+    r.moves.forEach((m, i) => {
+      c.font = `700 ${u * 11}px ${FONT_MONO}`;
+      const t = moveName(m), cw = c.measureText(t).width + u * 12;
+      if (mx + cw > x + bw - u * 20) { mx = x + u * 22; my += u * 24; }
+      if (my > y + bh - u * 8) return;
+      const cur = i === r.at - 1, done = i < r.at;
+      c.fillStyle = cur ? rgba(GOLD, 0.55) : done ? rgba(GOLD, 0.14) : "rgba(255,255,255,0.04)";
+      c.strokeStyle = rgba(GOLD, cur ? 0.95 : 0.3); c.lineWidth = Math.max(1, u * 0.8);
+      c.beginPath(); c.roundRect(mx, my - u * 9, cw, u * 19, u * 3); c.fill(); c.stroke();
+      c.fillStyle = cur ? "#1a1408" : done ? GOLD : "rgba(226,212,184,0.7)"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(t, mx + cw / 2, my + u * 0.5);
+      const shift = r.keys[i + 1] !== r.keys[i];
+      if (shift) { c.fillStyle = TEAL; c.beginPath(); c.arc(mx + cw - u * 2, my - u * 8, u * 2.6, 0, 6.283); c.fill(); }
+      this.hit({ x: mx, y: my - u * 9, w: cw, h: u * 19, on: () => { r.playing = false; this.replayTo(i + 1); }, title: `Move ${i + 1}`, tip: `${t}${shift ? ": the sentences in force change here" : ""}` });
+      mx += cw + u * 4;
+    });
+  }
+
+  private drawTop(c: C, w: number, topH: number) {
+    const u = app.u;
+    const g = c.createLinearGradient(0, 0, 0, topH);
+    g.addColorStop(0, "rgba(14,16,30,0.95)"); g.addColorStop(1, "rgba(6,7,14,0.92)");
+    c.fillStyle = g; c.fillRect(0, 0, w, topH);
+    c.fillStyle = rgba(GOLD, 0.34); c.fillRect(0, topH - 1, w, Math.max(1, u));
+    c.font = `600 ${u * 16}px ${FONT_DISPLAY}`; c.fillStyle = goldFill(c, u * 21, u * 16); c.textAlign = "left"; c.textBaseline = "middle";
+    let tx = u * 18;
+    for (const ch of "PUZZLE DESIGNER") { c.fillText(ch, tx, u * 21); tx += c.measureText(ch).width + u * 3.2; }
+    const where = `${this.d.id}  ·  ${this.d.name}  ·  ${this.d.w} × ${this.d.h}${this.dirty ? "  ·  unsaved" : this.file ? "  ·  saved" : ""}`;
+    // the buttons, right to left
+    let x = w - u * 14;
+    const right = (label: string, on: () => void, o: { tip?: string; main?: boolean; dim?: boolean; w?: number } = {}) => {
+      c.font = `600 ${u * 11}px ${FONT_DISPLAY}`;
+      const bw = o.w ?? c.measureText(label).width + label.length * u * 1.6 + u * 22;
+      x -= bw;
+      this.btn(c, label, x, u * 14, on, { ...o, w: bw });
+      x -= u * 6;
+    };
+    right("?", () => (this.help = true), { tip: "Every key and what it does (H)", w: u * 30 });
+    right("SOLVE", () => this.solve(), { main: true, tip: "Find the shortest way through, then step through it (S)" });
+    right("PLAY", () => this.play(), { main: true, tip: "Play the room in the game itself. Esc, then Back to the designer, to return (P)" });
+    x -= u * 8;
+    right("REDO", () => this.redo(), { dim: !this.redoStack.length, tip: "Ctrl+Y" });
+    right("UNDO", () => this.undo(), { dim: !this.undoStack.length, tip: "Ctrl+Z" });
+    x -= u * 8;
+    right("COPY TS", () => this.exportTS(), { tip: "The room as TypeScript, for reference (Ctrl+E)" });
+    right("SAVE AS", () => this.save(true), { tip: "Save to a new puzzle file (Ctrl+Shift+S)" });
+    right("SAVE", () => this.save(false), { tip: (this.file ? `Save to ${this.file}` : "Save as a new puzzle file") + " (Ctrl+S)" });
+    right("OPEN", () => this.openFile(), { tip: "Open a puzzle file (Ctrl+O)" });
+    right("DETAILS", () => this.openDetailsSheet(), { tip: "Name, hint, notes, carvings, flags, size, the sun boat's pace (D)" });
+    right("ROOMS", () => { this.persist(); this.mode = "setup"; this.buildList(); }, { tip: "New room, open a room, your drafts (Esc)" });
+    c.font = `italic 500 ${u * 15}px ${FONT_TEXT}`; c.fillStyle = "rgba(127,217,204,0.9)"; c.textAlign = "left"; c.textBaseline = "middle";
+    let s = where;
+    while (c.measureText(s).width > x - u * 30 && s.length > 8) s = s.slice(0, -2);
+    c.fillText(s === where ? s : s + "…", u * 18, u * 42);
+  }
+
+  private drawPalette(c: C, b: Box) {
+    const u = app.u;
+    c.fillStyle = "rgba(8,9,18,0.86)"; c.fillRect(b.x, b.y, b.w, b.h);
+    c.fillStyle = rgba(GOLD, 0.25); c.fillRect(b.x + b.w - 1, b.y, Math.max(1, u), b.h);
+    let x = b.x + u * 14;
+    x += this.btn(c, "PAINT", x, b.y + u * 10, () => (this.tool = "paint"), { on: this.tool === "paint", tip: "Paint with the brush: left button paints, right button erases (B)" }) + u * 6;
+    x += this.btn(c, "SELECT", x, b.y + u * 10, () => (this.tool = "select"), { on: this.tool === "select", tip: "Drag a box of hexes, then Ctrl+C, Ctrl+X, Delete, or F to fill (V)" }) + u * 6;
+    if (this.sel) this.btn(c, "FILL", x, b.y + u * 10, () => this.fillSel(), { tip: "Paint the brush over every chosen hex (F)" });
+    const list = (this.boxes.pal = { x: b.x, y: b.y + u * 86, w: b.w, h: b.h - u * 86 });
+    const shown = this.shownPalette();
+    const cs = u * 54, capH = u * 13, cols = Math.max(1, Math.floor((b.w - u * 24) / cs)), gap = cols > 1 ? (b.w - u * 24 - cols * cs) / (cols - 1) : 0;
+    c.save(); c.beginPath(); c.rect(list.x, list.y, list.w, list.h); c.clip();
+    let y = list.y + u * 4 - this.palScroll;
+    const alien = TIERS[this.d.floor]?.alien ?? 0;
+    for (const g of GROUPS) {
+      const items = shown.filter((e) => e.group === g);
+      if (!items.length) continue;
+      this.label(c, g.toUpperCase(), b.x + u * 14, y + u * 10, rgba("#7fd9cc", 0.85), 10);
+      y += u * 24;
+      items.forEach((e, i) => {
+        const cx = b.x + u * 12 + (i % cols) * (cs + gap), cy = y + Math.floor(i / cols) * (cs + capH + u * 4);
+        if (cy + cs + capH < list.y || cy > list.y + list.h) return;
+        const on = this.brush === e, hov = inBox({ x: cx, y: cy, w: cs, h: cs + capH }, this.px, this.py) && inBox(list, this.px, this.py);
+        c.fillStyle = on ? rgba(GOLD, 0.22) : hov ? rgba(GOLD, 0.1) : "rgba(255,255,255,0.025)";
+        c.strokeStyle = on ? rgba(GOLD, 0.95) : rgba(GOLD, hov ? 0.5 : 0.12); c.lineWidth = Math.max(1, u * (on ? 1.6 : 0.8));
+        c.beginPath(); c.roundRect(cx, cy, cs, cs + capH, u * 4); c.fill(); c.stroke();
+        c.drawImage(iconOf(e, Math.round(cs - u * 6), alien), cx + u * 3, cy + u * 1);
+        c.font = `600 ${u * 8}px ${FONT_DISPLAY}`; c.fillStyle = on ? "#fff3cf" : "rgba(214,200,170,0.8)"; c.textAlign = "center"; c.textBaseline = "middle";
+        const cap = e.label.replace(/ crystal$| torch$| filter$/i, "").toUpperCase();
+        fit(c, cap, cs - u * 4);
+        c.fillText(cap, cx + cs / 2, cy + cs + capH / 2 - u * 2);
+        const top = Math.max(cy, list.y), bot = Math.min(cy + cs + capH, list.y + list.h);
+        if (bot > top) this.hit({ x: cx, y: top, w: cs, h: bot - top, on: () => this.pick(e), title: e.label, tip: e.tip });
+      });
+      y += Math.ceil(items.length / cols) * (cs + capH + u * 4) + u * 8;
+    }
+    if (!shown.length) this.text(c, "Nothing by that name.", b.x + b.w / 2, list.y + u * 40, 16, "rgba(226,212,184,0.6)", true, "center");
+    c.restore();
+    this.palMax = Math.max(0, y + this.palScroll - list.y - list.h + u * 10);
+    this.palScroll = Math.min(this.palScroll, this.palMax);
+  }
+
+  /** Rows for a piece's properties; `set` applies a change (to the brush, or to the room with undo). */
+  private fieldRows(c: C, p: Piece, x: number, y: number, w: number, set: (fn: (q: Piece) => void, merge?: string) => void): number {
+    const u = app.u, rh = u * 30;
+    const row = (name: string, value: string, prev: () => void, next: () => void, click?: () => void, tip?: string, swatch?: string) => {
+      this.label(c, name, x, y + rh / 2, rgba("#cfc2a6", 0.8), 9.5);
+      const vx = x + w * 0.36, vw = w * 0.64;
+      this.btn(c, "◀", vx, y + u * 2, prev, { w: u * 26, size: 9, tip });
+      this.btn(c, "▶", vx + vw - u * 26, y + u * 2, next, { w: u * 26, size: 9, tip });
+      const mid = vx + vw / 2;
+      if (swatch) { c.fillStyle = swatch; c.strokeStyle = "rgba(0,0,0,0.5)"; c.beginPath(); c.arc(vx + u * 40, y + rh / 2, u * 5.5, 0, 6.283); c.fill(); c.stroke(); }
+      c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = click ? "#bff5ee" : "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
+      fit(c, value, vw - u * (swatch ? 84 : 64));
+      c.fillText(value, mid + (swatch ? u * 8 : 0), y + rh / 2);
+      if (click) this.hit({ x: vx + u * 28, y, w: vw - u * 56, h: rh, on: click, tip: tip ?? "Click to choose" });
+      y += rh;
+    };
+    const turn = (by: number) => () => set((q) => { q.dir = (((q.dir + by) % 6) + 6) % 6; }, "dir");
+    for (const f of fieldsFor(p.kind) as FieldId[]) {
+      if (f === "dir") row("FACING", `${DIR_NAMES[p.dir] ?? p.dir}  ${"→↘↙←↖↗"[p.dir] ?? ""}`, turn(-1), turn(1), undefined, "Which way it faces (R; or the wheel over it in the room)");
+      else if (f === "angle") row("ANGLE", `${(p.dir % 6) * 30}°`, turn(-1), turn(1), undefined, "The mirror's line, in 30° steps (R; or the wheel over it in the room)");
+      else if (f === "color") {
+        const cs = colorsFor(p.kind), i = Math.max(0, cs.indexOf(p.color ?? ""));
+        const to = (by: number) => () => set((q) => { q.color = cs[(((i + by) % cs.length) + cs.length) % cs.length] || undefined; }, "color");
+        const v = p.color ?? "";
+        row("COLOUR", v ? (p.kind === "crystal" && VERB[v] ? `${v} · ${VERB[v]}` : v) : "none", to(-1), to(1), undefined, "Its colour (C)", v ? BEAM[v] ?? "#999" : undefined);
+      } else if (f === "word") {
+        const i = Math.max(0, WORDS.indexOf(p.word ?? ""));
+        const to = (by: number) => () => set((q) => { q.word = WORDS[(((i + by) % WORDS.length) + WORDS.length) % WORDS.length]; }, "word");
+        row("WORD", p.word ?? "?", to(-1), to(1), () => openPicker("Tablet word", WORDS, p.word ?? "", (v) => set((q) => { q.word = v; }), () => app.canvas.focus()), "Click to choose from every word");
+      } else if (f === "name") {
+        const i = NAMES.indexOf(p.word ?? "");
+        const to = (by: number) => () => set((q) => { q.word = NAMES[((((i < 0 ? 0 : i) + by) % NAMES.length) + NAMES.length) % NAMES.length]; }, "name");
+        const partner = p.kind === "plate" ? "gate" : p.kind === "gate" ? "plate" : p.kind;
+        row("NAME", p.word ?? "(none)", to(-1), to(1), () => openPrompt("Name", `A ${kindLabel(p.kind).toLowerCase()} works with the ${partner} of the same name. Letters and digits.`, p.word ?? "", (v) => {
+          if (v && !/^[A-Za-z0-9]+$/.test(v)) return "Letters and digits only.";
+          set((q) => { q.word = v || undefined; });
+          return null;
+        }, () => app.canvas.focus()), "Click to type any name");
+      } else if (f === "rail") {
+        const i = p.rail === undefined ? 0 : (p.rail % 3) + 1;
+        const to = (by: number) => () => set((q) => { const n = (((i + by) % 4) + 4) % 4; q.rail = n === 0 ? undefined : n - 1; }, "rail");
+        row("RAIL", RAIL_NAMES[i], to(-1), to(1), undefined, "A mirror on a rail slides along this line when pushed");
+      } else {
+        const on = !!p[f];
+        this.label(c, f.toUpperCase(), x, y + rh / 2, rgba("#cfc2a6", 0.8), 9.5);
+        const tips: Record<string, string> = { socket: "Held fast in a socket: it cannot be pushed", pivot: "Turns 30° when pushed", asleep: "Speaks only while plain light falls on it", burning: "Lit: hot, and it glows", watch: "Turns one notch a turn toward whatever is I" };
+        this.btn(c, on ? "ON" : "OFF", x + w * 0.36, y + u * 2, () => set((q) => { q[f] = !on || undefined; }), { w: w * 0.64, on, size: 10, tip: tips[f] });
+        y += rh;
+      }
+    }
+    return y;
+  }
+
+  private drawInspector(c: C, b: Box, now: number) {
+    const u = app.u;
+    c.fillStyle = "rgba(8,9,18,0.86)"; c.fillRect(b.x, b.y, b.w, b.h);
+    c.fillStyle = rgba(GOLD, 0.25); c.fillRect(b.x, b.y, Math.max(1, u), b.h);
+    this.boxes.ins = b;
+    c.save(); c.beginPath(); c.rect(b.x, b.y, b.w, b.h); c.clip();
+    const x = b.x + u * 16, w = b.w - u * 32;
+    let y = b.y + u * 14 - this.insScroll;
+    const alien = TIERS[this.d.floor]?.alien ?? 0;
+    const ch = u * 24;
+    const key = (q: { noun: string; color: string; obj: string }) => `${q.noun} ${q.color} ${q.obj}`;
+    const clauseRow = (q: ReturnType<typeof inForce>[number], alpha = 1, mark = "") => {
+      drawClause(c, q, x + clauseWidth(ch) / 2 + u * 2, y + ch / 2, ch, now, { carved: q.carved, blank: false, alpha });
+      this.text(c, mark || `${q.noun} ${VERB[q.color] ?? q.color} ${q.obj}`, x + clauseWidth(ch) + u * 10, y + ch / 2, 13, mark ? TEAL : "rgba(226,212,184,0.7)", !mark);
+      y += ch + u * 6;
+    };
+
+    // the art preview: any floor's stone, at any time
+    this.label(c, "ART (PREVIEW)", x, y + u * 14, rgba("#cfc2a6", 0.8), 9.5);
+    const ax = x + w * 0.36, aw = w * 0.64;
+    this.btn(c, "◀", ax, y, () => this.setArt(this.d.floor - 1), { w: u * 26, size: 9, tip: "Show the room in the floor below's art (Q). A preview only: placement is decided later." });
+    this.btn(c, "▶", ax + aw - u * 26, y, () => this.setArt(this.d.floor + 1), { w: u * 26, size: 9, tip: "Show the room in the floor above's art (E). A preview only: placement is decided later." });
+    c.font = `600 ${u * 11}px ${FONT_DISPLAY}`; c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
+    const an = artName(this.d.floor).toUpperCase(); fit(c, an, aw - u * 60); c.fillText(an, ax + aw / 2, y + u * 14);
+    y += u * 40;
+
+    if (this.replay) {
+      // the sentences at this step: what came, what went
+      const r = this.replay, s = r.states[r.at], prev = r.at ? r.states[r.at - 1] : null;
+      this.label(c, r.at ? `IN FORCE AFTER MOVE ${r.at}` : "IN FORCE AT THE START", x, y, rgba(GOLD, 0.95), 11);
+      y += u * 24;
+      const was = new Set(prev ? inForce(prev).map(key) : []), here = inForce(s);
+      if (!here.length) { this.text(c, "No sentence holds.", x, y, 15, "rgba(226,212,184,0.6)"); y += u * 24; }
+      for (const q of here) clauseRow(q, 1, prev && !was.has(key(q)) ? `NEW: ${q.noun} ${VERB[q.color] ?? q.color} ${q.obj}` : "");
+      const gone = prev ? inForce(prev).filter((q) => !here.some((n) => key(n) === key(q))) : [];
+      if (gone.length) {
+        y += u * 6; this.label(c, "BROKEN BY THIS MOVE", x, y, "#ff9a80", 9.5); y += u * 20;
+        for (const q of gone) clauseRow(q, 0.45);
+      }
+      if (r.at > 0) { y += u * 8; this.text(c, `Move ${r.at}: ${moveName(r.moves[r.at - 1])}`, x, y, 16); y += u * 22; }
+      if (s.won) { this.label(c, "THE WAY OPENS", x, y + u * 6, GOLD, 11); y += u * 26; }
+    } else {
+      // the brush
+      this.label(c, "BRUSH", x, y, rgba(GOLD, 0.95), 11);
+      y += u * 16;
+      const big = u * 62;
+      c.fillStyle = "rgba(255,255,255,0.03)"; c.beginPath(); c.roundRect(x, y, big, big, u * 4); c.fill();
+      c.drawImage(iconOf(this.brush, Math.round(big - u * 4), alien, this.brushPiece ?? undefined), x + u * 2, y + u * 2);
+      c.font = `600 ${u * 13}px ${FONT_DISPLAY}`; c.fillStyle = "#fff3cf"; c.textAlign = "left"; c.textBaseline = "middle";
+      const nm = this.brush.label.toUpperCase(); fit(c, nm, w - big - u * 12); c.fillText(nm, x + big + u * 12, y + u * 10);
+      body(c, u, 14, true); c.fillStyle = "rgba(226,212,184,0.72)";
+      wrapLines(c, this.brush.tip, w - big - u * 12).slice(0, 3).forEach((l, i) => c.fillText(l, x + big + u * 12, y + u * 30 + i * u * 16));
+      y += big + u * 10;
+      if (this.brushPiece) y = this.fieldRows(c, this.brushPiece, x, y, w, (fn) => fn(this.brushPiece!)) + u * 6;
+
+      // the hex in focus
+      c.fillStyle = rgba(GOLD, 0.2); c.fillRect(x, y + u * 4, w, Math.max(1, u * 0.8)); y += u * 20;
+      const f = this.fhex && this.cell(this.fhex.x, this.fhex.y) ? this.fhex : null;
+      if (!f) { this.label(c, "HEX", x, y, rgba(GOLD, 0.95), 11); y += u * 22; this.text(c, "Click a hex to see what stands on it.", x, y, 15, "rgba(226,212,184,0.6)"); y += u * 26; }
+      else {
+        const cell = this.cell(f.x, f.y)!;
+        this.label(c, `HEX ${f.x},${f.y}`, x, y, rgba(GOLD, 0.95), 11);
+        y += u * 18;
+        const tiles: Tile[] = ["wall", "floor", "grille", "lintel", "void"], ti = tiles.indexOf(cell.tile);
+        const setTile = (by: number) => () => this.edit((d) => { const c2 = d.cells[f.y][f.x]; c2.tile = tiles[(ti + by + 5) % 5]; if (c2.tile === "void") c2.items = []; });
+        this.label(c, "TILE", x, y + u * 15, rgba("#cfc2a6", 0.8), 9.5);
+        this.btn(c, "◀", x + w * 0.36, y + u * 2, setTile(-1), { w: u * 26, size: 9 });
+        this.btn(c, "▶", x + w - u * 26, y + u * 2, setTile(1), { w: u * 26, size: 9 });
+        c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(PALETTE.find((e) => e.tile === cell.tile)!.label.toUpperCase(), x + w * 0.68, y + u * 15);
+        y += u * 34;
+        const inl = this.d.carved.find((s) => s.endsWith(` @${f.x},${f.y}`));
+        if (inl) { this.text(c, `Inlay: ${inl.replace(/ @.*/, "")}`, x, y, 15, "#f6dca8"); this.hit({ x, y: y - u * 10, w, h: u * 20, on: () => this.inlayAt(f.x, f.y), tip: "Change or remove this inlay" }); y += u * 22; }
+        const ri = this.d.rail.findIndex(([a, bb]) => a === f.x && bb === f.y);
+        if (ri >= 0) { this.text(c, `On the sun boat's rail: hex ${ri + 1} of ${this.d.rail.length}`, x, y, 15, "#f6dca8"); y += u * 22; }
+        if (!cell.items.length) { this.text(c, "Nothing stands here.", x, y + u * 4, 15, "rgba(226,212,184,0.6)"); y += u * 26; }
+        // the stack, top first
+        for (let k = cell.items.length - 1; k >= 0; k--) {
+          const p = cell.items[k], on = k === this.focusItem, rh = u * 38;
+          c.fillStyle = on ? rgba(GOLD, 0.14) : "rgba(255,255,255,0.03)"; c.strokeStyle = rgba(GOLD, on ? 0.7 : 0.15); c.lineWidth = Math.max(1, u * 0.8);
+          c.beginPath(); c.roundRect(x, y, w, rh, u * 3); c.fill(); c.stroke();
+          const e = this.entryFor(p) ?? this.brush;
+          c.drawImage(iconOf(e, Math.round(rh - u * 4), alien, p), x + u * 2, y + u * 2);
+          c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = on ? "#fff3cf" : "#e3d6b8"; c.textAlign = "left"; c.textBaseline = "middle";
+          const desc = this.describe(p).toUpperCase(); fit(c, desc, w - rh - u * 96); c.fillText(desc, x + rh + u * 4, y + rh / 2);
+          this.hit({ x, y, w: w - u * 92, h: rh, on: () => (this.focusItem = k), tip: "Show its properties" });
+          const bx = x + w - u * 88;
+          this.btn(c, "▲", bx, y + u * 7, () => this.edit((d) => { const it = d.cells[f.y][f.x].items; if (k < it.length - 1) { [it[k], it[k + 1]] = [it[k + 1], it[k]]; this.focusItem = k + 1; } }), { w: u * 26, size: 8, dim: k === cell.items.length - 1, tip: "Up the stack" });
+          this.btn(c, "▼", bx + u * 29, y + u * 7, () => this.edit((d) => { const it = d.cells[f.y][f.x].items; if (k > 0) { [it[k], it[k - 1]] = [it[k - 1], it[k]]; this.focusItem = k - 1; } }), { w: u * 26, size: 8, dim: k === 0, tip: "Down the stack" });
+          this.btn(c, "×", bx + u * 58, y + u * 7, () => this.edit((d) => { d.cells[f.y][f.x].items.splice(k, 1); this.focusItem = d.cells[f.y][f.x].items.length - 1; }), { w: u * 26, size: 9, tip: "Remove (Delete)" });
+          y += rh + u * 4;
+        }
+        const sel = cell.items[this.focusItem];
+        if (sel) {
+          y += u * 4;
+          const k = this.focusItem;
+          y = this.fieldRows(c, sel, x, y, w, (fn, merge) => this.edit((d) => { const p = d.cells[f.y][f.x].items[k]; fn(p); p.raw = undefined; }, merge ? `${merge}${f.x},${f.y},${k}` : undefined));
+        }
+      }
+      // the sentences in force as the room stands
+      y += u * 10;
+      c.fillStyle = rgba(GOLD, 0.2); c.fillRect(x, y, w, Math.max(1, u * 0.8)); y += u * 18;
+      this.label(c, "IN FORCE", x, y, rgba(GOLD, 0.95), 11); y += u * 22;
+      const list = this.s ? inForce(this.s) : [];
+      if (!list.length) { this.text(c, "No sentence holds.", x, y, 15, "rgba(226,212,184,0.6)"); y += u * 24; }
+      for (const q of list) clauseRow(q);
+    }
+    c.restore();
+    this.insMax = Math.max(0, y + this.insScroll - b.y - b.h + u * 20);
+    this.insScroll = Math.min(this.insScroll, this.insMax);
+  }
+
+  private drawBottom(c: C, w: number, h: number, botH: number) {
+    const u = app.u, y = h - botH;
+    c.fillStyle = "rgba(6,7,14,0.92)"; c.fillRect(0, y, w, botH);
+    c.fillStyle = rgba(GOLD, 0.25); c.fillRect(0, y, w, Math.max(1, u));
+    const at = this.hoverHex ?? (this.kbCursor ? this.fhex : null);
+    let s: string;
+    const cell = at ? this.cell(at.x, at.y) : null;
+    if (at && cell) s = `Hex ${at.x},${at.y}  ·  ${PALETTE.find((e) => e.tile === cell.tile)!.label}${cell.items.length ? "  ·  " + cell.items.map((p) => kindLabel(p.kind) + (p.word ? " " + p.word : "")).join(" + ") : ""}`;
+    else s = this.savedPath ? `Saved: ${this.savedPath}` : this.tool === "select" ? "Select: drag a box of hexes." : `Brush: ${this.brushName()}`;
+    body(c, u, 15, true);
+    while (c.measureText(s).width > w * 0.36 && s.length > 8) s = s.slice(0, -2);
+    this.text(c, s, u * 16, y + botH / 2, 15, "rgba(226,212,184,0.8)");
+    const errs = this.probs.filter((p) => p.level === "error").length, warns = this.probs.length - errs;
+    if (this.d.solve?.moves) this.text(c, `Solved: ${this.d.solve.moves} moves, richness ${this.d.solve.richness}`, w * 0.47, y + botH / 2, 15, "#bff5ee", true, "center");
+    else if (errs || warns) this.text(c, `${errs ? errs + " problem" + (errs > 1 ? "s" : "") : ""}${errs && warns ? "  ·  " : ""}${warns ? warns + " to check" : ""}`, w * 0.47, y + botH / 2, 15, errs ? "#ff9a80" : "#ffc060", true, "center");
+    keyHints(c, u, w - u * 16, y + botH / 2, this.replay ? [["◀ ▶", "Step"], ["SPACE", "Play"], ["ESC", "Edit"]] : [["R", "Turn"], ["Q E", "Art"], ["CTRL Z", "Undo"], ["P", "Play"], ["S", "Solve"], ["H", "Help"]], 1, w * 0.36);
+  }
+
+  private drawToast(c: C, w: number, h: number, now: number) {
+    const t = this.toastMsg;
+    if (!t) return;
+    const life = t.long ? 8 : 3.6, age = now - t.at;
+    if (age > life) { this.toastMsg = null; return; }
+    const u = app.u, a = Math.min(1, age * 6, (life - age) * 2);
+    body(c, u, 17, true);
+    const lines = wrapLines(c, t.text, Math.min(w * 0.6, u * 760));
+    const bw = Math.max(...lines.map((l) => c.measureText(l).width)) + u * 44, bh = lines.length * u * 22 + u * 20, x = (w - bw) / 2, y = this.mode === "edit" ? u * 78 : h - u * 110 - bh;
+    c.globalAlpha = a;
+    panel(c, x, y, bw, bh, u);
+    body(c, u, 17, true);
+    c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
+    lines.forEach((l, i) => c.fillText(l, w / 2, y + u * 21 + i * u * 22));
+    c.globalAlpha = 1;
+  }
+
+  private drawTip(c: C, w: number, h: number, now: number) {
+    if (this.help || sheetOpen()) return;
+    const hit = [...this.hits].reverse().find((k) => this.px >= k.x && this.py >= k.y && this.px < k.x + k.w && this.py < k.y + k.h);
+    if (hit !== this.hoverTip) { this.hoverTip = hit ?? null; this.hoverAt = now; }
+    if (!hit?.tip || now - this.hoverAt < 0.45) return;
+    const u = app.u, maxW = u * 300;
+    body(c, u, 15, true);
+    const lines = wrapLines(c, hit.tip, maxW);
+    const title = hit.title && hit.title.length > 2 ? hit.title.toUpperCase() : "";
+    c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`;
+    const tw = title ? c.measureText(title).width + title.length * u * 2.2 : 0;
+    body(c, u, 15, true);
+    const bw = Math.max(tw, ...lines.map((l) => c.measureText(l).width)) + u * 26, bh = lines.length * u * 19 + u * (title ? 38 : 18);
+    let x = this.px + u * 16, y = this.py + u * 20;
+    if (x + bw > w - u * 8) x = this.px - bw - u * 10;
+    if (y + bh > h - u * 8) y = this.py - bh - u * 10;
+    panel(c, x, y, bw, bh, u, 0.97);
+    let ly = y + u * 18;
+    if (title) { this.label(c, title, x + u * 13, ly, rgba(GOLD, 0.95), 10.5); ly += u * 21; }
+    body(c, u, 15, true); c.fillStyle = "#e9dcc0"; c.textAlign = "left"; c.textBaseline = "middle";
+    lines.forEach((l, i) => c.fillText(l, x + u * 13, ly + i * u * 19));
+  }
+
+  private drawHelp(c: C, w: number, h: number) {
+    const u = app.u;
+    c.fillStyle = "rgba(4,5,10,0.8)"; c.fillRect(0, 0, w, h);
+    const bw = Math.min(w - u * 60, u * 1000), bh = Math.min(h - u * 40, u * 680), x = (w - bw) / 2, y = (h - bh) / 2;
+    panel(c, x, y, bw, bh, u);
+    c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${u * 22}px ${FONT_DISPLAY}`; c.fillStyle = goldFill(c, y + u * 40, u * 22);
+    spaced(c, "THE DESIGNER'S KEYS", x + bw / 2, y + u * 40, u * 6);
+    ornament(c, x + bw / 2, y + u * 66, u * 160, u);
+    const cols: [string, [string, string][]][][] = [[
+      ["Painting", [["Left button", "Paint the brush (drag to paint many)"], ["Right button", "Remove the top piece; a bare hex turns to wall"], ["Alt+click, middle, I", "Pick up what is on a hex as the brush"], ["Wheel over a piece", "Turn it"], ["R  ·  Shift+R", "Turn the brush"], ["C  ·  Shift+C", "The brush's next colour"], ["[  ·  ]", "Previous / next thing in the palette"], ["/", "Search the palette"]]],
+      ["Choosing hexes", [["B  ·  V", "Paint tool  ·  select tool (drag a box)"], ["Ctrl+C  ·  Ctrl+X", "Copy  ·  cut the box"], ["Ctrl+V", "Paste: click where its corner goes"], ["F", "Fill the box with the brush"], ["Delete", "Clear the box, or the chosen piece"], ["Ctrl+A", "Choose the whole room"]]],
+    ], [
+      ["The room", [["Arrows, Enter", "Move the cursor, paint there"], ["Q  ·  E", "Art preview: the floor below / above"], ["D", "Details: name, hint, notes, carvings, size"], ["Ctrl+Z  ·  Ctrl+Y", "Undo  ·  redo"], ["Ctrl+S", "Save the puzzle file (Shift: save as)"], ["Ctrl+O", "Open a puzzle file (or drop one on the window)"], ["Ctrl+E", "Copy as TypeScript"], ["Esc", "Back to the list of rooms"]]],
+      ["Testing", [["P", "Play the room (Esc there, then Back to the designer)"], ["S  ·  Ctrl+Enter", "Solve: find the shortest way"], ["◀ ▶  ·  LB RB", "Step back and on through the solution"], ["Space  ·  A", "Play / pause the solution"], ["Home  ·  End", "Start / end of the solution"], ["Controller", "Stick moves, A paints, Y erases, B backs out"]]],
+    ]];
+    cols.forEach((col, ci) => {
+      let ly = y + u * 100;
+      const cx = x + u * 34 + ci * (bw / 2);
+      for (const [head, rows] of col) {
+        this.label(c, head.toUpperCase(), cx, ly, rgba("#7fd9cc", 0.9), 11);
+        ly += u * 26;
+        for (const [k, v] of rows) {
+          c.font = `700 ${u * 11}px ${FONT_MONO}`; c.fillStyle = GOLD; c.textAlign = "left"; c.textBaseline = "middle";
+          c.fillText(k, cx, ly);
+          body(c, u, 15, false); c.fillStyle = "#e9dcc0"; fit(c, v, bw / 2 - u * 230); c.fillText(v, cx + u * 180, ly);
+          ly += u * 21;
+        }
+        ly += u * 14;
+      }
+    });
+    this.text(c, "Click or press any key to close.", x + bw / 2, y + bh - u * 24, 15, "rgba(226,212,184,0.6)", true, "center");
+  }
+}

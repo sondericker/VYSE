@@ -8,7 +8,10 @@ export type Kind =
   // the desert's own
   | "cobra" | "viper" | "scarab" | "ants" | "centipede" | "scorpion" | "spider" | "cricket" | "agama" | "gecko" | "fly"
   // the ship's
-  | "skitter" | "triskel" | "eelpede" | "hexlizard" | "larva" | "blinker" | "drone" | "nanites" | "floater";
+  | "skitter" | "triskel" | "eelpede" | "hexlizard" | "larva" | "blinker" | "drone" | "nanites" | "floater"
+  // the newer kin (see kin.ts): the desert's, then the ship's
+  | "mantis" | "antlion" | "solifuge" | "millipede" | "bat" | "toad" | "silverfish"
+  | "nutcrab" | "prismite" | "reeler";
 
 /** Where a creature lives: on the floor, on top of (or up the face of) a wall, or in the air. */
 export const enum Layer { Floor = 0, Wall = 1, Air = 2 }
@@ -59,7 +62,21 @@ export interface Bug {
   pal: Pal;
   legs: number;                                  // for the odd ones: how many legs, how many eyes
   eyes: number;
+  /** a machine run down, 0..1 (ecology.ts: a drone standing dead) */
+  off?: number;
+  act: number; actT: number; actL: number;       // what it is doing while it rests (an Act), the time left of it (below 0: until the next), and how long it lasts
 }
+
+/** The little things a creature does while it waits: each kind has its own few (see kin.ts, ACTS). 0 is nothing. */
+export const enum Act {
+  None = 0, Lift, Taste, Yawn, Lure, Settle, Lost, Groom, Feel, Ripple, Tail, Dig, Sway, Drum, Crouch, Clean, Kick, Turn,
+  Lash, Flatten, Snap, Stalk, Chirp, Shed, Lamps, Spin, Squat, Rise, Rear, Pulse, Frill, Eyes, Dim, Wink, Stretch, Squash,
+  Scan, Calib, Strike, Threat, Peer, Jaws, Flick, Palps, Shiver, Flit, Throat, Blink, Peek, Tap, Polish, Ring, Fold, Reel, Anchor,
+}
+/** How far through its act it is, 0..1 (0 if it is doing nothing). */
+export const actP = (b: Bug) => (b.act ? Math.max(0, Math.min(1, 1 - b.actT / b.actL)) : 0);
+/** An act's strength: 1 through the middle of it, easing in and out over the first and last `e` of it. */
+export const actE = (b: Bug, which: number, e = 0.15) => { if (b.act !== which) return 0; const p = actP(b); return Math.min(1, p / e, (1 - p) / e); };
 
 /** How the world is drawn just now: world units per pixel (for hairlines), how far "up" goes on screen. */
 export const K = { px: 0.01, up: 1, now: 0, /** the alpha a creature is drawn at (less as it slips into its crack) */ ga: 1 };

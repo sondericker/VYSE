@@ -11,6 +11,7 @@ import { save } from "../save";
 import { C, wrapLines } from "./common";
 import { t, tk, upper, lang } from "../i18n";
 import { BECOMES_NOTE, CLASHES, COLOURS, EFFECTS, HOW_A_BEAM_READS, ORDER_HEAD, RuleRow, SENTENCES, STACK, STEP, STEP_HEAD } from "./rules-data";
+import { devNotebook, isDevBuild } from "../devmode";
 
 const INK = "#33210d", inkA = (a: number) => `rgba(60,38,14,${a})`;
 /** The verbs' colours, deepened to read as ink on paper. */
@@ -33,7 +34,7 @@ const HEAD = {
 };
 
 /** ?rules=all shows every row filled in: for screenshots and checks. */
-const showAll = () => typeof location !== "undefined" && new URLSearchParams(location.search).get("rules") === "all";
+const showAll = () => devNotebook() || (typeof location !== "undefined" && isDevBuild() && new URLSearchParams(location.search).get("rules") === "all");
 const seen = (r: RuleRow) => showAll() || r.rooms.length === 0 || r.rooms.some((id) => id in save.solved);
 /** The row a slot shows: the first of its candidates the player has seen, if any. */
 const chosen = (slot: RuleRow[]) => slot.find(seen);
@@ -164,6 +165,8 @@ function iconEnt(tok: string): Ent | null {
     case "plate-held": return e("plate");
     case "vyse-asleep": return e("vyse");
     case "mirror": return e("mirror", { dir: 1 });
+    case "coal-out": return e("coal", { out: true });
+    case "eye-watch": return e("eye", { watch: true });
   }
   if (k === "torch") return e("torch", { color: (v ?? "red") as Color });
   return e(k as Kind);

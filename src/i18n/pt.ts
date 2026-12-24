@@ -225,7 +225,7 @@ const table: Table = {
   "Not yet seen at work": "Ainda não visto em ação",
   "I call it…": "Eu o chamo de…",
   "Nothing yet to record.": "Nada a registrar ainda.",
-  "first met with in {room}": "encontrado pela primeira vez na câmara {room}",
+  "first found in {room}": "encontrado pela primeira vez na câmara {room}",
 
   // ---------------------------------------------------------------- in a chamber
   "Wait": "Esperar",

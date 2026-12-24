@@ -7,6 +7,7 @@ import { Color, GLYPH, Kind, NOUN_KIND, Q, SIGNS, Sign, isSign } from "../core/w
 import { BEAM, BEAM_RGB, FONT_HIERO, rgba } from "./theme";
 import { aid, colorMark } from "./colorAid";
 import { C, Look, OUT, RGB, TAU, drawFlame, glint, glow, hash, outline, rr, shadow } from "./sprites";
+import { aten } from "./deeper";
 
 /**
  * What the room being drawn tells its pieces: how far up the pyramid it is (0..1, as a tier's `alien`), and where
@@ -69,8 +70,12 @@ const VYSE: Record<string, [RGB, RGB]> = Object.fromEntries(Object.entries({
   hat: ["#2b2430", "#3c3939"], hatL: ["#5b4f66", "#5a5656"], band: ["#d8a13c", "#79736a"], trou: ["#e6d6ab", "#948c7f"], hair: ["#9a5a2c", "#7a716a"], hairL: ["#cf8a4c", "#958b81"],
   scarf: ["#2f9c98", "#6a7270"], scarfD: ["#1c6166", "#4b5251"], shirt: ["#fff6e2", "#a59d92"], brass: ["#f7cf6b", "#8d857a"], boot: ["#3a241a", "#332f2d"],
 }).map(([k, [a, b]]) => [k, [parse(a), parse(b)]]));
-const enum Act { None, Look, Watch, Hat, Brow, Whisker, Glare }
+const enum Act { None, Look, Watch, Hat, Brow, Whisker, Glare, Shift, Peer, Torch, Shiver, Swat, Yawn, Sneeze, Doze }
 const IDLE = [Act.Look, Act.Watch, Act.Look, Act.Hat, Act.Whisker, Act.Look, Act.Brow];
+// ---- idle business chosen by Ambient (ambient.ts runIdle): the name it sends in Look.idle
+const ACTS: Record<string, Act> = { look: Act.Look, watch: Act.Watch, hat: Act.Hat, brow: Act.Brow, whisker: Act.Whisker, shift: Act.Shift, peer: Act.Peer, torch: Act.Torch, shiver: Act.Shiver, swat: Act.Swat, yawn: Act.Yawn, sneeze: Act.Sneeze, doze: Act.Doze };
+/** What he can still do with his back to us; anything else becomes a look round. */
+const BACK_OK = new Set([Act.Look, Act.Hat, Act.Shift, Act.Torch, Act.Swat, Act.Shiver, Act.Doze, Act.Yawn]);
 
 /** Colonel Howard Vyse, 1837: top hat, frock coat, side whiskers, a scarf that lags behind him, a torch. */
 // the gaits: strut (most), prance, the high kick, a stiff march, a skip, a sneak, a torch flourish, a tip of the hat
@@ -100,13 +105,29 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   // what he does when nobody asks anything of him
   let act = Act.None, k = 0, u = 0;
   const st = L.still ?? t + e.id * 1.7;
-  if (w > 0.9 && !m && !push && !bump && st > 2.2) {
+  let len = 3.1;
+  if (L.idle !== undefined) {
+    // ---- idle: Ambient picks what and when; a key press clears it at once, so he is never slow to answer
+    if (L.idle && w > 0.9 && !m && !push && !bump) {
+      act = ACTS[L.idle] ?? Act.None; u = L.idleU ?? 0; len = L.idleLen ?? 3.1;
+      if (back && !BACK_OK.has(act)) act = Act.Look;
+      k = ease(0, act === Act.Swat || act === Act.Sneeze ? 0.15 : 0.35, u) * (1 - ease(len - 0.4, len, u));
+    }
+  } else if (w > 0.9 && !m && !push && !bump && st > 2.2) {
     const q = (st - 2.2) / 5.6, n = Math.floor(q); u = (q - n) * 5.6; act = IDLE[(n + e.id) % IDLE.length];
     if (back && act !== Act.Look && act !== Act.Hat) act = Act.Look;
     k = ease(0, 0.35, u) * (1 - ease(2.7, 3.1, u));
   }
   if ((L.glare ?? 0) > 0.05 && !push && !back) { act = Act.Glare; k = ease(0, 1, L.glare!); }
   const A = (a: Act) => (act === a ? k : 0);
+  // ---- idle poses chosen by Ambient (see ACTS): each a curve over u, the seconds into it
+  const pd = (L.peer ?? 0) * s; // + the crystal is ahead of him, - behind
+  const dzDroop = act === Act.Doze ? ease(0.2, 2.4, u) * (1 - ease(len - 0.8, len - 0.65, u)) : 0;
+  const dzNod = act === Act.Doze ? dzDroop * 0.2 + (u < len - 0.8 ? Math.max(0, Math.sin((u - 2.4) * 3.1)) * 0.06 * ease(2.4, 2.8, u) : 0) : 0;
+  const dzJerk = act === Act.Doze ? Math.sin(clamp((u - (len - 0.8)) / 0.5) * Math.PI) : 0; // and he wakes with a start
+  const snz = act === Act.Sneeze ? (u < 1 ? -0.16 * ease(0.1, 1, u) : lerp(-0.16, 0.22, ease(1, 1.07, u)) * (1 - ease(1.2, 2.1, u))) : 0;
+  const snBurst = act === Act.Sneeze ? Math.sin(clamp((u - 1) / 0.45) * Math.PI) : 0;
+  const swing = act === Act.Swat ? u * 15 : 0, yo = act === Act.Yawn ? Math.sin(clamp((u - 0.2) / (len - 0.6)) * Math.PI) : 0, shv = A(Act.Shiver);
   // his gait: every step is his own, drawn at random when he sets off for a new hex, and he tries not to repeat
   // himself: no gait twice running, and the rarer ones not again within a few steps. Mostly a jaunty strut, now and
   // then a high prance, once in a while a ministerial high kick
@@ -127,8 +148,9 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     + walking * Math.abs(Math.sin(m * TAU)) * 0.018 * prance + kick * 0.03 + heel * Math.max(0, Math.sin(after * 22)) * 0.022;
   const stride = Math.sin(m * TAU), br = Math.sin(t * (w > 0.5 ? 2.1 : 0.9)) * 0.007, sink = (1 - w) * 0.05 + push * 0.03 + land * 0.05 + sneak * Math.sin(m * Math.PI) * 0.05;
   const sway = walking * (stride * 0.045 * prance - kick * 0.18);
-  const lean = push * 0.2 + m * (1 - m) * 0.3 * (1 - silly) * (1 - march) * (1 + sneak) - bump * 0.24 - A(Act.Glare) * 0.08 + (1 - w) * 0.05 + sway - settle * 0.07;
-  const glance = act === Act.Look ? k * (u < 1.5 ? -1 : 0.6) : act === Act.Glare ? -0.4 * k : 0;
+  const lean = push * 0.2 + m * (1 - m) * 0.3 * (1 - silly) * (1 - march) * (1 + sneak) - bump * 0.24 - A(Act.Glare) * 0.08 + (1 - w) * 0.05 + sway - settle * 0.07
+    + A(Act.Shift) * 0.05 * Math.sin(u * 2.3) + A(Act.Peer) * 0.08 * Math.sign(pd || 1) + shv * Math.sin(t * 52) * 0.012 + snBurst * 0.07 + A(Act.Swat) * Math.sin(swing * 0.7) * 0.035 + dzDroop * 0.035;
+  const glance = act === Act.Look ? k * (u < 1.5 ? -1 : 0.6) : act === Act.Glare ? -0.4 * k : act === Act.Peer ? k * (pd >= 0 ? 0.9 : -1) : act === Act.Torch ? k * Math.sin(u * 1.9) * 0.9 : 0;
   shadow(c, x, y + T * 0.015, T, 0.27 - hop * 0.8, 0.36);
   if (w > 0.5) glow(c, x + s * T * 0.27, y - T * 0.2, T * 0.75, [255, 176, 82], 0.3 + 0.04 * Math.sin(t * 13) + 0.03 * Math.sin(t * 7.3));
   unit(c, x, y - hop * T, T, s, () => {
@@ -149,16 +171,21 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       c.fillStyle = col("hairL", 0.35); c.fillRect(-0.026, -0.044, 0.014, 0.05); c.restore();
     }
     c.translate(0, 0.33); c.rotate(lean); c.translate(0, -0.33 + sink);
-    const H = { x: 0.012 + (prof ? 0.012 : 0) + A(Act.Watch) * 0.012 + (1 - w) * 0.02, y: -0.2 - br * 1.4 + A(Act.Watch) * 0.014 + (1 - w) * 0.035 + land * 0.02, r: A(Act.Watch) * 0.16 + (1 - w) * 0.3 + glance * -0.05 - bump * 0.12 - A(Act.Whisker) * 0.08 - walking * 0.06 - kick * 0.1 };
+    const H = { x: 0.012 + (prof ? 0.012 : 0) + A(Act.Watch) * 0.012 + (1 - w) * 0.02, y: -0.2 - br * 1.4 + A(Act.Watch) * 0.014 + (1 - w) * 0.035 + land * 0.02 + shv * 0.014 - yo * 0.01, r: A(Act.Watch) * 0.16 + (1 - w) * 0.3 + glance * -0.05 - bump * 0.12 - A(Act.Whisker) * 0.08 - walking * 0.06 - kick * 0.1
+      - yo * 0.14 + dzNod - dzJerk * 0.1 + snz + A(Act.Swat) * Math.sin(u * 17) * 0.07 + shv * Math.sin(t * 61) * 0.025 - A(Act.Torch) * 0.05 + A(Act.Peer) * 0.05 };
     // where the hands are: the torch hand in front, the free hand wherever it is wanted
-    const th = { x: lerp(0.262, 0.275, push) + bump * 0.05 - flourish * 0.05, y: lerp(0.045, -0.1, push) + br - bump * 0.08 + (1 - w) * 0.13 + Math.abs(stride) * -0.012 - flourish * 0.13 - bob2 * 0.06 + march * stride * 0.02 };
+    let th = { x: lerp(0.262, 0.275, push) + bump * 0.05 - flourish * 0.05, y: lerp(0.045, -0.1, push) + br - bump * 0.08 + (1 - w) * 0.13 + Math.abs(stride) * -0.012 - flourish * 0.13 - bob2 * 0.06 + march * stride * 0.02 };
+    // idle: the torch held up high to see by; drooping as he dozes; bobbing as he flails; held in close when cold
+    th = { x: lerp(th.x, 0.2, A(Act.Torch)), y: lerp(th.y, -0.24, A(Act.Torch)) + dzDroop * 0.07 + A(Act.Swat) * Math.sin(swing + 1) * 0.03 + shv * 0.02 };
     // the free arm swings with the strut and flicks its wrist at the top of the swing; a high kick flings it up and back
     let fh = { x: -0.19 - stride * 0.05 * (1 + walking * 0.8 * prance + march * 2.2) + lag * 0.3 + (1 - w) * 0.03 - kick * 0.06, y: 0.135 + br - Math.abs(stride) * 0.02 + (1 - w) * 0.05 - walking * Math.max(0, -stride) * 0.06 * prance - kick * 0.13 };
     const go = (gx: number, gy: number, g: number) => { fh = { x: lerp(fh.x, gx, g), y: lerp(fh.y, gy, g) }; };
     go(0.345, 0.0, push); go(-0.27, -0.12, bump); go(-0.1, 0.21, tug);
     go(0.045, 0.045, A(Act.Watch)); go(H.x - 0.14, H.y - 0.09 - 0.02 * Math.sin(clamp((u - 0.5) / 1.6) * TAU), Math.max(A(Act.Hat), tip));
     go(H.x - 0.03 + Math.sin(u * 5) * 0.05, H.y - 0.055, A(Act.Brow)); go(H.x + 0.085 + Math.sin(u * 9) * 0.008, H.y + 0.045, A(Act.Whisker)); go(H.x + 0.075, H.y - 0.065, A(Act.Glare));
-    const front = push > 0.3 || tip > 0.3 || (act !== Act.None && act !== Act.Look && k > 0.3), hatUp = bump * 0.12 + tip * 0.035 + (act === Act.Hat ? k * 0.05 * Math.sin(clamp((u - 0.4) / 1.7) * Math.PI) : 0);
+    // idle: hugging himself; flailing round his head at the flies; a long stretch with the yawn; a knuckle under the nose
+    go(0.05, 0.035, shv); go(H.x + Math.cos(swing) * 0.21, H.y - 0.13 + Math.sin(swing) * 0.15, A(Act.Swat)); go(H.x - 0.2, H.y - 0.17, yo * k); go(H.x + 0.075, H.y + 0.035, A(Act.Sneeze) * ease(1.25, 1.6, u));
+    const front = push > 0.3 || tip > 0.3 || (act !== Act.None && act !== Act.Look && act !== Act.Shift && act !== Act.Peer && act !== Act.Torch && act !== Act.Doze && k > 0.3), hatUp = dzJerk * 0.05 + snBurst * 0.06 + A(Act.Swat) * Math.abs(Math.sin(u * 17)) * 0.015 + bump * 0.12 + tip * 0.035 + (act === Act.Hat ? k * 0.05 * Math.sin(clamp((u - 0.4) / 1.7) * Math.PI) : 0);
     const arm = (sx: number, sy: number, h: { x: number; y: number }, bend: number, f: string) => {
       const dx = h.x - sx, dy = h.y - sy, l = Math.hypot(dx, dy) || 1, b = bend * Math.max(0.02, 0.24 - l) * 1.2, ex = (sx + h.x) / 2 - (dy / l) * b, ey = (sy + h.y) / 2 + (dx / l) * b;
       const p = (wd: number, cl: string) => { c.strokeStyle = cl; c.lineWidth = wd; c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(ex, ey, h.x, h.y); c.stroke(); };
@@ -168,7 +195,7 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       dot(c, h.x + (ux / ul) * 0.014, h.y + (uy / ul) * 0.014, 0.036, col("skin"));
     };
     const torch = () => {
-      const a = 0.1 + (1 - w) * 0.9 - push * 0.35 + bump * 0.4 - flourish * 0.9 - bob2 * 0.35;
+      const a = 0.1 + dzDroop * 0.9 - A(Act.Torch) * 0.1 + (1 - w) * 0.9 - push * 0.35 + bump * 0.4 - flourish * 0.9 - bob2 * 0.35;
       c.save(); c.translate(th.x, th.y); c.rotate(a); shape(c, "M-.017 .1L.017 .1L.024 -.11L-.024 -.11Z", "#8a5a2b", lw * 0.8); shape(c, "M-.03 -.1H.03L.036 -.16H-.036Z", w > 0.5 ? "#5a2f14" : "#2d2826", lw * 0.8); c.restore();
       const hx = th.x + Math.sin(a) * 0.17, hy = th.y - Math.cos(a) * 0.17;
       if (w > 0.5) { drawFlame(c, hx + lag * 0.3, hy, 0.078 * (0.7 + 0.3 * w), t, e.id); }
@@ -211,7 +238,7 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       const wh = grad(c, 0, -0.06, 0, 0.11, col("hair"), col("hairL"));
       const chop = (q: number, o: number) => { c.fillStyle = wh; c.strokeStyle = OUT; c.lineWidth = lw * 0.6; const p = new Path2D(`M${q * 0.098 + o} -.07Q${q * 0.155 + o} .02 ${q * 0.118 + o} .1Q${q * 0.06 + o} .115 ${q * 0.05 + o * 1.3} .062Q${q * 0.078 + o} .03 ${q * 0.066 + o} -.05Z`); c.fill(p); c.stroke(p); };
       chop(-1, fx * 0.5); chop(1, fx * 0.25);
-      const blink = w < 0.5 || (t * 0.31 + e.id * 0.13) % 1 > 0.97 || bump > 0.5 || A(Act.Brow) > 0.6, gz = L.gaze ? L.gaze[0] * s : 0, gy = L.gaze ? L.gaze[1] : 0, look = glance * 0.012 + gz * 0.008;
+      const blink = w < 0.5 || (t * 0.31 + e.id * 0.13) % 1 > 0.97 || bump > 0.5 || A(Act.Brow) > 0.6 || A(Act.Swat) > 0.5 || yo > 0.35 || dzDroop > 0.3 || (act === Act.Sneeze && u > 0.6 && u < 1.4), gz = L.gaze ? L.gaze[0] * s : 0, gy = L.gaze ? L.gaze[1] : 0, look = glance * 0.012 + gz * 0.008;
       const down = A(Act.Watch) * 0.012, ey = -0.012 + down, EX = [fx - 0.036, fx + 0.038];
       dot(c, fx - 0.06, 0.03, 0.018, `rgba(226,96,70,${0.3 * w})`, 0.012); dot(c, fx + 0.066, 0.03, 0.016, `rgba(226,96,70,${0.3 * w})`, 0.012);
       for (const q of EX) {
@@ -219,12 +246,14 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
         dot(c, q, ey, 0.02, "#fffdf4", 0.021); dot(c, q + look + 0.004, ey + 0.002 + down * 0.5 + gy * 0.006, 0.0125, "#23160c", 0.0155); dot(c, q + look, ey - 0.005, 0.004, "#fff");
       }
       // eyebrows say what he thinks of it
-      const up = bump * 0.022 + A(Act.Look) * 0.008 + (L.wake ?? 0) * 0.016, cross = push * 0.014 - up * 0.3; c.strokeStyle = col("hair"); c.lineWidth = lw * 0.75;
+      const up = bump * 0.022 + A(Act.Look) * 0.008 + (L.wake ?? 0) * 0.016 + dzJerk * 0.03 + (act === Act.Sneeze && u < 1 ? 0.018 * k : 0) + A(Act.Peer) * 0.01, cross = push * 0.014 - up * 0.3; c.strokeStyle = col("hair"); c.lineWidth = lw * 0.75;
       c.beginPath(); c.moveTo(EX[0] - 0.02, ey - 0.034 - up); c.lineTo(EX[0] + 0.016, ey - 0.036 - up + cross); c.moveTo(EX[1] - 0.016, ey - 0.036 - up + cross); c.lineTo(EX[1] + 0.02, ey - 0.034 - up); c.stroke();
       const nx = fx + (prof ? 0.02 : 0.006) + glance * 0.01; dot(c, nx, 0.02, 0.0185, col("skinD"), 0.0165); dot(c, nx - 0.003 * s, 0.0155, 0.0145, col("skin"), 0.012);
       const cu = Math.sin(t * 2.1) * 0.003 + A(Act.Whisker) * 0.014 * (1 + Math.sin(u * 9)); // the ends curl when he twirls them
       const mu = new Path2D(`M${nx} .034Q${nx + 0.035} .026 ${nx + 0.06} .045Q${nx + 0.082} .05 ${nx + 0.088} ${0.03 - cu}Q${nx + 0.09} .078 ${nx + 0.045} .073Q${nx + 0.015} .07 ${nx} .056Q${nx - 0.015} .07 ${nx - 0.045} .073Q${nx - 0.09} .078 ${nx - 0.088} .03Q${nx - 0.082} .05 ${nx - 0.06} .045Q${nx - 0.035} .026 ${nx} .034Z`);
+      if (yo > 0.05) { dot(c, nx, 0.088, 0.028 * yo + lw * 0.5, OUT, 0.034 * yo + lw * 0.5); dot(c, nx, 0.088, 0.028 * yo, "#5b1c14", 0.034 * yo); } // idle: the yawn, under the moustache
       c.strokeStyle = OUT; c.lineWidth = lw * 0.9; c.stroke(mu); c.fillStyle = col("hairL"); c.fill(mu);
+      if (snBurst > 0.15) for (let i = 0; i < 5; i++) dot(c, nx + 0.06 + (u - 1) * 0.5 * (0.6 + i * 0.2), 0.05 + (i - 2) * 0.016 * (u - 0.9) * 3, 0.007, `rgba(235,240,250,${0.7 * snBurst})`);
       if (bump > 0.4) dot(c, nx, 0.086, 0.014, "#5b1c14");
     }
     // the hat
@@ -235,6 +264,11 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     c.strokeStyle = OUT; c.lineWidth = lw * 0.5; c.stroke(D("M-.095 -.06Q0 -.045 .095 -.06"));
     shape(c, "M-.175 -.018Q-.16 .03 0 .032Q.16 .03 .175 -.018Q.12 .004 0 .005Q-.12 .004 -.175 -.018Z", grad(c, lx * 0.17, 0, -lx * 0.17, 0, col("hatL"), col("hat")), lw * 0.9);
     c.restore();
+    // idle: the swish of his hand round his head as he flails
+    if (A(Act.Swat) > 0.3) { c.strokeStyle = `rgba(255,248,228,${0.55 * A(Act.Swat)})`; c.lineWidth = 0.012; c.beginPath(); c.ellipse(H.x, H.y - 0.13, 0.21, 0.15, 0, swing - 1.3, swing - 0.25); c.stroke(); }
+    // idle: breath smoking in the cold; the drop he flicks off his brow
+    if (!back && shv > 0.05) for (let i = 0; i < 2; i++) { const p = (t * 0.6 + i / 2) % 1; dot(c, H.x + 0.12 + p * 0.09, H.y + 0.06 - p * 0.06, 0.014 + p * 0.03, `rgba(232,242,255,${0.32 * (1 - p) * shv})`, 0.01 + p * 0.022); }
+    if (act === Act.Brow && u > 1.6 && u < 2.5) { const p = u - 1.6; dot(c, fh.x - 0.03 - p * 0.05, fh.y + 0.02 + p * p * 0.5, 0.011, `rgba(170,225,245,${0.9 * (1 - p / 0.9)})`, 0.015); }
     if (!back) { torch(); arm(0.115, -0.045, th, 1, s > 0 ? col("coatD") : col("coat")); if (front) arm(lerp(-0.105, 0.02, push), lerp(-0.045, -0.02, push), fh, 1, col("coat")); }
     if (A(Act.Watch) > 0.4) { const qx = fh.x + 0.012, qy = fh.y + 0.03; dot(c, qx, qy, 0.036, OUT); dot(c, qx, qy, 0.028, "#f7cf6b"); dot(c, qx, qy, 0.02, "#fffbe8"); c.strokeStyle = OUT; c.lineWidth = lw * 0.35; c.beginPath(); c.moveTo(qx, qy); c.lineTo(qx + Math.sin(t * 2) * 0.014, qy - Math.cos(t * 2) * 0.014); c.stroke(); }
     // effort, and the bump that puts stars in his eyes
@@ -562,6 +596,7 @@ export function drawNoun(c: C, noun: string, x: number, y: number, size: number,
     });
     return;
   }
+  if (noun === "LIGHT") { aten(c, x, y, size, t); return; }
   if (noun === "SHADOW") {
     // a man's shadow, not quite a man's
     unit(c, x, y, size, 1, () => { dot(c, 0.02, 0.34, 0.3, "rgba(24,16,44,0.35)", 0.08); c.fillStyle = grad(c, 0, -0.45, 0, 0.4, "rgba(44,28,84,0.95)", "rgba(16,9,30,0.96)"); c.fill(D("M-.08 .36L-.12 .02Q-.3 .1 -.33 .26L-.35 .1Q-.28 -.1 -.1 -.14Q-.13 -.24 -.12 -.44Q0 -.52 .12 -.44Q.13 -.24 .1 -.14Q.28 -.1 .35 .1L.33 .26Q.3 .1 .12 .02L.08 .36L.02 .1Z")); for (const s of [-1, 1]) dot(c, s * 0.05, -0.3, 0.02, "#e9ddff", 0.013, s * 0.3); });
@@ -841,7 +876,9 @@ export function barque(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 
 /** One of the crew, wrapped in linen that is not linen. It breathes once in a long while; as I, it opens its eyes. */
 export function sleeper(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = line(T), t = L.t, w = L.will ?? (has(e, Q.I) ? 1 : 0), br = 0.5 + 0.5 * Math.sin(t * (0.7 + w) + e.id), sway = Math.sin((L.moving ?? 0) * TAU) * 0.07; shadow(c, x, y, T, 0.29, 0.36); glow(c, x, y, T * 0.65, [80, 220, 230], 0.1 + 0.1 * br + 0.16 * w);
+  // in lamp light it stirs (its eyes stand open, the light runs quick in its wrappings); cold, it is rimed with frost and still
+  const cold = !!L.cold && !L.icon, lamp = !!L.lamp && !cold && !L.icon;
+  const lw = line(T), t = L.t, w = L.will ?? (has(e, Q.I) ? 1 : 0), br = cold ? 0.3 : 0.5 + 0.5 * Math.sin(t * (0.7 + w + (lamp ? 1.1 : 0)) + e.id), sway = Math.sin((L.moving ?? 0) * TAU) * 0.07; shadow(c, x, y, T, 0.29, 0.36); glow(c, x, y, T * 0.65, cold ? [170, 220, 255] : [80, 220, 230], cold ? 0.18 : 0.1 + 0.1 * br + 0.16 * w + (lamp ? 0.12 : 0));
   unit(c, x, y, T, 1, () => {
     c.translate(0, 0.38); c.rotate(sway); c.scale(1 + br * 0.012, 1 - br * 0.008); c.translate(0, -0.38);
     const p = D("M0 -.54C.14 -.54 .17 -.42 .13 -.31C.11 -.25 .12 -.22 .2 -.17C.27 -.1 .25 .08 .19 .2L.13 .38Q0 .43 -.13 .38L-.19 .2C-.25 .08 -.27 -.1 -.2 -.17C-.12 -.22 -.11 -.25 -.13 -.31C-.17 -.42 -.14 -.54 0 -.54Z");
@@ -849,12 +886,21 @@ export function sleeper(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     c.save(); c.clip(p);
     c.strokeStyle = "rgba(48,78,92,0.5)"; c.lineWidth = lw * 0.55; c.beginPath(); for (let k = 0; k < 11; k++) { const q = -0.5 + k * 0.085, o = k % 2 ? 0.05 : -0.04; c.moveTo(-0.3, q + o); c.quadraticCurveTo(0, q + 0.05, 0.3, q - o); } c.stroke();
     // light runs in the wrappings
-    c.globalCompositeOperation = "lighter"; for (let k = 0; k < 3; k++) { const i = 2 + k * 3, q = -0.5 + i * 0.085, o = i % 2 ? 0.05 : -0.04, u = ((t * (0.25 + 0.2 * w) + k * 0.37 + hash(e.id)) % 1) * 1.4 - 0.2, px = -0.3 + 0.6 * u, g = c.createRadialGradient(px, q + 0.02 + o * (1 - 2 * u) * 0.5, 0, px, q + 0.02, 0.1); g.addColorStop(0, "rgba(90,250,235,0.85)"); g.addColorStop(1, "rgba(60,200,220,0)"); c.fillStyle = g; c.fillRect(px - 0.1, q - 0.03, 0.2, 0.1); }
-    c.globalCompositeOperation = "source-over"; c.fillStyle = "rgba(14,30,48,0.28)"; c.fillRect(0.09, -0.6, 0.3, 1.1); c.restore();
+    c.globalCompositeOperation = "lighter"; for (let k = 0; k < 3; k++) { const i = 2 + k * 3, q = -0.5 + i * 0.085, o = i % 2 ? 0.05 : -0.04, u = ((t * (cold ? 0.04 : 0.25 + 0.2 * w + (lamp ? 0.45 : 0)) + k * 0.37 + hash(e.id)) % 1) * 1.4 - 0.2, px = -0.3 + 0.6 * u, g = c.createRadialGradient(px, q + 0.02 + o * (1 - 2 * u) * 0.5, 0, px, q + 0.02, 0.1); g.addColorStop(0, "rgba(90,250,235,0.85)"); g.addColorStop(1, "rgba(60,200,220,0)"); c.fillStyle = g; c.fillRect(px - 0.1, q - 0.03, 0.2, 0.1); }
+    c.globalCompositeOperation = "source-over"; c.fillStyle = "rgba(14,30,48,0.28)"; c.fillRect(0.09, -0.6, 0.3, 1.1);
+    if (cold) {
+      // rime: white over the shoulders and the head, feathers of frost on the linen
+      c.fillStyle = grad(c, 0, -0.55, 0, 0.3, "rgba(240,250,255,0.75)", "rgba(220,240,255,0.25)", "rgba(220,240,255,0)"); c.fillRect(-0.3, -0.6, 0.6, 0.9);
+      c.strokeStyle = "rgba(255,255,255,0.8)"; c.lineWidth = lw * 0.45; c.beginPath();
+      for (let k = 0; k < 7; k++) { const fx = (hash(e.id + k * 3) - 0.5) * 0.34, fy = -0.45 + hash(e.id * 2 + k) * 0.7, r = 0.025 + 0.02 * hash(k); for (let j = 0; j < 3; j++) { const a = (j * Math.PI) / 3; c.moveTo(fx - Math.cos(a) * r, fy - Math.sin(a) * r); c.lineTo(fx + Math.cos(a) * r, fy + Math.sin(a) * r); } }
+      c.stroke();
+    }
+    c.restore();
+    if (cold) { c.fillStyle = "rgba(225,245,255,0.85)"; c.strokeStyle = "rgba(120,180,215,0.7)"; c.lineWidth = lw * 0.4; for (const ix of [-0.11, -0.03, 0.06, 0.12]) { const l = 0.05 + 0.04 * hash(e.id + ix * 10); c.beginPath(); c.moveTo(ix - 0.018, 0.36); c.lineTo(ix, 0.36 + l); c.lineTo(ix + 0.018, 0.36); c.fill(); c.stroke(); } }
     // folded arms, too long
     c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(D("M-.2 -.1Q-.12 .1 .08 .06M.2 -.1Q.12 .12 -.08 .1"));
     // the band across the face, and what looks out of it
-    c.fillStyle = "#1c3440"; c.fill(D("M-.115 -.41Q0 -.35 .115 -.41L.108 -.34Q0 -.28 -.108 -.34Z")); const o = Math.max(w, 0.16 + 0.12 * br); for (const s of [-1, 1]) { glow(c, s * 0.05, -0.362, 0.09, [90, 250, 230], 0.8 * o); dot(c, s * 0.05, -0.362, 0.03, `rgba(170,255,244,${0.3 + 0.7 * o})`, 0.004 + 0.016 * o, s * 0.3); }
+    c.fillStyle = "#1c3440"; c.fill(D("M-.115 -.41Q0 -.35 .115 -.41L.108 -.34Q0 -.28 -.108 -.34Z")); const o = cold ? 0.05 : Math.max(w, lamp ? 0.85 + 0.15 * br : 0.16 + 0.12 * br); for (const s of [-1, 1]) { glow(c, s * 0.05, -0.362, 0.09, [90, 250, 230], 0.8 * o); dot(c, s * 0.05, -0.362, 0.03, `rgba(170,255,244,${0.3 + 0.7 * o})`, 0.004 + 0.016 * o, s * 0.3); }
   });
 }
 
@@ -941,7 +987,7 @@ export function apex(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
  * machines, tall and thin on three legs, one lens for a face. Below the Engine, the walker is still the jackal.
  */
 function automaton(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = line(T), s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, t = L.t, m = L.moving ?? 0, st = Math.sin(m * TAU), bob = Math.abs(Math.sin(m * Math.PI)) * 0.03, look = Math.sin(t * 0.6 + e.id) * 0.04;
+  const lw = line(T), s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, t = L.t, m = L.moving ?? 0, st = (L.slide ?? 0) > 0 ? 0.5 : Math.sin(m * TAU), bob = Math.abs(Math.sin(m * Math.PI)) * 0.03, look = Math.sin(t * 0.6 + e.id) * 0.04;
   shadow(c, x, y, T, 0.3, 0.4); glow(c, x + VX[e.dir] * T * 0.2, y - T * 0.34, T * 0.45, [80, 240, 220], 0.25 + 0.08 * Math.sin(t * 2.2));
   unit(c, x, y - bob * T, T, s, () => {
     const leg = (hx: number, kx: number, fx: number, back: boolean) => {
@@ -971,17 +1017,28 @@ export function eye(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   unit(c, x, y, T, 1, () => {
     plinth(c, T, 0.8, e.dir + (L.spin ?? 0), [metal("#5b4a44", "#4b586e", k), metal("#362a28", "#232c3b", k), metal("#1a1210", "#0b0f17", k)], on ? "#ff8a3a" : "#c9973a"); c.strokeStyle = metal("#d9a94a", "#5fe0d2", k); c.lineWidth = lw * 0.6; c.stroke(D(HEX(0.68)));
     // the eye as the old painters drew it, whichever way it looks
-    const s = VX[e.dir] < 0 ? -1 : 1, gx = 0.075, gy = VY[e.dir] * 0.05; c.scale(s, 1); c.strokeStyle = metal("#e9bd5c", "#6fe8d8", k * 0.85); c.lineWidth = 0.034; c.stroke(D("M-.24 -.155Q0 -.27 .27 -.13M-.02 .13Q-.02 .24 -.12 .26Q-.2 .26 -.18 .19M.06 .13L.07 .26"));
+    // a watching Eye is drawn with a pupil, and the pupil looks the way it faces, sliding round as it turns
+    const wa = ang(e.dir + (L.spin ?? 0)), w = !!e.watch;
+    const s = (w ? Math.cos(wa) : VX[e.dir]) < 0 ? -1 : 1, gx = w ? 0.02 + Math.abs(Math.cos(wa)) * 0.085 : 0.075, gy = w ? Math.sin(wa) * 0.075 : VY[e.dir] * 0.05; c.scale(s, 1); c.strokeStyle = metal("#e9bd5c", "#6fe8d8", k * 0.85); c.lineWidth = 0.034; c.stroke(D("M-.24 -.155Q0 -.27 .27 -.13M-.02 .13Q-.02 .24 -.12 .26Q-.2 .26 -.18 .19M.06 .13L.07 .26"));
     const lid = new Path2D(`M-.29 0Q0 ${-0.27 * op} .3 0Q0 ${0.25 * op} -.29 0Z`); shape(c, lid, "#fff3d2", lw * 0.9); c.save(); c.clip(lid);
-    const g = c.createRadialGradient(gx, gy, 0, gx, gy, 0.13); g.addColorStop(0, on ? "#fff2b0" : "#9a7a52"); g.addColorStop(0.5, on ? "#ff7a22" : "#6a4d30"); g.addColorStop(1, on ? "#b81f0c" : "#352417"); dot(c, gx, gy, 0.125, g); c.strokeStyle = OUT; c.lineWidth = lw * 0.6; c.beginPath(); c.arc(gx, gy, 0.125, 0, TAU); c.stroke(); dot(c, gx, gy, on ? 0.022 : 0.045, "#120806", on ? 0.09 : 0.045); dot(c, gx - 0.045 * s, gy - 0.05, 0.02, "rgba(255,255,255,0.9)"); c.restore();
+    const g = c.createRadialGradient(gx, gy, 0, gx, gy, 0.13); g.addColorStop(0, on ? "#fff2b0" : "#9a7a52"); g.addColorStop(0.5, on ? "#ff7a22" : "#6a4d30"); g.addColorStop(1, on ? "#b81f0c" : "#352417"); dot(c, gx, gy, 0.125, g); c.strokeStyle = OUT; c.lineWidth = lw * 0.6; c.beginPath(); c.arc(gx, gy, 0.125, 0, TAU); c.stroke(); if (w) {
+      // a round black pupil in a ring of lapis: it narrows while the Eye is turning
+      const sp = Math.min(1, Math.abs(L.spin ?? 0) * 2), pr = (on ? 0.05 : 0.058) * (1 - 0.35 * sp);
+      c.strokeStyle = "#1d4f9a"; c.lineWidth = 0.022; c.beginPath(); c.arc(gx, gy, 0.103, 0, TAU); c.stroke();
+      dot(c, gx, gy, pr, "#080404"); dot(c, gx + 0.03, gy - 0.035, 0.022, "rgba(255,255,255,0.95)"); dot(c, gx - 0.035, gy + 0.03, 0.01, "rgba(255,255,255,0.6)");
+    } else { dot(c, gx, gy, on ? 0.022 : 0.045, "#120806", on ? 0.09 : 0.045); dot(c, gx - 0.045 * s, gy - 0.05, 0.02, "rgba(255,255,255,0.9)"); }
+    c.restore();
+    // its lids are drawn heavier, watchful
+    if (w) { c.strokeStyle = OUT; c.lineWidth = lw * 1.3; c.beginPath(); c.moveTo(-0.29, 0); c.quadraticCurveTo(0, -0.27 * op, 0.3, 0); c.stroke(); }
   });
 }
 
 /** The jackal of the corridor: long, black, edged with gold, and it does not hurry. */
 export function walker(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   if (art.alien >= 0.78) { automaton(c, e, x, y, T, L); return; }
-  const lw = line(T), s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, t = L.t, m = L.moving ?? 0, st = Math.sin(m * TAU), up = VY[e.dir] * 0.03, ear = Math.max(0, Math.sin(t * 0.9 + e.id)) ** 14 * 0.25; shadow(c, x, y, T, 0.38, 0.4); glow(c, x + VX[e.dir] * T * 0.3, y - T * 0.16 + VY[e.dir] * T * 0.12, T * 0.4, [255, 70, 50], 0.22 + 0.06 * Math.sin(t * 3));
+  const sl = L.slide ?? 0, lw = line(T), s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, t = L.t, m = L.moving ?? 0, st = sl > 0 ? 0.55 : Math.sin(m * TAU), up = VY[e.dir] * 0.03, ear = sl > 0 ? 0.25 : Math.max(0, Math.sin(t * 0.9 + e.id)) ** 14 * 0.25; shadow(c, x, y, T, 0.38, 0.4); glow(c, x + VX[e.dir] * T * 0.3, y - T * 0.16 + VY[e.dir] * T * 0.12, T * 0.4, [255, 70, 50], 0.22 + 0.06 * Math.sin(t * 3));
   unit(c, x, y, T, s, () => {
+    if (sl > 0) { c.translate(0, 0.36); c.rotate(-0.1 * sl); c.translate(0, -0.36); }
     const gold = "#edc264", leg = (hx: number, fx: number, dk: boolean) => { c.strokeStyle = gold; c.lineWidth = 0.062 + lw * 0.7; c.beginPath(); c.moveTo(hx, 0.05); c.quadraticCurveTo(hx + (hx < 0 ? -0.045 : 0.015), 0.17, fx, 0.36); c.stroke(); c.strokeStyle = dk ? "#0c0911" : "#1b1626"; c.lineWidth = 0.062; c.stroke(); dot(c, fx + 0.018, 0.362, 0.038, "#1b1626", 0.022); };
     leg(-0.2, -0.17 - st * 0.09, true); leg(0.15, 0.18 + st * 0.09, true);
     c.strokeStyle = gold; c.lineWidth = 0.055 + lw * 0.7; const tl = Math.sin(t * 1.3 + e.id) * 0.03, tail = new Path2D(`M-.25 0Q-.4 ${0.02 + tl} -.4 ${0.24 + tl}`); c.stroke(tail); c.strokeStyle = "#151020"; c.lineWidth = 0.055; c.stroke(tail);

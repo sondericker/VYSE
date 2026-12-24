@@ -4,10 +4,13 @@
 import { ANT, agama, ants, centipede, cobra, cricket, fly, gecko, scarab, scorpion, spider, viper, viperTracks } from "./earth";
 import { blinker, drone, eelpede, floater, hexlizard, larva, larvaTrail, nanite, skitter, triskel } from "./alien";
 import { Bug, C, K, Kind, Layer, Pal, Spine, TAU, flickOf, pal } from "./kit";
+import { acts, born, drawKin, kinMarks, own } from "./kin";
 import { save } from "../../save";
+import { Ecology } from "./ecology";
 
 /** What the "No bugs" setting keeps out of sight: everything with six legs or more, or that crawls like it does. */
-const BUGS = new Set<Kind>(["scarab", "ants", "centipede", "scorpion", "spider", "cricket", "fly", "skitter", "triskel", "eelpede", "larva", "blinker", "nanites"]);
+const BUGS = new Set<Kind>(["scarab", "ants", "centipede", "scorpion", "spider", "cricket", "fly", "skitter", "triskel", "eelpede", "larva", "blinker", "nanites",
+  "mantis", "antlion", "solifuge", "millipede", "silverfish", "nutcrab", "prismite", "reeler"]);
 const hidden = (k: Kind) => !!save.noBugs && BUGS.has(k);
 
 export { Layer };
@@ -58,9 +61,20 @@ const S: Record<Kind, Spec> = {
   drone: { layer: Layer.Floor, sz: 0.25, spd: 0.13, run: 0.13, turn: 3.5, scared: 2.6, shy: false, stride: 0.05, rest: [1, 4], roam: 1.4 },
   nanites: { layer: Layer.Floor, sz: 0.045, spd: 0.16, run: 0.3, turn: 9, scared: 0.6, shy: false, stride: 0.03, rest: [1, 1], roam: 0 },
   floater: { layer: Layer.Air, sz: 0.2, spd: 0.08, run: 0.2, turn: 1, scared: 0.8, shy: false, stride: 1, rest: [1, 1], roam: 1.5 },
+  // the newer kin (kin.ts has their ways and their drawings)
+  mantis: { layer: Layer.Floor, sz: 0.3, spd: 0.05, run: 0.3, turn: 3, scared: 1.0, shy: false, stride: 0.06, rest: [3, 12], roam: 0.8 },
+  antlion: { layer: Layer.Floor, sz: 0.27, spd: 0, run: 0, turn: 1, scared: 0.8, shy: false, stride: 1, rest: [1, 1], roam: 0 },
+  solifuge: { layer: Layer.Floor, sz: 0.26, spd: 0.6, run: 1.0, turn: 14, scared: 1.3, shy: true, stride: 0.07, rest: [0.5, 6], roam: 1.6, dash: true },
+  millipede: { layer: Layer.Floor, sz: 0.36, spd: 0.04, run: 0.04, turn: 2, scared: 0.9, shy: false, stride: 0.04, rest: [2, 6], roam: 1.0 },
+  bat: { layer: Layer.Wall, sz: 0.2, spd: 0, run: 0, turn: 1, scared: 0.9, shy: false, stride: 1, rest: [1, 1], roam: 0 },
+  toad: { layer: Layer.Floor, sz: 0.24, spd: 0, run: 0, turn: 10, scared: 0.85, shy: false, stride: 1, rest: [4, 14], roam: 0.9 },
+  silverfish: { layer: Layer.Floor, sz: 0.13, spd: 0.35, run: 0.6, turn: 12, scared: 1.0, shy: false, stride: 0.04, rest: [0.3, 3], roam: 0.6, dash: true },
+  nutcrab: { layer: Layer.Floor, sz: 0.21, spd: 0.06, run: 0.06, turn: 3, scared: 1.1, shy: false, stride: 0.04, rest: [2, 8], roam: 1.0 },
+  prismite: { layer: Layer.Floor, sz: 0.15, spd: 0.08, run: 0.3, turn: 5, scared: 1.0, shy: false, stride: 0.04, rest: [3, 10], roam: 1.0 },
+  reeler: { layer: Layer.Floor, sz: 0.17, spd: 0.12, run: 0.4, turn: 6, scared: 1.2, shy: false, stride: 0.05, rest: [1, 5], roam: 1.0 },
 };
 export const layerOf = (k: Kind) => S[k].layer;
-export const EARTHLY: Kind[] = ["cobra", "viper", "scarab", "ants", "centipede", "scorpion", "spider", "cricket", "agama", "gecko", "fly"];
+export const EARTHLY: Kind[] = ["cobra", "viper", "scarab", "ants", "centipede", "scorpion", "spider", "cricket", "agama", "gecko", "fly", "mantis", "antlion", "solifuge", "millipede", "bat", "toad", "silverfish"];
 
 type RGB = [number, number, number];
 const COL: Record<Kind, [RGB, RGB, RGB, RGB, RGB]> = {
@@ -85,6 +99,16 @@ const COL: Record<Kind, [RGB, RGB, RGB, RGB, RGB]> = {
   drone: [[178, 142, 72], [92, 72, 40], [232, 212, 152], [0, 0, 0], [110, 255, 230]],
   nanites: [[160, 255, 238], [60, 120, 110], [220, 255, 250], [0, 0, 0], [110, 255, 230]],
   floater: [[150, 190, 255], [60, 80, 120], [220, 236, 255], [0, 0, 0], [150, 190, 255]],
+  mantis: [[170, 152, 98], [100, 86, 50], [214, 202, 152], [60, 40, 30], [255, 200, 120]],
+  antlion: [[120, 92, 56], [70, 50, 28], [190, 160, 110], [0, 0, 0], [255, 200, 120]],
+  solifuge: [[206, 172, 116], [138, 102, 58], [240, 220, 176], [0, 0, 0], [255, 200, 120]],
+  millipede: [[58, 34, 22], [28, 16, 10], [176, 128, 92], [0, 0, 0], [255, 200, 120]],
+  bat: [[86, 70, 60], [44, 34, 30], [140, 118, 102], [0, 0, 0], [255, 200, 120]],
+  toad: [[124, 108, 70], [80, 66, 40], [186, 170, 124], [196, 156, 58], [255, 200, 120]],
+  silverfish: [[170, 172, 176], [96, 100, 108], [232, 234, 238], [0, 0, 0], [255, 200, 120]],
+  nutcrab: [[178, 98, 84], [96, 46, 40], [232, 164, 144], [0, 0, 0], [120, 240, 255]],
+  prismite: [[150, 196, 210], [70, 104, 124], [228, 248, 255], [0, 0, 0], [200, 240, 255]],
+  reeler: [[148, 140, 130], [70, 64, 60], [220, 214, 204], [0, 0, 0], [255, 190, 120]],
 };
 
 /** Which creatures live at a height: the desert's own give way to the ship's as `alien` goes 0..1. */
@@ -96,8 +120,18 @@ export function weights(alien: number): [Kind, number][] {
     ["spider", 0.9 * late], ["cricket", 0.8 * earth], ["agama", 0.9 * earth], ["gecko", 0.9 * late],
     ["skitter", 1 * ship], ["triskel", 0.9 * ship * (1 - made * 0.5)], ["eelpede", 0.8 * ship], ["hexlizard", 0.9 * ship], ["larva", 1 * ship * (1 - made * 0.6)],
     ["blinker", 1 * ship], ["drone", 1.3 * made], ["nanites", 1 * made],
+    // the newer kin, sharing the same few places in a room with the rest
+    ["mantis", 0.7 * earth], ["antlion", 0.6 * earth], ["toad", 0.6 * c(1 - alien / 0.35)], ["solifuge", 0.7 * late], ["millipede", 0.7 * late],
+    ["bat", 0.6 * late], ["silverfish", 0.7 * late],
+    ["nutcrab", 0.9 * ship], ["prismite", 0.8 * ship], ["reeler", 0.9 * c((alien - 0.4) / 0.4)],
   ];
 }
+/** Who tends to live alongside whom (one eats the other, or keeps it company). */
+const PARTNERS: Partial<Record<Kind, Kind[]>> = {
+  scorpion: ["ants"], centipede: ["ants"], ants: ["scorpion", "centipede", "antlion", "toad"], antlion: ["ants"], toad: ["ants"],
+  solifuge: ["silverfish", "cricket"], silverfish: ["solifuge"], agama: ["cricket"], cricket: ["agama", "viper"], viper: ["cricket", "agama"],
+  hexlizard: ["larva"], larva: ["hexlizard", "skitter"], skitter: ["larva"], drone: ["nanites", "triskel", "skitter"], nanites: ["drone"],
+};
 /** Pick n creatures for a place, without repeats, by their weights at this height; at most one long one (a snake). */
 export function cast(alien: number, n: number, R: () => number, allow?: (k: Kind) => boolean): Kind[] {
   const pool = weights(alien).filter(([k, w]) => w > 0.02 && (!allow || allow(k)));
@@ -107,6 +141,8 @@ export function cast(alien: number, n: number, R: () => number, allow?: (k: Kind
     const tot = pool.reduce((s, [, w]) => s + w, 0); let r = R() * tot, i = 0;
     for (; i < pool.length - 1; i++) { r -= pool[i][1]; if (r <= 0) break; }
     const k = pool[i][0]; out.push(k); pool.splice(i, 1);
+    // what eats what tends to be found where it lives: a room with a scorpion more often has ants in it
+    const kin = PARTNERS[k]; if (kin) for (const p of pool) if (kin.includes(p[0])) p[1] *= 2.5;
     if (long(k)) for (let j = pool.length - 1; j >= 0; j--) if (long(pool[j][0])) pool.splice(j, 1);
   }
   return out;
@@ -121,7 +157,11 @@ export class Colony {
   bugs: Bug[] = [];
   /** Cracks some of them hide in: drawn as small dark slits, only where somebody lives. */
   cracks: { x: number; y: number; layer: Layer }[] = [];
-  constructor(readonly tech: number, readonly R: () => number, readonly ink?: string) {}
+  /** How they deal with each other (ecology.ts). */
+  readonly eco: Ecology;
+  constructor(readonly tech: number, readonly R: () => number, readonly ink?: string) { this.eco = new Ecology(this, SPOT, hidden); }
+  /** A kind's ways (for ecology.ts). */
+  spec(k: Kind) { return S[k]; }
 
   palette(kind: Kind): Pal {
     const k = COL[kind], earthly = EARTHLY.includes(kind);
@@ -135,7 +175,7 @@ export class Colony {
       kind, layer: sp.layer, x, y, a, base: a, v: 0, sz: sp.sz * (0.85 + R() * 0.3), ph: R() * TAU, seed: R() * 50, mode: M.Rest, wait: 0.5 + R() * 3, age: 0,
       gx: x, gy: y, hx: x, hy: y, alpha: 1, z: sp.layer === Layer.Air ? 0.4 : 0, vz: 0,
       rear: 0, bury: kind === "viper" && R() < 0.5 ? 1 : 0, fear: 0, glow: 0, flick: 0, look: 0, blink: 1, dance: 0, pump: 0,
-      ball: 0, bx: x, by: y, spine: null, trail: null, tn: 0, pal: this.palette(kind), legs: 0, eyes: 0,
+      ball: 0, bx: x, by: y, spine: null, trail: null, tn: 0, pal: this.palette(kind), legs: 0, eyes: 0, act: 0, actT: 0, actL: 1,
     };
     if (kind === "cobra") b.spine = new Spine(40, b.sz / 27, x, y, a);
     if (kind === "centipede") b.spine = new Spine(24, b.sz / 15, x, y, a);
@@ -144,6 +184,7 @@ export class Colony {
     if (kind === "viper") b.trail = new Float32Array(14 * 4);
     if (kind === "triskel") b.legs = R() < 0.6 ? 3 : 5;
     if (kind === "blinker") { b.legs = R() < 0.7 ? 3 : 5; b.eyes = R() < 0.5 ? 3 : R() < 0.6 ? 5 : 1; }
+    born(b, R);
     if (h && sp.shy && h.crack(sp.layer, x, y)) {
       b.hx = SPOT.x; b.hy = SPOT.y;
       this.cracks.push({ x: b.hx, y: b.hy, layer: sp.layer });
@@ -183,8 +224,17 @@ export class Colony {
       b.age += dt;
       if (b.layer === Layer.Air) continue;
       if (b.kind === "ants" || b.kind === "nanites") { this.roadTime(b, h, dt, quake); continue; }
-      this.live(b, h, now, dt, quake);
+      // their dealings with each other come first; then their own lives, in the world as each one sees it
+      if (!this.eco.pre(b, h, now, dt)) this.live(b, this.eco.see(h, b), now, dt, quake);
+      this.eco.after(b, h, dt);
     }
+    this.eco.post(h, now, dt);
+  }
+
+  /** A fly's turn (the room calls this for each of them): its dealings, then its flight. */
+  air(b: Bug, h: Habitat, dt: number, x0: number, y0: number, x1: number, y1: number) {
+    if (b.kind === "fly" && this.eco.flyPre(b, h, dt)) return;
+    airTime(b, h, dt, x0, y0, x1, y1, this.R);
   }
 
   private live(b: Bug, h: Habitat, now: number, dt: number, quake: boolean) {
@@ -205,6 +255,9 @@ export class Colony {
       return;
     }
     b.alpha = Math.min(1, b.alpha + dt * 3);
+    // the newer kin's own ways; and everybody's little doings while they wait (kin.ts)
+    if (own(b, h, dt, R, near, quake)) return;
+    acts(b, h, dt, R, b.mode === M.Rest && !near);
 
     // ---- special ways of being afraid
     if (b.kind === "cobra" && b.mode !== M.Flee) {
@@ -224,7 +277,7 @@ export class Colony {
       // it doesn't run: it stops and looks
       if (near) { h.dangerAt(b.x, b.y); const face = Math.atan2(SPOT.y - b.y, SPOT.x - b.x); b.a += wrap(face - b.a) * Math.min(1, dt * 1.5); b.look = 0; b.v = 0; return; }
     }
-    if (b.kind === "larva") { b.v = sp.spd * Math.max(0, Math.sin(b.ph * 1.3)) * (1 - b.fear * 0.8) * 1.8; }
+    if (b.kind === "larva") { if (b.mode === M.Walk && Math.sin(b.ph * 1.3) < 0.05) b.ph += dt * 2.4; b.v = sp.spd * Math.max(0, Math.sin(b.ph * 1.3)) * (1 - b.fear * 0.8) * 1.8; }
     if (b.kind === "scarab" && near) { b.v = 0; b.dance = Math.max(0, b.dance - dt * 2); return; }
 
     // ---- frightened: away, or into its crack
@@ -237,7 +290,7 @@ export class Colony {
       // what it does while it waits
       if (b.kind === "viper") b.bury = Math.min(1, b.bury + dt * (b.age > 3 ? 0.35 : 0));
       if (b.kind === "agama") b.pump = Math.sin(now * 0.5 + b.seed) > 0.4 ? 1 : 0;
-      if (b.kind === "cricket") b.pump = Math.sin(now * 0.37 + b.seed) > 0 ? 1 : 0;
+      if (b.kind === "cricket") { b.pump = Math.sin(now * 0.37 + b.seed) > 0 ? 1 : 0; if (b.z > 0) { b.z = Math.max(0, b.z - dt * 0.4); b.vz = 0; } } // (down, if a jump ended in the air)
       if (b.kind === "scarab" && b.dance > 0) b.dance = b.wait > 0.4 ? 1 : 0;
       if (b.wait < 0) this.wander(b, h);
       return;
@@ -250,7 +303,7 @@ export class Colony {
   /** Off to a new place, near where it is. Now and then something particular instead. */
   private wander(b: Bug, h: Habitat) {
     const sp = S[b.kind], R = this.R;
-    if (b.kind === "spider" && h.drop && R() < 0.35) { const fy = h.drop(b.x, b.y); if (!isNaN(fy) && fy - b.y > 0.3) { b.mode = M.Dangle; b.bx = b.y; b.by = b.y + (fy - b.y) * (0.35 + R() * 0.4); b.z = 0; b.wait = 3 + R() * 6; b.vz = 1; return; } }
+    if (b.kind === "spider" && h.drop && R() < 0.2) { const fy = h.drop(b.x, b.y); if (!isNaN(fy) && fy - b.y > 0.3) { b.mode = M.Dangle; b.bx = b.y; b.by = b.y + (fy - b.y) * (0.35 + R() * 0.4); b.z = 0; b.wait = 3 + R() * 6; b.vz = 1; return; } }
     if (b.kind === "scarab" && R() < 0.3) { b.dance = 1; b.wait = 1.6 + R() * 1.4; return; }
     // the curious ones come and look at him, if he is still
     if ((b.kind === "skitter" || b.kind === "blinker") && R() < 0.5 && h.danger(b.x, b.y) < 4) {
@@ -266,7 +319,7 @@ export class Colony {
     if (sp.shy && b.hx !== b.x && R() < 0.12) { b.gx = b.hx; b.gy = b.hy; b.mode = M.Flee; b.wait = 0; }
   }
 
-  private flee(b: Bug, h: Habitat) {
+  flee(b: Bug, h: Habitat) {
     const sp = S[b.kind];
     if (sp.shy && h.crack(b.layer, b.x, b.y) && Math.hypot(SPOT.x - b.x, SPOT.y - b.y) < 3.5) {
       // into the nearest crack, which is its home now
@@ -316,9 +369,9 @@ export class Colony {
   }
 
   /** Puts it at (x, y), having come `dist` to get there: its feet, its ball, its body and its tracks all follow. */
-  private stepTo(b: Bug, x: number, y: number, dist: number) {
+  stepTo(b: Bug, x: number, y: number, dist: number) {
     b.x = x; b.y = y;
-    if (b.kind === "scarab") { const br = b.sz * 0.42, ba = b.a; b.bx = b.x + Math.cos(ba) * (b.sz * 0.62 + br); b.by = b.y + Math.sin(ba) * (b.sz * 0.62 + br); b.ball += dist / br; }
+    if (b.kind === "scarab" && !isNaN(b.bx)) { const br = b.sz * 0.42, ba = b.a; b.bx = b.x + Math.cos(ba) * (b.sz * 0.62 + br); b.by = b.y + Math.sin(ba) * (b.sz * 0.62 + br); b.ball += dist / br; }
     const before = b.ph;
     b.ph += (dist * TAU) / S[b.kind].stride;
     b.spine?.follow(b.x, b.y);
@@ -377,7 +430,8 @@ export class Colony {
 
   /** Tracks in the sand and trails of light: under everything. */
   drawMarks(c: C) {
-    for (const b of this.bugs) { if (b.kind === "viper") viperTracks(c, b); else if (b.kind === "larva" && !hidden("larva")) larvaTrail(c, b); }
+    for (const b of this.bugs) { if (b.kind === "viper") viperTracks(c, b); else if (b.kind === "larva" && !hidden("larva")) larvaTrail(c, b); else kinMarks(c, b); }
+    this.eco.drawFloor(c, !!this.ink);
   }
   /** The cracks people live in. */
   drawCracks(c: C, layer: Layer) {
@@ -394,7 +448,7 @@ export class Colony {
   private rimPal: Pal | null = null;
   draw(c: C, layer: Layer, rim?: { color: string; dx: number; dy: number }) {
     const list = this.order; list.length = 0;
-    for (const b of this.bugs) if (b.layer === layer && !hidden(b.kind) && (b.alpha > 0.02 || b.kind === "ants" || b.kind === "nanites")) list.push(b);
+    for (const b of this.bugs) if (b.layer === layer && !hidden(b.kind) && !this.eco.gone.has(b) && (b.alpha > 0.02 || b.kind === "ants" || b.kind === "nanites")) list.push(b);
     list.sort(byY);
     if (rim) {
       // the light along their edges: the same shapes in the light's colour, a little off, under them
@@ -404,6 +458,7 @@ export class Colony {
       c.restore();
     }
     for (const b of list) this.one(c, b);
+    if (layer === Layer.Floor) this.eco.drawPuffs(c);
   }
 
   private one(c: C, b: Bug) {
@@ -412,6 +467,7 @@ export class Colony {
     if (b.alpha < 1) { c.globalAlpha *= b.alpha; }
     K.ga = c.globalAlpha;
     c.lineCap = "round"; c.lineJoin = "round";
+    if (this.eco.drawInstead(c, b)) { c.restore(); return; }
     switch (b.kind) {
       case "cobra": cobra(c, b); break;
       case "viper": viper(c, b); break;
@@ -444,7 +500,9 @@ export class Colony {
       case "blinker": blinker(c, b); break;
       case "drone": drone(c, b); break;
       case "floater": floater(c, b); break;
+      default: drawKin(c, b);
     }
+    this.eco.drawOver(c, b);
     c.restore();
   }
 
@@ -452,6 +510,7 @@ export class Colony {
     const T = b.trail!, n = b.tn;
     for (let k = 0; k < n; k++) {
       const o = k * ANT, u = T[o], q = 1 - u, dir = T[o + 1], scat = T[o + 4];
+      if (T[o + 6] > 99) continue; // away from the road (ecology.ts)
       const px = q * q * b.hx + 2 * q * u * b.bx + u * u * b.gx, py = q * q * b.hy + 2 * q * u * b.by + u * u * b.gy;
       let tx = 2 * q * (b.bx - b.hx) + 2 * u * (b.gx - b.bx), ty = 2 * q * (b.by - b.hy) + 2 * u * (b.gy - b.by); const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
       const side = T[o + 5] * b.sz * 1.2, a = Math.atan2(ty * dir, tx * dir) + scat * Math.sin(k * 3.7) * 2;
@@ -468,12 +527,12 @@ export function airTime(b: Bug, h: Habitat, dt: number, x0: number, y0: number, 
     const landed = b.z <= 0.001;
     if (landed) {
       b.v = 0;
-      if (d < sp.scared || b.wait < 0) { b.vz = 0.9; b.z = 0.001; b.wait = 2 + R() * 4; b.gx = x0 + R() * (x1 - x0); b.gy = y0 + R() * (y1 - y0); }
+      if (d < sp.scared || b.wait < 0) { b.vz = 0.9; b.z = 0.002; b.wait = 2 + R() * 4; b.gx = x0 + R() * (x1 - x0); b.gy = y0 + R() * (y1 - y0); }
       return;
     }
     // a fly's flight: sudden straight darts and tight little loops
     if (b.wait < 0 || Math.hypot(b.gx - b.x, b.gy - b.y) < 0.05) {
-      if (R() < 0.3 && h.free(b.x, b.y, Layer.Floor, false)) { b.vz = -0.6; b.wait = 2 + R() * 5; }
+      if (R() < 0.3 && (h.free(b.x, b.y, Layer.Floor, false) || h.free(b.x, b.y, Layer.Wall, false))) { b.vz = -0.6; b.wait = 2 + R() * 5; }
       else { b.gx = Math.max(x0, Math.min(x1, b.x + (R() - 0.5) * 1.4)); b.gy = Math.max(y0, Math.min(y1, b.y + (R() - 0.5) * 1)); b.wait = 0.4 + R() * 1.2; }
     }
     const want = Math.atan2(b.gy - b.y, b.gx - b.x) + Math.sin(t * 9) * 0.9;

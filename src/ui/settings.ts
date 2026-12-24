@@ -3,10 +3,14 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { resetSave, save, SaveData, storeSave } from "../save";
 import { bar, Menu, MenuItem } from "./common";
-import { gates } from "../levels";
+import { TIERS, gates } from "../levels";
 import { PADDLES, first, paddle, restoreDefaults } from "../input";
 import { BindPage } from "./controls";
-import { LANGS, lang, t, tk } from "../i18n";
+import { LANGS, everyLang, lang, t, tk } from "../i18n";
+/** Every value the language line can show, in every language: worked out once. */
+let allValues: string[] | undefined;
+import { isDevBuild } from "../devmode";
+import type { LevelDef } from "../core/level";
 
 /** Hands the saved choices to the sound engine. */
 export function applyAudio() {
@@ -16,7 +20,7 @@ export function applyAudio() {
 }
 
 type Vol = "master" | "sfx" | "music" | "ambience";
-type Flag = "bgMute" | "shake" | "motes" | "noBugs" | "hints" | "prompts" | "scribe" | "openAll";
+type Flag = "bgMute" | "shake" | "motes" | "noBugs" | "hints" | "prompts" | "scribe" | "openAll" | "devNotebook";
 // i18n: Settings, Play: how fast VYSE walks while a key is held
 const PACE = [tk("Unhurried"), tk("Steady"), tk("Swift")];
 /** Milliseconds between steps while a key is held. */
@@ -53,6 +57,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
     { label: tk("Controls"), select: controls },
     language,
     { label: tk("Erase progress"), select: erase },
+    ...(isDevBuild() ? [{ label: "Developer", select: () => developer() }] : []),
     ...exits,
     { label: tk("Back"), select: back },
   ], index);
@@ -66,6 +71,8 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
       // i18n: Settings, Language: follow the browser's language; {language} is that language's own name
       return save.lang ? named(save.lang) : t("Automatic ({language})", { language: named(lang()) });
     },
+    // the widest it can be in any language, so the page keeps one size as the languages go by
+    values: () => (allValues ??= [...LANGS.flatMap((l) => everyLang("Automatic ({language})", { language: l.name })), ...LANGS.map((l) => l.name)]),
     adjust: (d) => {
       const codes = [undefined, ...LANGS.map((l) => l.code)];
       const i = Math.max(0, codes.indexOf(save.lang));
@@ -108,9 +115,53 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
     flag(tk("Key prompts"), "prompts"),
     // i18n: Settings, Play: after ten minutes in a room, a wordless mark shows a good next step
     flag(tk("The scribe's nudges"), "scribe"),
-    // i18n: Settings, Play: every floor and room can be entered (for testing)
-    flag(tk("Every floor open"), "openAll", () => { gates.open = !!save.openAll; }),
     { label: tk("Back"), select: () => top(2) },
+  ]);
+  // The Developer page: only in a dev build (src/devmode.ts), and the one home of everything for testing. Its words
+  // are plain English, kept out of the translations on purpose.
+  const devTop = () => top(6);
+  /** The room being played, if the settings were opened from inside one. */
+  const roomHere = (): LevelDef | null => { const sc = app.scene as unknown as { def?: LevelDef; vyseId?: number } | null; return sc && sc.def && sc.vyseId !== undefined ? sc.def : null; };
+  const developer = (index = 0) => show("Developer", [
+    // the room being played, opened as a copy in the designer: its solver shows the way through
+    {
+      label: "Edit current room",
+      value: () => { const d = roomHere(); return d ? d.id : "Not in a room"; },
+      select: () => {
+        const from = app.scene, d = roomHere();
+        if (!d) { audio.sfx("off"); return; }
+        import("./designer/designer").then((m) => app.go(new m.DesignerScene(() => from!, d)));
+      },
+    },
+    { label: "Puzzle designer", select: () => {
+      const from = app.scene;
+      import("./designer/designer").then((m) => app.go(new m.DesignerScene(from ? () => from : undefined)));
+    } },
+    { label: "Play the opening", select: () => {
+      const from = app.scene;
+      import("./intro").then((m) => app.go(new m.IntroScene(() => (from ? app.go(from) : import("./title").then((t) => app.go(new t.TitleScene()))))));
+    } },
+    { label: "Play the ending", select: () => {
+      const from = app.scene;
+      import("./end").then((m) => app.go(new m.EndScene(() => (from ? app.go(from) : import("./title").then((t) => app.go(new t.TitleScene()))))));
+    } },
+    { label: "Go to room", select: () => goFloor() },
+    flag("Unlock every room", "openAll", () => { gates.open = !!save.openAll; }),
+    flag("Show every notebook entry", "devNotebook"),
+    {
+      label: "Mark new-rule rooms on the map", value: () => (save.devMarks !== false ? t("On") : t("Off")),
+      adjust: () => { save.devMarks = save.devMarks === false; storeSave(); audio.sfx(save.devMarks ? "on" : "off"); },
+    },
+    { label: tk("Back"), select: devTop },
+  ], index);
+  // any room, played at once (as ?room= does on the dev server)
+  const goFloor = (index = 0) => show("Go to room", [
+    ...TIERS.filter((f) => f.rooms.length).map((f, i) => ({ label: `${f.n === 9 ? "The Apex" : "Floor " + f.n} · ${f.name}`, select: () => goRoom(f, i) })),
+    { label: tk("Back"), select: () => developer(4) },
+  ], index);
+  const goRoom = (f: (typeof TIERS)[number], at: number) => show(`${f.n === 9 ? "The Apex" : "Floor " + f.n}`, [
+    ...f.rooms.map((r) => ({ label: `${r.id}  ${r.name}`, select: () => { import("./play").then((m) => app.go(new m.PlayScene(r))); } })),
+    { label: tk("Back"), select: () => goFloor(at) },
   ]);
   // every action can be rebound, on the keyboard and on a controller, on pages of their own (see controls.ts)
   const bindings = (dev: "keys" | "pad", at: number, paddles = false) => { menu.page = new BindPage(dev, () => { menu.page = null; controls(at); }, paddles); };
@@ -144,7 +195,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
   ]);
   top();
   // ?settings=3&controls=keys (or pad, or paddles) opens a Controls list directly: for screenshots and checks
-  const q = new URLSearchParams(location.search).get("controls");
+  const q = isDevBuild() ? new URLSearchParams(location.search).get("controls") : null;
   if (q) { controls(); bindings(q === "keys" ? "keys" : "pad", q === "keys" ? 0 : 1, q === "paddles"); }
   return menu;
 }

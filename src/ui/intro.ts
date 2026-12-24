@@ -373,6 +373,8 @@ export class IntroScene implements Scene {
   private fired = new Set<number>();
   private events: [number, () => void][] = [];
   private dark: [HTMLCanvasElement, C] | null = null;
+  /** `then`: where it goes at its end instead of the first room (the Developer menu's preview: no save is touched). */
+  constructor(private then?: () => void) {}
 
   enter() {
     this.born = app.now;
@@ -392,7 +394,7 @@ export class IntroScene implements Scene {
   private finish() {
     if (this.done) return;
     this.done = true;
-    app.go(new PlayScene(TIERS[0].rooms[0]));
+    if (this.then) this.then(); else app.go(new PlayScene(TIERS[0].rooms[0]));
   }
   key(_code: string, repeat: boolean) { if (!repeat && app.now - this.born > 0.6) this.finish(); }
   click() { if (app.now - this.born > 0.6) this.finish(); }

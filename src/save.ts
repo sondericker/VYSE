@@ -1,5 +1,6 @@
 import { ALL_LEVELS, gates } from "./levels";
 import type { LevelDef } from "./core/level";
+import { isDevBuild } from "./devmode";
 // Progress and settings, kept in the browser's (or the desktop shell's) local storage.
 export interface SaveData {
   solved: Record<string, number>; // room id -> fewest moves
@@ -23,7 +24,9 @@ export interface SaveData {
   rulesShown?: string[];          // the notebook's Rules rows already looked at (src/ui/rules.ts): the rest show a fresh dot
   law: Record<string, string[]>;  // room id -> white sentences left standing there, which hold on its whole floor
   scribe: boolean;                // wordless nudges when a room has gone on too long
-  openAll?: boolean;              // every floor and room open, for testing
+  openAll?: boolean;              // every floor and room open, for testing (Developer menu; honoured in dev builds only)
+  devNotebook?: boolean;          // the notebook shows every entry as if all were met (Developer menu; dev builds only; writes nothing)
+  devMarks?: boolean;             // the map marks rooms that use the new rules (Developer menu; dev builds only; missing = on)
   marks?: Record<string, string>; // room id -> the shape of the room when it was last loaded: a rebuilt room is unsolved again
   keys?: Record<string, string[]>; // action id -> keyboard codes, where the player has changed them (see src/input.ts)
   pad?: Record<string, string[]>;  // action id -> controller buttons, as "b0" or "b12+b14"
@@ -66,7 +69,7 @@ export function loadSave() {
     if (slot) Object.assign(save, freshProgress(), JSON.parse(slot));
     else if (raw && started(save)) save.savedAt ??= Date.now();
   } catch { /* private mode: play without saving */ }
-  gates.open = !!save.openAll;
+  gates.open = !!save.openAll && isDevBuild();
   forgetRebuilt();
 }
 

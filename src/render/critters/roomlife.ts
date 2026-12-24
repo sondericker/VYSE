@@ -3,8 +3,9 @@
 import { ROW, VX, VY, hexX, hexY, stepX, stepY } from "../../core/hex";
 import { Event, FLOOR, State, WALL, tileAt } from "../../core/sim";
 import { rng } from "../theme";
-import { Colony, Habitat, Kind, Layer, SPOT, airTime, cast, layerOf } from "./life";
+import { Colony, Habitat, Kind, Layer, SPOT, cast, layerOf } from "./life";
 import { K } from "./kit";
+import { isDevBuild } from "../../devmode";
 
 type C = CanvasRenderingContext2D;
 const mid = (x: number, y: number): [number, number] => [hexX(x, y) + 0.5, hexY(y) + 0.57735];
@@ -110,6 +111,32 @@ export class RoomLife implements Habitat {
     if (d === 99) { SPOT.x = x + 9; SPOT.y = y; }
   }
   beam(x: number, y: number): number { const i = this.cell(x, y); return i >= 0 ? this.beams[i] : 0; }
+  /** From the top of a wall, down its face on a thread to the floor in front of it: the y it reaches, or NaN. */
+  drop(x: number, y: number): number {
+    const i = this.cell(x, y + 0.12); if (i < 0 || this.grid[i] !== G.Wall) return NaN;
+    for (const dy of [0.62, 0.8]) if (this.free(x, y + dy, Layer.Floor, false)) return y + dy;
+    return NaN;
+  }
+  /** How far (x, y) is from where he last waved them off, while that still counts (the place into SPOT); 99 if nowhere. */
+  shoo(x: number, y: number): number {
+    let d = 99;
+    for (const s of this.shoos) if (this.now - s.at < 25) { const e = Math.hypot(s.x - x, s.y - y); if (e < d) { d = e; SPOT.x = s.x; SPOT.y = s.y; } }
+    return d;
+  }
+  private shoos: { x: number; y: number; at: number }[] = [];
+  /**
+   * A sudden fright at (x, y), in room units (as mid() gives them): him swatting, or flinging his arms about. The
+   * crawlers near it scatter as from anything that moves; the flies go, and keep away from the place a good while.
+   */
+  startle(x: number, y: number, now: number) {
+    this.noise.push({ x, y, at: now }); if (this.noise.length > 12) this.noise.shift();
+    this.shoos.push({ x, y, at: now }); if (this.shoos.length > 4) this.shoos.shift();
+  }
+  /** A fly struck down at (x, y): it falls dead there (the one nearest, if one is near), and the ants may come for it. */
+  fallen(x: number, y: number) { this.col.eco.fallen(x, y); }
+  /** For looking at them while working on them (dev builds, with ?critters=): makes something happen now. See Ecology.force. */
+  force(what: string) { this.col.eco.force(what, this); }
+  dump() { return this.col.eco.dump(); }
   lit(x: number, y: number): boolean {
     let best = 9;
     for (let i = 0; i < this.beams.length; i++) {
@@ -136,7 +163,7 @@ export class RoomLife implements Habitat {
     }
     const n = 2 + (floors > 26 ? 1 : 0) + (floors > 48 ? 1 : 0);
     // ?critters=cobra,scarab puts just those in the room (for looking at them)
-    const ask = typeof location !== "undefined" ? new URLSearchParams(location.search).get("critters") : null;
+    const ask = typeof location !== "undefined" && isDevBuild() ? new URLSearchParams(location.search).get("critters") : null;
     if (ask) (globalThis as unknown as { __life: RoomLife }).__life = this;
     const kinds = ask ? (ask.split(",") as Kind[]) : cast(this.alien, n, R, (k: Kind) => (layerOf(k) === Layer.Wall ? walls > 4 : floors > 8) && (k !== "cobra" && k !== "eelpede" || floors > 20));
     for (const k0 of kinds) {
@@ -147,6 +174,7 @@ export class RoomLife implements Habitat {
       if (close ? !this.spot(layer, this.him![0], this.him![1], 1.25, false) : !this.spot(layer, 0, 0, 0, false)) continue;
       this.col.add(k, SPOT.x, SPOT.y, this, close ? true : R() < 0.5);
     }
+    this.col.eco.settle(this);
     // in the air: flies down low, lamp-jellies up high
     if (motes) {
       if (this.alien < 0.45 && R() < 0.75) for (let k = 0; k < 1 + Math.floor(R() * 2); k++) { if (this.spot(Layer.Floor, 0, 0, 0, false)) { const b = this.col.add("fly", SPOT.x, SPOT.y, null); b.z = 0.3; b.layer = Layer.Air; } }
@@ -178,7 +206,7 @@ export class RoomLife implements Habitat {
     this.now = now; this.notice(s);
     if (this.noise.length && now - this.noise[0].at > 1) this.noise.shift();
     this.col.update(this, now, dt);
-    for (const b of this.col.bugs) if (b.layer === Layer.Air) airTime(b, this, dt, 0.5, 0.4, this.w - 0.5, this.h * 0.8, this.R);
+    for (const b of this.col.bugs) if (b.layer === Layer.Air) this.col.air(b, this, dt, 0.5, 0.4, this.w - 0.5, this.h * 0.8);
   }
 
   /** Something moved or was walked into: a fright, there and then. */
@@ -193,7 +221,10 @@ export class RoomLife implements Habitat {
   // ------------------------------------------------------------------ drawing
 
   /** Where each creature is on screen (for looking at them while working on them). */
-  where() { return this.col.bugs.map((b) => ({ kind: b.kind, x: this.at[1] + b.x * this.at[0], y: this.at[2] + b.y * this.at[0], mode: b.mode, alpha: b.alpha, T: this.at[0] })); }
+  where() {
+    return this.col.bugs.map((b) => ({ kind: b.kind as string, x: this.at[1] + b.x * this.at[0], y: this.at[2] + b.y * this.at[0], mode: b.mode, alpha: b.alpha, T: this.at[0] }))
+      .concat(this.col.eco.morsels.map((m) => ({ kind: "morsel", x: this.at[1] + m.x * this.at[0], y: this.at[2] + m.y * this.at[0], mode: m.stage, alpha: 1, T: this.at[0] })));
+  }
   private at = [1, 0, 0];
   private begin(c: C, T: number, ox: number, oy: number) { this.at[0] = T; this.at[1] = ox; this.at[2] = oy; K.px = 1 / T; K.up = 1; c.save(); c.translate(ox, oy); c.scale(T, T); }
 

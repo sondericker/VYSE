@@ -80,13 +80,14 @@ function decal(m: Mesh, img: HTMLCanvasElement, cx: number, cz: number, y: numbe
 
 // ------------------------------------------------------------------------------------- a sprite as a cut-out
 
-const FLAT_TOP = new Set(["stair", "plate", "well", "portal", "apex"]);
+const FLAT_TOP = new Set(["stair", "plate", "well", "portal", "apex", "glass", "croc"]);
 
 function lookOf(e: Ent, s: State, t: number, blank: boolean): Look {
   let lit: Color | undefined;
   for (const g of s.segs) if (g.formed && g.din >= 0 && g.dout < 0 && g.x === e.x && g.y === e.y) lit = g.color;
   const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y);
-  return { t, alpha: 1, blank, lit, open: e.closed ? 0 : 1, held, will: has(e, Q.I) ? 1 : 0, still: 10 };
+  // a crocodile in the hand is drawn out of its water, basking
+  return { t, alpha: 1, blank, lit, open: e.closed ? 0 : 1, held, will: has(e, Q.I) ? 1 : 0, still: 10, dry: e.kind === "croc" };
 }
 
 /**
@@ -98,6 +99,7 @@ const OWN_PLINTH: Partial<Record<string, { w: number; tone: [string, string, str
   statue: { w: 0.82, tone: ["#e6d6b0", "#ab976e", "#6a583c"], point: "#e0ae4c" },
   torch: { w: 0.66, tone: ["#e2c48a", "#a88652", "#6a4f2a"], point: "#ffd977" },
   eye: { w: 0.8, tone: ["#5b4a44", "#362a28", "#1a1210"], point: "#c9973a", extra: [0.68] },
+  shaft: { w: 0.72, tone: ["#ecd6a6", "#b89466", "#6e5232"], point: "#fff3c4" },
 };
 /** A drawing context that draws everything except the given paths. */
 function without(g: C, skip: Set<Path2D>): C {

@@ -389,6 +389,8 @@ export function vignette(c: C, w: number, h: number, a = 0.55) {
 export interface MenuItem {
   label: string;
   value?: () => string;
+  /** Every value it can show, so its line keeps one width as the value changes (the languages). */
+  values?: () => string[];
   select?: () => void;
   adjust?: (d: number) => void;
 }
@@ -415,6 +417,9 @@ export class Menu {
   /** Half the width the list took when it was last drawn, with its side marks. */
   extent = 0;
   private lastExtent = 0;
+  /** The page whose width is being kept: a page never narrows while it is shown, so it doesn't twitch as values change. */
+  private keptFor: MenuItem[] | null = null;
+  private kept = 0;
   /** While set, the page has the keys, the pointer and the screen. */
   page: MenuPage | null = null;
   constructor(public items: MenuItem[], public title = "") {}
@@ -514,7 +519,8 @@ export class Menu {
       const lw = spacedWidth(c, label, sp);
       const pipStep = u * 15;
       c.font = vfont;
-      const vw = !value ? 0 : pips ? pipStep * value.length - u * 4 : spacedWidth(c, value, sp * 0.6 * vk);
+      let vw = !value ? 0 : pips ? pipStep * value.length - u * 4 : spacedWidth(c, value, sp * 0.6 * vk);
+      if (value && !pips && it.values) for (const v of it.values()) vw = Math.max(vw, Math.min(room, spacedWidth(c, upper(v), sp * 0.6 * vk)));
       // a line with a value is set in two columns that meet in the middle
       const mid = u * 15;
       const half = value ? Math.max(lw, vw) + mid : lw / 2;
@@ -566,6 +572,8 @@ export class Menu {
       }
       this.boxes.push({ y0: iy - step / 2, y1: iy + step / 2 });
     });
+    if (this.keptFor !== this.items) { this.keptFor = this.items; this.kept = 0; }
+    this.extent = this.kept = Math.max(this.kept, this.extent);
     this.lastExtent = this.extent;
     c.globalAlpha = alpha0;
     return y + this.items.length * step;

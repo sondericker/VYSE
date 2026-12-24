@@ -10,11 +10,17 @@ import { hallMural, stairGuardian } from "../render/mural";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, mixHex, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
 import { arrows, first } from "../input";
-import { C, Scene, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
-import { andList, t, upper } from "../i18n";
+import { C, Menu, Scene, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
+import { andList, t, tk, upper } from "../i18n";
 import { Notebook, bookParam } from "./notebook";
 import { PlayScene } from "./play";
 import { TitleScene } from "./title";
+import { settingsMenu } from "./settings";
+import type { LevelDef } from "../core/level";
+import { devMarks, isDevBuild } from "../devmode";
+
+/** The new rules a room is built on (a list its definition may carry): marked on the map in dev builds only. */
+const newRules = (def: LevelDef): string[] => (devMarks() ? def.newRules ?? [] : []);
 
 // All in world units: one tier is BH high, the capstone CAP; a hall runs from CEIL to FLOOR inside its band, and
 // the stone between one hall's floor and the next one's ceiling is BH - (FLOOR - CEIL) deep. The world is drawn
@@ -31,31 +37,53 @@ const bandTop = (n: number) => CAP + (TIERS.length - 1 - n) * BH;
 const floorY = (n: number) => bandTop(n) + FLOOR;
 const TOTAL = CAP + TIERS.length * BH + BASE;
 const hallHalf = (n: number) => Math.min(HALL_MAX, (bandTop(n) + CEIL) * SLOPE - 46);
-/** The Apex's walls lean out with the faces of the pyramid, so its floor is wider than its ceiling; every other hall is square. */
-const slanted = (n: number) => n === TIERS.length - 1;
+/**
+ * The Apex's walls lean out with the faces of the pyramid, so its floor is wider than its ceiling. So does any hall
+ * whose doors would not fit between square walls; every other hall is square.
+ */
+const leans = new Map<number, boolean>();
+const slanted = (n: number): boolean => {
+  // the Apex, and the two floors under it (7 and 8), always lean with the pyramid
+  if (n >= TIERS.length - 3) return true;
+  let v = leans.get(n);
+  if (v === undefined) {
+    const half = hallHalf(n), xs = TIERS[n].rooms.map((_, j) => doorX(n, j, half, false));
+    leans.set(n, (v = xs.length > 0 && Math.max(...xs.map(Math.abs)) + 55 > half));
+  }
+  return v;
+};
 /** Half the width of a hall at its floor. */
 const floorHalf = (n: number) => (slanted(n) ? Math.min(HALL_MAX, (floorY(n) + 10) * SLOPE - 46) : hallHalf(n));
 /** The upper floors (6 to 8), where the pyramid narrows: smaller doorways set closer, so a hall has room for more rooms. */
 const upper3 = (n: number) => n >= TIERS.length - 4 && n <= TIERS.length - 2;
 /** How much larger the doorways are than they once were: a little less on the upper floors. */
 const doorK = (n: number) => (upper3(n) ? 1.12 : DOOR);
-function doorX(n: number, j: number) {
+function doorX(n: number, j: number, room = slanted(n) ? floorHalf(n) : hallHalf(n), inw = inward(n)) {
   const cnt = TIERS[n].rooms.length;
-  const dx = Math.min(upper3(n) ? 76 : 88, (hallHalf(n) * 2 - 110) / Math.max(1, cnt));
+  const dx = Math.min(upper3(n) ? 76 : 88, (room * 2 - 110) / Math.max(1, cnt));
   // the floors zig-zag: odd floors are walked right to left, so chamber I is always where the stair comes in
   let x = (n % 2 ? (cnt - 1) / 2 - j : j - (cnt - 1) / 2) * dx;
   // where the hall above is much narrower (the Apex), the stair up stands inside this hall: the doors move along
   // the hall to keep clear of its foot
   if (n < TIERS.length - 1) {
-    const foot = floorHalf(n + 1) - 30 - BH - 40, last = ((cnt - 1) / 2) * dx + 14;
+    // (a stair that climbs inward from the outer wall hides the hall from where it meets the ceiling outward)
+    const foot = (inw ? inwardFoot(n) - (FLOOR - CEIL) : floorHalf(n + 1) - 30 - BH) - 40, last = ((cnt - 1) / 2) * dx + 14;
     if (last > foot) x += (flip(n) ? 1 : -1) * (last - foot);
   }
   return x;
 }
 /** Odd floors' stairs climb to the left, even floors' to the right. */
 const flip = (n: number) => n % 2 === 1;
-/** The stair from tier n to the one above, as it would stand on the right. */
+/**
+ * Does the stair up from tier n stand at this hall's outer wall and climb back toward the middle? Where a hall leans
+ * out and the hall above is narrower, the stair moves outward that way, and the middle is free for doors.
+ */
+const inward = (n: number) => n < TIERS.length - 1 && slanted(n) && floorHalf(n) > floorHalf(n + 1);
+/** The foot of an inward stair: its landing above stays clear of the upper hall's wall, opening and all. */
+const inwardFoot = (n: number) => Math.min(floorHalf(n) - 30, floorHalf(n + 1) - 76 + BH);
+/** The stair from tier n to the one above, as it would stand on the right (an inward one climbs leftward). */
 function stairRight(n: number) {
+  if (inward(n)) { const xBot = inwardFoot(n); return { xBot, xTop: xBot - BH, yBot: floorY(n), yTop: floorY(n) - BH }; }
   const xTop = floorHalf(Math.min(TIERS.length - 1, n + 1)) - 30;
   return { xBot: xTop - BH, xTop, yBot: floorY(n), yTop: floorY(n) - BH };
 }
@@ -176,7 +204,7 @@ export class MapScene implements Scene {
     for (const tier of TIERS) {
       if (tier.n > 0 && tierOpen(tier.n, save.solved) && !save.stairs.includes(tier.n)) {
         save.stairs.push(tier.n); storeSave();
-        if (save.openAll) continue;
+        if (save.openAll && isDevBuild()) continue;
         // i18n: a banner across the map when a floor opens; {floor} is the floor's name
         this.banner = t("The stair to {floor} is open", { floor: t(tier.name) });
         this.bannerAt = app.now + 0.5;
@@ -189,9 +217,21 @@ export class MapScene implements Scene {
 
   /** The notebook can be read on the map too: it lies over the pyramid until it is closed. */
   private book: Notebook | null = null;
+  /** Settings, opened over the map by the menu key; the title screen is at its foot. */
+  private menu: Menu | null = null;
+  private openSettings() {
+    this.wide = false;
+    // i18n: in Settings opened from the map: leave for the title screen
+    this.menu = settingsMenu(() => (this.menu = null), [{ label: tk("Main menu"), select: () => app.go(new TitleScene()) }]);
+  }
   typing(e: KeyboardEvent) { return !!this.book && this.book.typing(e); }
 
   key(code: string, repeat = false) {
+    if (this.menu) {
+      if (code === "Escape" && !this.menu.page) { audio.sfx("back"); this.menu = null; }
+      else this.menu.key(code);
+      return;
+    }
     if (this.book) { if (!repeat) this.book.key(code); return; }
     if (code === "KeyN") { if (!repeat) { this.wide = false; this.book = new Notebook(() => (this.book = null)); } return; }
     if (code === "PageDown") { this.wide = true; return; }
@@ -212,7 +252,7 @@ export class MapScene implements Scene {
       while (down > 0 && !TIERS[down].rooms.length) down--;
       if (down >= 0) { this.t = down; this.r = this.landing(down); audio.sfx("select"); }
     } else if (code === "Enter" || code === "Space") this.play();
-    else if (code === "Escape") { audio.sfx("back"); app.go(new TitleScene()); }
+    else if (code === "Escape") { audio.sfx("select"); this.openSettings(); }
   }
 
   /** A painting made at this.paintU, drawn at the scale u the view is at now. */
@@ -237,7 +277,10 @@ export class MapScene implements Scene {
     if (def) app.go(new PlayScene(def));
   }
 
+  hover(x: number, y: number) { this.menu?.hover(x, y); }
+  wheel(dy: number) { this.menu?.wheel(dy); }
   click(x: number, y: number) {
+    if (this.menu) { this.menu.click(x, y, app.w); return; }
     if (this.book) { this.book.click(x, y); return; }
     if (x < app.u * 190 && y < app.safe.t + app.u * 70) { this.key("Escape"); return; }
     for (const d of this.doors) {
@@ -611,7 +654,9 @@ export class MapScene implements Scene {
     // the painted wall: tomb paintings at the bottom of the pyramid, stranger floor by floor (src/render/mural.ts)
     const A = tier.alien;
     {
-      const st = tier.n < TIERS.length - 1 ? stair(tier.n) : null;
+      const st0 = tier.n < TIERS.length - 1 ? stair(tier.n) : null;
+      // an inward stair hides the wall from where it meets the ceiling outward
+      const st = st0 && inward(tier.n) ? { xBot: st0.xBot - Math.sign(st0.xBot) * (FLOOR - CEIL) } : st0;
       const m = hallMural({
         n: tier.n, alien: A, half, doors: tier.rooms.map((_, j) => doorX(tier.n, j)), exam: tier.rooms.map((q) => !!q.exam),
         gap: gap / u, stair: st ? st.xBot : 0, wall: pal.wall, mortar: pal.mortar, door: doorK(tier.n), wide: lean ? bh : undefined,
@@ -761,6 +806,17 @@ export class MapScene implements Scene {
       if (on) { c.shadowColor = GOLD; c.shadowBlur = u * (10 + 8 * pulse); }
       c.stroke(); c.shadowBlur = 0;
 
+      if (newRules(def).length) {
+        // (dev builds) a room built on the new rules: a small teal gem set in the frame's upper right corner
+        const gx = x + dw + u * 4.5, gy = yF - dh + dw * 0.55, gr = u * 4.2, tw = 0.5 + 0.5 * Math.sin(now * 2.2 + j);
+        c.shadowColor = TEAL; c.shadowBlur = u * (5 + 4 * tw);
+        c.fillStyle = "#0b2a2a"; diamond(c, gx, gy, gr + u * 1.4, 1.25); c.fill(); c.shadowBlur = 0;
+        const gg = c.createLinearGradient(gx, gy - gr * 1.3, gx, gy + gr * 1.3);
+        gg.addColorStop(0, "#d8fff8"); gg.addColorStop(0.45, TEAL); gg.addColorStop(1, "#1d6f68");
+        c.fillStyle = gg; diamond(c, gx, gy, gr, 1.25); c.fill();
+        c.fillStyle = "rgba(255,255,255,0.75)"; c.beginPath(); c.arc(gx - gr * 0.25, gy - gr * 0.45, u * 0.9, 0, 6.283); c.fill();
+      }
+
       if (def.exam) {
         // the trial of the floor carries a star
         const sy = yF - dh - u * 13, tw = 0.5 + 0.5 * Math.sin(now * 1.6);
@@ -864,7 +920,11 @@ export class MapScene implements Scene {
     c.fillStyle = rgba(TEAL, here ? 0.9 : 0.4);
     // (on a floor whose stair climbs to the left, the name starts past the stair, which goes up through the lintel)
     let nx = x0 + u * 16;
-    if (flip(tier.n) && tier.n < TIERS.length - 1) { const st = stairRight(tier.n); nx = Math.max(nx, X(-(st.xBot + FLOOR - CEIL - 46)) + u * 16); }
+    if (flip(tier.n) && tier.n < TIERS.length - 1) {
+      const st = stairRight(tier.n);
+      // where the flight goes up through the lintel: an inward one meets the ceiling nearer the middle
+      nx = Math.max(nx, X(st.xTop < st.xBot ? -(st.xBot - (FLOOR - CEIL)) : -(st.xBot + FLOOR - CEIL - 46)) + u * 16);
+    }
     const tw = spacedLeft(c, upper(t("Floor {n}", { n: tier.n })), nx, y0 + u * 14.5, u * 2.2);
     c.fillStyle = rgba(GOLD, here ? 0.6 : 0.3);
     diamond(c, nx + tw + u * 11, y0 + u * 14, u * 2.4); c.fill();
@@ -911,10 +971,11 @@ export class MapScene implements Scene {
 
   // ------------------------------------------------------------ the stair up from a hall
   private stairs(c: C, tier: Tier, X: (x: number) => number, Y: (y: number) => number, u: number, now: number) {
-    const s = stairRight(tier.n);
-    // drawn as if on the right, and mirrored about the middle of the pyramid on odd floors
+    const s0 = stairRight(tier.n), inw = s0.xTop < s0.xBot;
+    // drawn as if climbing rightward, and mirrored about the middle of the pyramid on odd floors (and for an inward stair)
+    const s = inw ? { ...s0, xBot: -s0.xBot, xTop: -s0.xTop } : s0;
     c.save();
-    if (flip(tier.n)) { const mid = X(0); c.translate(mid, 0); c.scale(-1, 1); c.translate(-mid, 0); }
+    if (flip(tier.n) !== inw) { const mid = X(0); c.translate(mid, 0); c.scale(-1, 1); c.translate(-mid, 0); }
     this.flight(c, tier, s, X, Y, u, now);
     c.restore();
   }
@@ -1107,6 +1168,14 @@ export class MapScene implements Scene {
     // i18n: after the chosen room's name on the map: solved in {n} moves, still locked, the floor's final test, or not yet solved (to light a room is to solve it)
     const state = best !== undefined ? t("lit in {n} moves", { n: best }) : !roomOpen(def.id, save.solved) ? t("barred, for now") : def.exam ? t("the trial of this floor, unlit") : t("unlit");
     fillFit(c, state, tx + slide + nw + u * 20, sy + u * 58, Math.max(u * 80, (narrow ? w - u * 30 : w - u * 230) - (tx + slide + nw + u * 20)));
+    const fresh = newRules(def);
+    if (fresh.length) {
+      // (dev builds) what is new in the chosen room, after its state, with the gem its door wears
+      const gx = tx + slide + nw + u * 20 + Math.min(c.measureText(state).width, w) + u * 22, line = "NEW RULES  ·  " + fresh.join(", ").toUpperCase();
+      c.fillStyle = TEAL; diamond(c, gx, sy + u * 56, u * 3.6, 1.25); c.fill();
+      c.font = `600 ${u * 10}px ${FONT_DISPLAY}`; c.fillStyle = rgba(TEAL, 0.95);
+      spacedLeft(c, line, gx + u * 10, sy + u * 57, u * 1.6 * fit(c, line, Math.max(u * 60, (narrow ? w - u * 30 : w - u * 230) - gx - u * 10), u * 1.6));
+    }
     c.globalAlpha = 1;
     // one lozenge for each chamber of the floor
     const y2 = sy + u * 88;
@@ -1185,9 +1254,13 @@ export class MapScene implements Scene {
     c.textAlign = "right"; body(c, u, 18, true); c.fillStyle = "rgba(226,212,184,0.6)";
     fillFit(c, t(tier.blurb), rx, sy + u * 34, Math.max(u * 200, rx - w * 0.45));
     // i18n: key hints on the map: a key cap, then what it does. STICK and TAP A DOOR are written on key caps (a controller stick; a touch screen); "Title" is the title screen; "Zoom out": held, the map draws back to show the whole pyramid
-    keyHints(c, u, rx, sy + u * 80, (app.input === "pad" ? [[t("STICK"), t("Choose")], [first("pad", "confirm"), t("Go in")], [first("pad", "notebook"), t("Notebook")], [first("pad", "page"), t("Zoom out")], [first("pad", "back"), t("Title")]] : app.input === "touch" ? [[t("TAP A DOOR"), t("Go in")]] : [[arrows(), t("Choose")], [first("keys", "confirm"), t("Go in")], [first("keys", "notebook"), t("Notebook")], [first("keys", "page"), t("Zoom out")], [first("keys", "back"), t("Title")]]).filter(([k]) => k) as [string, string][], 1, rx - w * 0.47);
+    keyHints(c, u, rx, sy + u * 80, (app.input === "pad" ? [[t("STICK"), t("Choose")], [first("pad", "confirm"), t("Go in")], [first("pad", "notebook"), t("Notebook")], [first("pad", "page"), t("Zoom out")], [first("pad", "back"), t("Settings")]] : app.input === "touch" ? [[t("TAP A DOOR"), t("Go in")]] : [[arrows(), t("Choose")], [first("keys", "confirm"), t("Go in")], [first("keys", "notebook"), t("Notebook")], [first("keys", "page"), t("Zoom out")], [first("keys", "back"), t("Settings")]]).filter(([k]) => k) as [string, string][], 1, rx - w * 0.47);
     this.herald(c, w, h, u, now);
     this.book?.draw(c, w, h, now);
+    if (this.menu) {
+      c.fillStyle = "rgba(5,6,12,0.82)"; c.fillRect(0, 0, w, h);
+      this.menu.draw(c, w / 2, h / 2 - u * 120, u, now, 1 / 60);
+    }
   }
 
   private herald(c: C, w: number, _h: number, u: number, now: number) {
