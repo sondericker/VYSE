@@ -9,7 +9,7 @@ import { TIERS, Tier, tierOf } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
 import { BEAM, FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
-import { C, Menu, MenuItem, Scene, body, drawSky, fillFit, fit, ornament, spaced, spacedWidth, vignette, wrapLines } from "./common";
+import { C, Menu, MenuItem, Scene, menuSpot, body, drawSky, fillFit, fit, ornament, spaced, spacedWidth, vignette, wrapLines } from "./common";
 import { t, t as tl, tk, upper } from "../i18n";
 import { EndScene } from "./end";
 import { MapScene } from "./map";
@@ -133,6 +133,7 @@ export class PlayScene implements Scene {
       { label: tk("Resume"), select: () => (this.menu = null) },
       { label: tk("Restart the chamber"), select: () => { this.menu = null; this.reset(); } },
       { label: tk("Settings"), select: () => (this.menu = settingsMenu(() => (this.menu = this.pause), exits)) },
+      ...(isDevBuild() ? [{ label: "Developer", select: () => (this.menu = settingsMenu(() => (this.menu = this.pause), [], "developer")) }] : []),
       ...exits,
     ], tk("Paused"));
     this.view.murals = (def.mural ?? []).filter(isSign);
@@ -553,7 +554,8 @@ export class PlayScene implements Scene {
     this.book?.draw(c, w, h, now, dt);
     if (this.menu) {
       c.fillStyle = "rgba(5,6,12,0.82)"; c.fillRect(0, 0, w, h);
-      this.menu.draw(c, w / 2, h / 2 - u * 120, u, now, dt);
+      const at = menuSpot(this.menu, h, u);
+      this.menu.draw(c, w / 2, at.top, u, now, dt, at.step);
     }
   }
 

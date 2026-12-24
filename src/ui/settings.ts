@@ -30,7 +30,8 @@ export const paceMs = () => [150, 105, 72][save.pace] ?? 105;
 const AID = [tk("Off"), tk("Symbols"), tk("Symbols and safe colours")];
 
 /** `exits`: ways out of the game shown at the foot of the top page (from a chamber: to the map, to the main menu). */
-export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
+/** `open: "developer"` opens the Developer page on its own (from the main menu or the pause menu), its Back going to `back`. */
+export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "developer"): Menu {
   const menu = new Menu([], tk("Settings"));
   const show = (title: string, items: MenuItem[], index = 0) => { menu.title = title; menu.items = items; menu.index = index; };
 
@@ -57,7 +58,6 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
     { label: tk("Controls"), select: controls },
     language,
     { label: tk("Erase progress"), select: erase },
-    ...(isDevBuild() ? [{ label: "Developer", select: () => developer() }] : []),
     ...exits,
     { label: tk("Back"), select: back },
   ], index);
@@ -119,7 +119,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
   ]);
   // The Developer page: only in a dev build (src/devmode.ts), and the one home of everything for testing. Its words
   // are plain English, kept out of the translations on purpose.
-  const devTop = () => top(6);
+  const devTop = () => (open === "developer" ? back() : top());
   /** The room being played, if the settings were opened from inside one. */
   const roomHere = (): LevelDef | null => { const sc = app.scene as unknown as { def?: LevelDef; vyseId?: number } | null; return sc && sc.def && sc.vyseId !== undefined ? sc.def : null; };
   const developer = (index = 0) => show("Developer", [
@@ -193,7 +193,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = []): Menu {
       },
     },
   ]);
-  top();
+  if (open === "developer" && isDevBuild()) developer(); else top();
   // ?settings=3&controls=keys (or pad, or paddles) opens a Controls list directly: for screenshots and checks
   const q = isDevBuild() ? new URLSearchParams(location.search).get("controls") : null;
   if (q) { controls(); bindings(q === "keys" ? "keys" : "pad", q === "keys" ? 0 : 1, q === "paddles"); }

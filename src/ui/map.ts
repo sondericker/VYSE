@@ -11,7 +11,7 @@ import { wedgeArt } from "./mapart";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, mixHex, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
 import { arrows, first } from "../input";
-import { C, Menu, Scene, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
+import { C, Menu, Scene, menuSpot, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
 import { andList, t, tk, upper } from "../i18n";
 import { Notebook, bookParam } from "./notebook";
 import { PlayScene } from "./play";
@@ -1262,7 +1262,8 @@ export class MapScene implements Scene {
     this.book?.draw(c, w, h, now);
     if (this.menu) {
       c.fillStyle = "rgba(5,6,12,0.82)"; c.fillRect(0, 0, w, h);
-      this.menu.draw(c, w / 2, h / 2 - u * 120, u, now, 1 / 60);
+      const at = menuSpot(this.menu, h, u);
+      this.menu.draw(c, w / 2, at.top, u, now, 1 / 60, at.step);
     }
   }
 

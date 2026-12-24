@@ -405,6 +405,17 @@ export interface MenuPage {
 }
 
 /** A vertical list: arrows or the mouse to move, Enter or a click to choose, left / right to change a value. */
+/** The gap between a menu's lines: `step0` while the page fits in `room` pixels, closer (never under 30) when it would not. */
+export function fitStep(n: number, room: number, step0: number, u: number): number {
+  return n > 1 ? Math.max(u * 30, Math.min(step0, room / (n - 1))) : step0;
+}
+/** Where a menu drawn over a dimmed screen goes (pause, map): centred, its lines closing up on a long page so it fits. */
+export function menuSpot(m: Menu, h: number, u: number, step0 = u * 46): { top: number; step: number } {
+  const n = m.items.length, head = m.title ? u * 76 : 0;
+  const step = fitStep(n, h - u * 150 - head, step0, u);
+  return { top: Math.max(u * 70, (h - head - (n - 1) * step) / 2), step };
+}
+
 export class Menu {
   index = 0;
   private boxes: { y0: number; y1: number }[] = [];
