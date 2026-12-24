@@ -410,7 +410,8 @@ export function carvingError(text: string, d?: Draft): string | null {
 }
 
 /** What is wrong with the room, or worth a second look. */
-export function problems(d: Draft, s: State | null, buildError: string | null): Problem[] {
+/** `off`: built hex (x, y) is draft hex (x + dx, y + dy): the built room is trimmed of spare stone. */
+export function problems(d: Draft, s: State | null, buildError: string | null, off = { dx: 0, dy: 0 }): Problem[] {
   const out: Problem[] = [];
   const all: { p: Piece; x: number; y: number }[] = [];
   for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) for (const p of d.cells[y][x].items) all.push({ p, x, y });
@@ -446,7 +447,7 @@ export function problems(d: Draft, s: State | null, buildError: string | null): 
     // two bodies in one hex
     const seen = new Map<string, number>();
     for (const e of s.ents) if (!isFlat(e) && e.kind !== "mirror" && isTall(e)) { const k = e.x + "," + e.y; seen.set(k, (seen.get(k) ?? 0) + 1); }
-    for (const [k, n] of seen) if (n > 1) { const [x, y] = k.split(",").map(Number); out.push({ level: "warn", text: "Two tall things share one hex.", at: [x, y] }); }
+    for (const [k, n] of seen) if (n > 1) { const [x, y] = k.split(",").map(Number); out.push({ level: "warn", text: "Two tall things share one hex.", at: [x + off.dx, y + off.dy] }); }
     if (!s.ents.some((e) => !e.dead && has(e, Q.I)) && !(s.shadeQ & Q.I)) out.push({ level: "warn", text: "Nothing is I when the room starts: carve VYSE IS I, or name him in light." });
     if (s.won) out.push({ level: "warn", text: "The room is already won as it stands." });
   }

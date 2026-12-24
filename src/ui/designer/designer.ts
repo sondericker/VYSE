@@ -4,8 +4,9 @@
 // src/levels or the player's save.
 import { app } from "../../app";
 import { audio } from "../../audio/audio";
-import { DIR_NAMES } from "../../core/hex";
-import { LevelDef, buildState } from "../../core/level";
+import { DIR_NAMES, ROW } from "../../core/hex";
+import { LevelDef, buildState, sealMap, trimMap } from "../../core/level";
+import { RULES } from "../../core/rules";
 import { Event, Input, State, clone, step } from "../../core/sim";
 import { NOUNS, SIGNS, VERB, isSign } from "../../core/words";
 import { TIERS, tierOf } from "../../levels";
@@ -75,6 +76,12 @@ export class DesignerScene implements Scene, Host {
 
   private s: State | null = null;
   private view: RoomView | null = null;
+  /** The played room is trimmed of spare stone (trimMap): built hex (x, y) is draft hex (x + dx, y + dy). The sealed
+   * rule alcoves sit under it, outside the draft. bw, bh: the built room's size. */
+  offset = { dx: 0, dy: 0 };
+  private bw = 0; private bh = 0;
+  /** Solid stone beyond a one-hex border that the game trims away (left, top, right, bottom), or null. */
+  private spare: { l: number; t: number; r: number; b: number } | null = null;
   private probs: Problem[] = [];
 
   private brush: Entry = PALETTE.find((e) => e.id === "tile:wall")!;
@@ -83,19 +90,22 @@ export class DesignerScene implements Scene, Host {
   private fhex: { x: number; y: number } | null = null;
   private focusItem = -1;
   private hoverHex: { x: number; y: number } | null = null;
+  private hoverAlcove = false;
   private kbCursor = false;
   private sel: { x0: number; y0: number; x1: number; y1: number } | null = null;
   private selDrag = false;
   /** A piece picked up by the mouse: dropped on another hex it moves there; let go where it was, the click paints. */
-  private grab: { x: number; y: number; to: { x: number; y: number } | null } | null = null;
+  private grab: { x: number; y: number; to: { x: number; y: number } | null; moved?: boolean } | null = null;
   /** The mouse went down on the palette: let go over the room, and the chosen piece is put down there. */
   private palDrag = false;
   private clip: { w: number; h: number; y0: number; cells: Cell[][] } | null = null;
   private pasting = false;
-  private stroke: { before: string; erase: boolean; seen: Set<string> } | null = null;
+  private stroke: { before: string; erase: boolean; seen: Set<string>; skipped?: boolean } | null = null;
 
   private search = "";
   private palScroll = 0; private palMax = 0;
+  /** A palette entry to scroll into view at the next draw (chosen by search, [ ], or the eyedropper). */
+  private palWant: Entry | null = null;
   private insScroll = 0; private insMax = 0;
   private help = false;
   private toastMsg: { text: string; at: number; long?: boolean } | null = null;
@@ -143,11 +153,14 @@ export class DesignerScene implements Scene, Host {
       app.canvas.addEventListener("wheel", this.onWheel, { passive: false });
       window.addEventListener("dragover", this.onDragOver);
       window.addEventListener("drop", this.onDrop);
+      window.addEventListener("pagehide", this.onHide);
     }
     // Enter in the search box takes the first thing found as the brush
-    this.searchUi ??= searchBox((v) => { this.search = v; this.palScroll = 0; }, () => {
+    // Enter takes the first thing found and clears the search, so the whole palette is back with the brush in view
+    this.searchUi ??= searchBox((v) => { this.search = v; this.palScroll = 0; }, (enter) => {
       const first = this.search ? this.shownPalette()[0] : undefined;
       if (first) { this.pick(first); this.toast(`Brush: ${first.label}`); }
+      if (enter && first && this.searchUi) { this.searchUi.input.value = ""; this.search = ""; this.palWant = first; }
       app.canvas.focus();
     });
   }
@@ -164,6 +177,7 @@ export class DesignerScene implements Scene, Host {
     app.canvas.removeEventListener("wheel", this.onWheel);
     window.removeEventListener("dragover", this.onDragOver);
     window.removeEventListener("drop", this.onDrop);
+    window.removeEventListener("pagehide", this.onHide);
     this.listening = false;
     app.go(scene);
   }
@@ -188,7 +202,12 @@ export class DesignerScene implements Scene, Host {
     if (fresh) this.persist();
   }
   private openBuilt(def: LevelDef) {
-    this.load(fromDef(def, tierOf(def.id).n, LAW[def.id] ?? []), null);
+    const d = fromDef(def, tierOf(def.id).n, LAW[def.id] ?? []);
+    // a draft of this room still as the game has it is opened again, rather than piling up copies in the list
+    const plain = (x: Draft) => JSON.stringify({ ...x, solve: undefined, floor: undefined });
+    const same = Object.entries(loadStore().drafts).find(([, v]) => !v.file && plain(v.d) === plain(d));
+    if (same) { this.dkey = same[0]; this.load(same[1].d, null, false); }
+    else this.load(d, null);
     this.toast(`Opened room ${def.id}, ${def.name}. The game's own room is never changed: Save makes a new puzzle file.`);
   }
   private floorOf(id: string) { return Math.max(0, TIERS.findIndex((t) => t.rooms.some((r) => r.id === id))); }
@@ -264,7 +283,14 @@ export class DesignerScene implements Scene, Host {
   private rebuild() {
     const r = tryBuild(this.d);
     this.s = r.s;
-    this.probs = problems(this.d, r.s, r.error);
+    try { const o = sealMap(r.def, []); this.offset = { dx: o.dx, dy: o.dy }; } catch { this.offset = { dx: 0, dy: 0 }; }
+    this.probs = problems(this.d, r.s, r.error, this.offset);
+    this.spare = null;
+    if (RULES.sealed) try {
+      const tm = trimMap(r.def.map), tw = Math.max(...tm.map.map((row) => row.length)), th = tm.map.length;
+      const sp = { l: tm.dx, t: tm.dy, r: Math.max(0, this.d.w - tm.dx - tw), b: Math.max(0, this.d.h - tm.dy - th) };
+      if (sp.l || sp.t || sp.r || sp.b) this.spare = sp;
+    } catch { /* it will not build: nothing to trim */ }
     let s = r.s;
     if (!s) {
       // it will not build: show the bare stone, so the room can still be mended
@@ -274,7 +300,40 @@ export class DesignerScene implements Scene, Host {
       s = tryBuild(bare).s;
     }
     if (!s) { this.view = null; return; }
+    this.bw = s.w; this.bh = s.h;
+    // the new view keeps the old one's layout until it is next drawn: a drag's later pointer moves in the same frame
+    // must not be picked against a view that was never laid out
+    const old = this.view;
     this.view = this.makeView(s);
+    if (old) { this.view.T = old.T; this.view.ox = old.ox; this.view.oy = old.oy; }
+  }
+
+  // ------------------------------------------------------------ draft and built hexes
+  // Everything the designer edits is in draft hexes; the view draws built ones. These are the only crossings.
+
+  /** Canvas position of draft hex (x, y), spare stone included. */
+  private sx(v: RoomView, x: number, y: number) { return v.cx(x - this.offset.dx, y - this.offset.dy); }
+  private sy(v: RoomView, y: number) { return v.cy(y - this.offset.dy); }
+  /** The draft hex at a point on the canvas, or null. */
+  private pickHex(v: RoomView, px: number, py: number): { x: number; y: number } | null {
+    let best: { x: number; y: number } | null = null, bd = v.T * 0.55;
+    for (let y = 0; y < this.d.h; y++) for (let x = 0; x < this.d.w; x++) { const d = Math.hypot(px - this.sx(v, x, y), py - this.sy(v, y)); if (d < bd) { bd = d; best = { x, y }; } }
+    return best;
+  }
+  /** Over the sealed rule alcoves under the room (built hexes below the draft)? */
+  private overAlcoves(v: RoomView, px: number, py: number) {
+    const b = v.pick(px, py);
+    return !!b && b.y + this.offset.dy >= this.d.h;
+  }
+  /** Lay the room out so the whole draft fits, spare stone too: the view alone would fit only the built room. */
+  private fitDraft(v: RoomView, x: number, y: number, w: number, h: number) {
+    const o = this.offset, x0 = Math.min(0, -o.dx), y0 = Math.min(0, -o.dy), x1 = Math.max(this.bw, this.d.w - o.dx), y1 = Math.max(this.bh, this.d.h - o.dy);
+    if (x0 === 0 && y0 === 0 && x1 === this.bw && y1 === this.bh) return;
+    const cols = x1 - x0 + 0.5, rows = (y1 - y0 - 1) * ROW + 2 / Math.sqrt(3);
+    const T = Math.max(12, Math.floor(Math.min(w / (cols + 0.4), h / (rows + 0.4), h / 6)));
+    v.T = T;
+    v.ox = Math.round(x + (w - cols * T) / 2) - x0 * T;
+    v.oy = Math.round(y + (h - rows * T) / 2) - y0 * ROW * T;
   }
   private makeView(s: State) {
     const v = new RoomView(s, this.d.id || "draft", TIERS[this.d.floor]?.alien ?? 0);
@@ -310,6 +369,7 @@ export class DesignerScene implements Scene, Host {
     if (!list.length) return;
     const i = list.indexOf(this.brush);
     this.pick(list[(((i < 0 ? 0 : i + by) % list.length) + list.length) % list.length]);
+    this.palWant = this.brush;
     this.toast(this.brush.label);
   }
   private shownPalette(): Entry[] {
@@ -329,6 +389,7 @@ export class DesignerScene implements Scene, Host {
       if (e) { this.brush = e; this.brushPiece = { ...top, raw: undefined }; }
     } else { this.brush = PALETTE.find((p) => p.tile === c.tile)!; this.brushPiece = null; }
     this.tool = "paint";
+    this.palWant = this.brush;
     this.toast(`Brush: ${this.brushName()}`);
   }
   private brushName() { return this.brushPiece ? this.describe(this.brushPiece) : this.brush.label; }
@@ -359,7 +420,11 @@ export class DesignerScene implements Scene, Host {
     const c = this.cell(x, y);
     if (!c) return;
     const b = this.brush;
-    if (b.tile) { c.tile = b.tile; if (b.tile === "void") c.items = []; return; }
+    if (b.tile) {
+      // wall is painted round pieces, never under them (VYSE in solid stone is never wanted): erase first to wall a hex
+      if (b.tile === "wall" && c.items.length) { if (this.stroke) this.stroke.skipped = true; return; }
+      c.tile = b.tile; if (b.tile === "void") c.items = []; return;
+    }
     if (!this.brushPiece) return;
     if (c.tile === "void" || c.tile === "wall") c.tile = "floor";
     const p: Piece = { ...this.brushPiece, raw: undefined };
@@ -390,6 +455,7 @@ export class DesignerScene implements Scene, Host {
     const g = this.grab!; this.grab = null;
     const t = g.to;
     if (!t || (t.x === g.x && t.y === g.y)) {
+      if (g.moved || this.brush.tile === "wall") return;   // a click on a piece with the wall brush only shows it in the inspector
       this.stroke = { before: JSON.stringify(this.d), erase: false, seen: new Set() };
       this.strokeAt(g.x, g.y); this.endStroke();
       return;
@@ -415,6 +481,7 @@ export class DesignerScene implements Scene, Host {
   private endStroke() {
     const st = this.stroke;
     this.stroke = null;
+    if (st?.skipped) this.toast("Wall goes round pieces, not under them: remove a piece (right button) to wall its hex.");
     if (!st || JSON.stringify(this.d) === st.before) return;
     this.undoStack.push(st.before); this.redoStack = []; this.lastMerge = "";
     this.changed(st.before);
@@ -607,6 +674,8 @@ export class DesignerScene implements Scene, Host {
 
   // ------------------------------------------------------------ input
 
+  /** The window closing: keep the draft now, not in 400 ms. */
+  private onHide = () => { if (this.mode === "edit" || this.dkey) this.persist(); };
   private onDragOver = (e: DragEvent) => { if (this.active) e.preventDefault(); };
   private onDrop = async (e: DragEvent) => {
     if (!this.active) return;
@@ -729,8 +798,13 @@ export class DesignerScene implements Scene, Host {
       }
     }
     if (this.mode !== "edit" || this.replay || !this.view || !inBox(this.boxes.room, x, y)) return;
-    const hx = this.view.pick(x, y);
-    if (!hx) { if (e.button === 0 && this.tool === "select") this.sel = null; return; }
+    const hx = this.pickHex(this.view, x, y);
+    if (!hx) {
+      // the sealed alcoves under the room hold its rules: they are edited in Details
+      if (e.button === 0 && this.overAlcoves(this.view, x, y)) { this.openDetailsSheet(); return; }
+      if (e.button === 0 && this.tool === "select") this.sel = null;
+      return;
+    }
     if (e.button === 0 && this.tool !== "select") { this.fhex = hx; this.focusItem = (this.cell(hx.x, hx.y)?.items.length ?? 0) - 1; }
     this.pressHex(hx.x, hx.y, e.button, e.altKey);
   };
@@ -738,12 +812,17 @@ export class DesignerScene implements Scene, Host {
     if (!this.active) return;
     const x = e.clientX * app.dpr, y = e.clientY * app.dpr;
     this.px = x; this.py = y;
-    this.hoverHex = this.mode === "edit" && !this.replay && this.view && inBox(this.boxes.room, x, y) && !sheetOpen() ? this.view.pick(x, y) : null;
+    this.hoverHex = this.mode === "edit" && !this.replay && this.view && inBox(this.boxes.room, x, y) && !sheetOpen() ? this.pickHex(this.view, x, y) : null;
+    this.hoverAlcove = !this.hoverHex && this.mode === "edit" && !this.replay && !!this.view && inBox(this.boxes.room, x, y) && !sheetOpen() && this.overAlcoves(this.view, x, y);
     if (this.hoverHex) this.kbCursor = false;
     const h = this.hoverHex;
     if (this.stroke && h) this.strokeAt(h.x, h.y);
     if (this.selDrag && h && this.sel) { this.sel.x1 = h.x; this.sel.y1 = h.y; }
-    if (this.grab && h) this.grab.to = h;
+    if (this.grab) {
+      // carried off the room, the piece goes back where it was
+      this.grab.to = h;
+      if (h && (h.x !== this.grab.x || h.y !== this.grab.y)) this.grab.moved = true;
+    }
   };
   private onUp = () => {
     if (!this.active) return;
@@ -765,7 +844,7 @@ export class DesignerScene implements Scene, Host {
     if (inBox(this.boxes.ins, x, y)) { this.insScroll = Math.max(0, Math.min(this.insMax, this.insScroll + dy * 1.2)); return; }
     if (this.replay) { this.replay.playing = false; this.replayTo(this.replay.at + (e.deltaY > 0 ? 1 : -1), e.deltaY > 0); return; }
     // over the room: turn what stands on the hex under the pointer, or else the brush
-    const h = this.view?.pick(x, y);
+    const h = this.view && inBox(this.boxes.room, x, y) ? this.pickHex(this.view, x, y) : null;
     const by = e.deltaY > 0 ? 1 : -1;
     if (h) {
       const c = this.cell(h.x, h.y)!;
@@ -814,6 +893,12 @@ export class DesignerScene implements Scene, Host {
     else if (code === "ArrowLeft" || code === "KeyQ") this.newFloor = Math.max(0, this.newFloor - 1);
     else if (code === "ArrowRight" || code === "KeyE") this.newFloor = Math.min(TIERS.length - 1, this.newFloor + 1);
     else if (code === "KeyN" && !repeat) this.create();
+    else if (/^Digit\d$/.test(code)) {
+      // a digit jumps to that floor's rooms (9: the Apex)
+      const t = TIERS.find((q) => q.n === +code.slice(5));
+      const i = t ? this.listRows.findIndex((r) => !r.head && t.rooms.some((q) => r.label.startsWith(q.id + " "))) : -1;
+      if (i >= 0) { this.listAt = i; this.scrollListTo(Math.max(0, i - 1)); this.scrollListTo(i); audio.sfx("move"); }
+    }
     else if (code === "KeyH" || code === "F1") this.help = true;
     else if (code === "Escape" && !repeat) { audio.sfx("back"); this.quit(); }
   }
@@ -953,7 +1038,7 @@ export class DesignerScene implements Scene, Host {
     });
     c.restore();
     this.lastPx = this.px; this.lastPy = this.py;
-    keyHints(c, u, w - u * 30, h - u * 36, [["↑ ↓", "Choose"], ["ENTER", "Open"], ["Q E", "Art"], ["N", "New room"], ["H", "Help"], ["ESC", "Leave"]], 1, w * 0.6);
+    keyHints(c, u, w - u * 30, h - u * 36, [["↑ ↓", "Choose"], ["0 – 9", "Floor"], ["ENTER", "Open"], ["Q E", "Art"], ["N", "New room"], ["H", "Help"], ["ESC", "Leave"]], 1, w * 0.6);
     this.btn(c, "LEAVE THE DESIGNER", u * 30, h - u * 52, () => this.quit(), { tip: "Your drafts are kept." });
   }
 
@@ -968,11 +1053,18 @@ export class DesignerScene implements Scene, Host {
       const probH = this.probs.length && !r ? Math.min(5, this.probs.length) * u * 20 + u * 14 : 0;
       const panelH = r ? u * 170 : this.solving || this.result ? u * 104 : 0;
       view.hover = null;
-      view.layout(room.x + u * 10, room.y + probH + u * 6, room.w - u * 20, room.h - probH - panelH - u * 12, 0, dt);
+      const lx = room.x + u * 10, ly = room.y + probH + u * 6, lw = room.w - u * 20, lh = room.h - probH - panelH - u * 12;
+      view.layout(lx, ly, lw, lh, 0, dt);
+      this.fitDraft(view, lx, ly, lw, lh);
       view.draw(c, now, dt, false);
       if (!r) this.drawOverlay(c, view, now);
     } else this.text(c, "The room cannot be drawn.", room.x + room.w / 2, room.y + room.h / 2, 20, "#ff8a70", true, "center");
     if (!r) this.drawProblems(c, room);
+    if (!r && !this.solving && !this.result && this.spare && view) {
+      const sp = this.spare, bits = [[sp.l, "left"], [sp.t, "top"], [sp.r, "right"], [sp.b, "bottom"]].filter(([n]) => n).map(([n, k]) => `${n} on the ${k}`).join(", ");
+      this.btn(c, "TRIM SPARE STONE", room.x + u * 10, room.y + room.h - u * 34, () => { const q = this.spare; if (q) { this.resizeRoom(-q.l, -q.t, -q.r, -q.b); this.toast("Spare stone trimmed. Ctrl+Z puts it back."); } },
+        { size: 9, tip: `The game cuts away solid stone beyond a one-hex border, so these faint hexes are never played (${bits}). Trim them from the draft too, and the room is drawn larger.` });
+    }
     if (this.solving) this.drawSolving(c, room, now);
     else if (r) this.drawReplay(c, room);
     else if (this.result) this.drawResult(c, room);
@@ -992,8 +1084,11 @@ export class DesignerScene implements Scene, Host {
     c.lineWidth = Math.max(1, u * 0.8);
     for (let y = 0; y < this.d.h; y++) for (let x = 0; x < this.d.w; x++) {
       const t = this.d.cells[y][x].tile;
-      c.beginPath(); hexPath(c, v.cx(x, y), v.cy(y), T * 0.98);
-      c.strokeStyle = t === "void" ? rgba(GOLD, 0.16) : "rgba(255,255,255,0.05)";
+      const bx = x - this.offset.dx, by = y - this.offset.dy, spare = bx < 0 || by < 0 || bx >= this.bw || by >= this.bh;
+      // spare stone: kept in the draft, trimmed away in play (the view never draws it)
+      if (spare && t !== "void") { c.globalAlpha = 0.28; drawTile(c, t, this.sx(v, x, y), this.sy(v, y), T, alien); c.globalAlpha = 1; }
+      c.beginPath(); hexPath(c, this.sx(v, x, y), this.sy(v, y), T * 0.98);
+      c.strokeStyle = t === "void" ? rgba(GOLD, 0.16) : spare ? rgba(GOLD, 0.1) : "rgba(255,255,255,0.05)";
       c.stroke();
       if (this.inSel(x, y)) { c.fillStyle = rgba(TEAL, 0.18); c.fill(); c.strokeStyle = rgba(TEAL, 0.6); c.stroke(); }
     }
@@ -1001,43 +1096,50 @@ export class DesignerScene implements Scene, Host {
     const rail = this.d.rail;
     if (rail.length) {
       c.strokeStyle = rgba(GOLD, 0.75); c.lineWidth = Math.max(1.5, T * 0.05); c.setLineDash([T * 0.1, T * 0.08]);
-      c.beginPath(); rail.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](v.cx(x, y), v.cy(y))); c.stroke(); c.setLineDash([]);
-      rail.forEach(([x, y], i) => { c.fillStyle = i === 0 ? "#fff3cf" : rgba(GOLD, 0.9); c.beginPath(); c.arc(v.cx(x, y), v.cy(y), T * (i === 0 ? 0.1 : 0.06), 0, 6.283); c.fill(); });
+      c.beginPath(); rail.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](this.sx(v, x, y), this.sy(v, y))); c.stroke(); c.setLineDash([]);
+      rail.forEach(([x, y], i) => { c.fillStyle = i === 0 ? "#fff3cf" : rgba(GOLD, 0.9); c.beginPath(); c.arc(this.sx(v, x, y), this.sy(v, y), T * (i === 0 ? 0.1 : 0.06), 0, 6.283); c.fill(); });
     }
     // problems in place
     for (const p of this.probs) if (p.at) {
       const [x, y] = p.at;
-      c.beginPath(); hexPath(c, v.cx(x, y), v.cy(y), T * 0.92);
+      c.beginPath(); hexPath(c, this.sx(v, x, y), this.sy(v, y), T * 0.92);
       c.strokeStyle = p.level === "error" ? `rgba(255,90,60,${0.55 + 0.35 * Math.sin(now * 5)})` : `rgba(255,190,80,${0.45 + 0.25 * Math.sin(now * 4)})`;
       c.lineWidth = Math.max(2, T * 0.06); c.stroke();
     }
     // the hex in focus (the inspector shows it)
     if (this.fhex && this.cell(this.fhex.x, this.fhex.y)) {
-      c.beginPath(); hexPath(c, v.cx(this.fhex.x, this.fhex.y), v.cy(this.fhex.y), T * 0.94);
+      c.beginPath(); hexPath(c, this.sx(v, this.fhex.x, this.fhex.y), this.sy(v, this.fhex.y), T * 0.94);
       c.strokeStyle = rgba(GOLD, this.kbCursor ? 0.6 + 0.35 * Math.sin(now * 6) : 0.55); c.lineWidth = Math.max(2, T * (this.kbCursor ? 0.07 : 0.045)); c.stroke();
     }
     const at = this.kbCursor ? this.fhex : this.hoverHex;
-    if (this.pasting && this.clip && at) {
+    const g = this.grab, carried = g && g.to && (g.to.x !== g.x || g.to.y !== g.y) ? this.cell(g.x, g.y)?.items[this.cell(g.x, g.y)!.items.length - 1] : null;
+    if (g && carried && g.to) {
+      // a piece being carried: its hex marked, the piece shown where it would land
+      c.beginPath(); hexPath(c, this.sx(v, g.x, g.y), this.sy(v, g.y), T * 0.94); c.setLineDash([T * 0.12, T * 0.08]); c.strokeStyle = rgba(GOLD, 0.7); c.lineWidth = Math.max(1.5, T * 0.035); c.stroke(); c.setLineDash([]);
+      const x = this.sx(v, g.to.x, g.to.y), y = this.sy(v, g.to.y);
+      c.globalAlpha = 0.8; drawPiece(c, carried, x, y, T, now, 0.85); c.globalAlpha = 1;
+      c.beginPath(); hexPath(c, x, y, T * 0.98); c.strokeStyle = rgba("#fff3cf", 0.85); c.lineWidth = Math.max(1.5, T * 0.04); c.stroke();
+    } else if (this.pasting && this.clip && at) {
       const o = this.pasteOrigin(at.x, at.y);
       c.globalAlpha = 0.6;
       for (let j = 0; j < this.clip.h; j++) for (let i = 0; i < this.clip.w; i++) {
         const x = o.x + i, y = o.y + j;
         if (!this.cell(x, y)) continue;
         const cell = this.clip.cells[j][i];
-        drawTile(c, cell.tile, v.cx(x, y), v.cy(y), T, alien);
-        for (const p of cell.items) drawPiece(c, p, v.cx(x, y), v.cy(y), T, now, 0.8);
+        drawTile(c, cell.tile, this.sx(v, x, y), this.sy(v, y), T, alien);
+        for (const p of cell.items) drawPiece(c, p, this.sx(v, x, y), this.sy(v, y), T, now, 0.8);
       }
       c.globalAlpha = 1;
     } else if (at && this.tool === "paint" && !this.stroke && !this.brush.tool) {
       // what the brush would put down
-      const x = v.cx(at.x, at.y), y = v.cy(at.y);
+      const x = this.sx(v, at.x, at.y), y = this.sy(v, at.y);
       c.globalAlpha = 0.5 + 0.15 * Math.sin(now * 4);
       if (this.brush.tile) drawTile(c, this.brush.tile, x, y, T, alien);
       else if (this.brushPiece) drawPiece(c, this.brushPiece, x, y, T, now, 0.75);
       c.globalAlpha = 1;
       c.beginPath(); hexPath(c, x, y, T * 0.98); c.strokeStyle = rgba("#fff3cf", 0.8); c.lineWidth = Math.max(1.5, T * 0.035); c.stroke();
     } else if (at) {
-      c.beginPath(); hexPath(c, v.cx(at.x, at.y), v.cy(at.y), T * 0.98); c.strokeStyle = rgba(TEAL, 0.85); c.lineWidth = Math.max(1.5, T * 0.035); c.stroke();
+      c.beginPath(); hexPath(c, this.sx(v, at.x, at.y), this.sy(v, at.y), T * 0.98); c.strokeStyle = rgba(TEAL, 0.85); c.lineWidth = Math.max(1.5, T * 0.035); c.stroke();
     }
     c.restore();
   }
@@ -1196,6 +1298,7 @@ export class DesignerScene implements Scene, Host {
     const cs = u * 54, capH = u * 13, cols = Math.max(1, Math.floor((b.w - u * 24) / cs)), gap = cols > 1 ? (b.w - u * 24 - cols * cs) / (cols - 1) : 0;
     c.save(); c.beginPath(); c.rect(list.x, list.y, list.w, list.h); c.clip();
     let y = list.y + u * 4 - this.palScroll;
+    let want: number | null = null;
     const alien = TIERS[this.d.floor]?.alien ?? 0;
     for (const g of GROUPS) {
       const items = shown.filter((e) => e.group === g);
@@ -1204,6 +1307,11 @@ export class DesignerScene implements Scene, Host {
       y += u * 24;
       items.forEach((e, i) => {
         const cx = b.x + u * 12 + (i % cols) * (cs + gap), cy = y + Math.floor(i / cols) * (cs + capH + u * 4);
+        if (this.palWant === e) {
+          this.palWant = null;
+          if (cy < list.y) want = this.palScroll - (list.y - cy) - u * 30;
+          else if (cy + cs + capH > list.y + list.h) want = this.palScroll + (cy + cs + capH - list.y - list.h) + u * 10;
+        }
         if (cy + cs + capH < list.y || cy > list.y + list.h) return;
         const on = this.brush === e, hov = inBox({ x: cx, y: cy, w: cs, h: cs + capH }, this.px, this.py) && inBox(list, this.px, this.py);
         c.fillStyle = on ? rgba(GOLD, 0.22) : hov ? rgba(GOLD, 0.1) : "rgba(255,255,255,0.025)";
@@ -1222,6 +1330,7 @@ export class DesignerScene implements Scene, Host {
     if (!shown.length) this.text(c, "Nothing by that name.", b.x + b.w / 2, list.y + u * 40, 16, "rgba(226,212,184,0.6)", true, "center");
     c.restore();
     this.palMax = Math.max(0, y + this.palScroll - list.y - list.h + u * 10);
+    if (want !== null) this.palScroll = Math.max(0, want);
     this.palScroll = Math.min(this.palScroll, this.palMax);
   }
 
@@ -1394,10 +1503,11 @@ export class DesignerScene implements Scene, Host {
     const u = app.u, y = h - botH;
     c.fillStyle = "rgba(6,7,14,0.92)"; c.fillRect(0, y, w, botH);
     c.fillStyle = rgba(GOLD, 0.25); c.fillRect(0, y, w, Math.max(1, u));
-    const at = this.hoverHex ?? (this.kbCursor ? this.fhex : null);
+    const at = this.replay ? null : this.hoverHex ?? (this.kbCursor ? this.fhex : null);
     let s: string;
     const cell = at ? this.cell(at.x, at.y) : null;
     if (at && cell) s = `Hex ${at.x},${at.y}  ·  ${PALETTE.find((e) => e.tile === cell.tile)!.label}${cell.items.length ? "  ·  " + cell.items.map((p) => kindLabel(p.kind) + (p.word ? " " + p.word : "")).join(" + ") : ""}`;
+    else if (this.hoverAlcove) s = "The room's rules, built under it: click to edit the carvings";
     else s = this.savedPath ? `Saved: ${this.savedPath}` : this.tool === "select" ? "Select: drag a box of hexes." : `Brush: ${this.brushName()}`;
     body(c, u, 15, true);
     while (c.measureText(s).width > w * 0.36 && s.length > 8) s = s.slice(0, -2);
@@ -1415,13 +1525,14 @@ export class DesignerScene implements Scene, Host {
     if (age > life) { this.toastMsg = null; return; }
     const u = app.u, a = Math.min(1, age * 6, (life - age) * 2);
     body(c, u, 17, true);
-    const lines = wrapLines(c, t.text, Math.min(w * 0.6, u * 760));
-    const bw = Math.max(...lines.map((l) => c.measureText(l).width)) + u * 44, bh = lines.length * u * 22 + u * 20, x = (w - bw) / 2, y = this.mode === "edit" ? u * 78 : h - u * 110 - bh;
+    // in the editor the note stays over the room, clear of the palette and the inspector
+    const lines = wrapLines(c, t.text, Math.min(w * 0.6, u * 760, this.mode === "edit" && this.boxes.room.w ? this.boxes.room.w - u * 60 : Infinity));
+    const bw = Math.max(...lines.map((l) => c.measureText(l).width)) + u * 44, bh = lines.length * u * 22 + u * 20, x = this.mode === "edit" && this.boxes.room.w ? this.boxes.room.x + (this.boxes.room.w - bw) / 2 : (w - bw) / 2, y = this.mode === "edit" ? u * 78 : h - u * 110 - bh;
     c.globalAlpha = a;
     panel(c, x, y, bw, bh, u);
     body(c, u, 17, true);
     c.fillStyle = "#f2e8d5"; c.textAlign = "center"; c.textBaseline = "middle";
-    lines.forEach((l, i) => c.fillText(l, w / 2, y + u * 21 + i * u * 22));
+    lines.forEach((l, i) => c.fillText(l, x + bw / 2, y + u * 21 + i * u * 22));
     c.globalAlpha = 1;
   }
 
@@ -1459,6 +1570,7 @@ export class DesignerScene implements Scene, Host {
     const cols: [string, [string, string][]][][] = [[
       ["Painting", [["Left button", "Paint the brush (drag to paint many)"], ["Right button", "Remove the top piece; a bare hex turns to wall"], ["Alt+click, middle, I", "Pick up what is on a hex as the brush"], ["Wheel over a piece", "Turn it"], ["R  ·  Shift+R", "Turn the brush"], ["C  ·  Shift+C", "The brush's next colour"], ["[  ·  ]", "Previous / next thing in the palette"], ["/", "Search the palette"]]],
       ["Choosing hexes", [["B  ·  V", "Paint tool  ·  select tool (drag a box)"], ["Ctrl+C  ·  Ctrl+X", "Copy  ·  cut the box"], ["Ctrl+V", "Paste: click where its corner goes"], ["F", "Fill the box with the brush"], ["Delete", "Clear the box, or the chosen piece"], ["Ctrl+A", "Choose the whole room"]]],
+      ["Moving things", [["Drag a piece", "Carry it to another hex"], ["Drag from the palette", "Put it down where you let go"], ["Rules under the room", "Click them to edit the carvings (D)"], ["Faint hexes", "Spare stone the game trims away"]]],
     ], [
       ["The room", [["Arrows, Enter", "Move the cursor, paint there"], ["Q  ·  E", "Art preview: the floor below / above"], ["D", "Details: name, hint, notes, carvings, size"], ["Ctrl+Z  ·  Ctrl+Y", "Undo  ·  redo"], ["Ctrl+S", "Save the puzzle file (Shift: save as)"], ["Ctrl+O", "Open a puzzle file (or drop one on the window)"], ["Ctrl+E", "Copy as TypeScript"], ["Esc", "Back to the list of rooms"]]],
       ["Testing", [["P", "Play the room (Esc there, then Back to the designer)"], ["S  ·  Ctrl+Enter", "Solve: find the shortest way"], ["◀ ▶  ·  LB RB", "Step back and on through the solution"], ["Space  ·  A", "Play / pause the solution"], ["Home  ·  End", "Start / end of the solution"], ["Controller", "Stick moves, A paints, Y erases, B backs out"]]],

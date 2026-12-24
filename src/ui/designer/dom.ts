@@ -131,15 +131,17 @@ function centred(width: number): HTMLDivElement {
 // ---------------------------------------------------------------- the palette's search box
 
 /** The search field over the palette: placed by the scene each frame, in canvas pixels. */
-export function searchBox(onInput: (v: string) => void, onDone: () => void): { place: (x: number, y: number, w: number, h: number, dpr: number, show: boolean) => void; input: HTMLInputElement; remove: () => void } {
+export function searchBox(onInput: (v: string) => void, onDone: (enter: boolean) => void): { place: (x: number, y: number, w: number, h: number, dpr: number, show: boolean) => void; input: HTMLInputElement; remove: () => void } {
   style();
   const input = el("input", { type: "search", placeholder: "Search the palette   ( / )", spellcheck: false });
   const root = el("div", { class: "vd-root vd-search" }, input);
   input.style.cssText = "font-size: 15px; padding: 2px 8px; background: rgba(255,248,230,0.06);";
   input.oninput = () => onInput(input.value);
+  // focused (by / or a click), what was typed before is chosen, so typing starts a new search
+  input.onfocus = () => input.select();
   root.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); if (e.key === "Escape") { input.value = ""; onInput(""); } input.blur(); onDone(); }
+    if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); if (e.key === "Escape") { input.value = ""; onInput(""); } input.blur(); onDone(e.key === "Enter"); }
   });
   root.addEventListener("keyup", (e) => e.stopPropagation());
   document.body.appendChild(root);
