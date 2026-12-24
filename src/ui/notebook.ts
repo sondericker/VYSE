@@ -281,7 +281,7 @@ export class Notebook {
       if (code === "ArrowLeft" || code === "KeyA") { if (this.page === 2) { this.turnTo(1); this.j = Math.max(0, this.items.length - 1); } else this.turnTo(this.page - 1); return; }
       if (code === "ArrowRight" || code === "KeyD") { if (this.page < this.pages - 1) this.turnTo(this.page + 1); return; }
     }
-    const n = this.page === 0 ? seenSigns().length : this.items.length, row = this.page === 0 ? 4 : ICOLS;
+    const n = this.page === 0 ? seenSigns().length : this.items.length, row = this.page === 0 ? (n > 16 ? 5 : 4) : ICOLS;
     const go = (d: number) => {
       const at = this.page === 0 ? this.i : this.j, j = Math.round(clamp01((at + d) / Math.max(1, n - 1)) * Math.max(0, n - 1));
       if (j !== at) { if (this.page === 0) this.i = j; else this.j = j; audio.sfx("page"); }
@@ -439,22 +439,43 @@ export class Notebook {
   }
 
   private drawGlyphs(c: C, u: number, x0: number, y0: number, W: number, H: number, now: number, text: (s: string, x: number, y: number, size: number, col: string) => void) {
-    seenSigns().forEach((s, i) => {
-      const cx = x0 + u * 78 + (i % 4) * u * 104, cy = y0 + u * 112 + Math.floor(i / 4) * u * 104;
-      this.hits.push({ x: cx - u * 48, y: cy - u * 48, w: u * 96, h: u * 100, f: () => { this.done(); this.i = i; audio.sfx("page"); } });
-      if (i === this.i) { c.fillStyle = "rgba(184,69,47,0.14)"; c.beginPath(); c.arc(cx, cy, u * 46, 0, 6.283); c.fill(); c.strokeStyle = "rgba(184,69,47,0.6)"; c.lineWidth = u * 2; c.stroke(); }
-      drawSign(c, s as Sign, cx, cy - u * 5, u * 46, INK);
-      text(s, cx, cy + u * 38, 17, inkA(0.8));
+    // the colours he has used sit at the foot of the page: the glyph rows close up (and shrink a little) to stay clear of them
+    const cols = COLORS.filter((q) => usedSign("verb:" + q));
+    // four to a row; past sixteen, five to a row in the same width (a little smaller), so the page never needs a fifth row
+    const signs = seenSigns(), ncol = signs.length > 16 ? 5 : 4, dx = (3 * 104) / (ncol - 1), rows = Math.ceil(signs.length / ncol);
+    // the colours are a section of their own: a rule, a heading, then a bar and its verb in each cell
+    const crow = Math.ceil(cols.length / 4), cTop = y0 + H - u * 26 - crow * u * 34 - u * 40;
+    const colTop = cols.length ? cTop : y0 + H - u * 12;
+    const room = colTop - u * 10 - u * 50 - (y0 + u * 112);   // from the first row's middle to the last row's, its label kept above the colours
+    const k = rows > 1 ? Math.min(1, room / ((rows - 1) * u * 104)) : 1, pitch = u * 104 * k, g = Math.max(0.8, k) * (ncol === 5 ? 0.85 : 1);
+    signs.forEach((s, i) => {
+      const cx = x0 + u * 78 + (i % ncol) * u * dx, cy = y0 + u * 112 + Math.floor(i / ncol) * pitch;
+      this.hits.push({ x: cx - u * Math.min(48, dx / 2), y: cy - u * 48 * g, w: u * Math.min(96, dx), h: Math.min(u * 100, pitch), f: () => { this.done(); this.i = i; audio.sfx("page"); } });
+      if (i === this.i) { c.fillStyle = "rgba(184,69,47,0.14)"; c.beginPath(); c.arc(cx, cy, u * 46 * g, 0, 6.283); c.fill(); c.strokeStyle = "rgba(184,69,47,0.6)"; c.lineWidth = u * 2; c.stroke(); }
+      drawSign(c, s as Sign, cx, cy - u * 5 * g, u * 46 * g, INK);
+      text(s, cx, cy + u * 38 * g, 17 * g, inkA(0.8));
     });
     // the colours he has used, each by its own mark
-    const cols = COLORS.filter((q) => usedSign("verb:" + q));
-    cols.forEach((q, i) => {
-      const x = x0 + u * 36 + (i % 4) * u * 106, y = y0 + H - u * (cols.length > 4 ? 66 : 36) + Math.floor(i / 4) * u * 32;
-      c.fillStyle = "#1b1521"; c.fillRect(x, y - u * 9, u * 36, u * 18); verbBar(c, x, y, u * 36, u * 12, q, now);
-      const verb = lower(t(VERB[q]));
-      c.font = `italic 500 ${u * 15}px ${FONT_TEXT}`;
-      text(verb, x + u * 70, y, 15 * fit(c, verb, u * 66), inkA(0.85));
-    });
+    if (cols.length) {
+      const left = x0 + u * 30, right = x0 + u * 78 + 3 * u * 104 + u * 48, mid = (left + right) / 2;
+      // i18n-reuse: the Rules pages' heading, over the colours on the glyph page
+      const head = upper(t("The colours of light"));
+      c.font = `600 ${u * 13}px ${FONT_DISPLAY}`; c.fillStyle = inkA(0.7); c.textAlign = "center"; c.textBaseline = "middle";
+      const hw = spaced(c, head, mid, cTop + u * 10, u * 2.4 * fit(c, head, right - left - u * 80, u * 2.4));
+      c.strokeStyle = inkA(0.3); c.lineWidth = u * 1.2;
+      for (const [a, b] of [[left, mid - hw / 2 - u * 14], [mid + hw / 2 + u * 14, right]]) { c.beginPath(); c.moveTo(a, cTop + u * 10); c.lineTo(b, cTop + u * 10); c.stroke(); }
+      const cw = (right - left) / 4;
+      cols.forEach((q, i) => {
+        const x = left + (i % 4) * cw + u * 4, y = cTop + u * 44 + Math.floor(i / 4) * u * 34;
+        c.fillStyle = "#1b1521"; c.fillRect(x, y - u * 9, u * 36, u * 18); verbBar(c, x, y, u * 36, u * 12, q, now);
+        const verb = lower(t(VERB[q]));
+        c.font = `italic 500 ${u * 16}px ${FONT_TEXT}`; c.textAlign = "left"; c.textBaseline = "middle"; c.fillStyle = inkA(0.85);
+        const room = cw - u * 50;
+        c.font = `italic 500 ${u * 16 * fit(c, verb, room)}px ${FONT_TEXT}`;
+        c.fillText(verb, x + u * 44, y);
+      });
+      c.textAlign = "center";
+    }
 
     const s = this.sign, px = x0 + W * 0.75;
     if (s) {
