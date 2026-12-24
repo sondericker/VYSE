@@ -445,6 +445,23 @@ export function openPicker(title: string, options: string[], current: string, ta
 }
 
 /** A line of text (a plate's name, a file name). `ok` answers an error, or null when it took the value. */
+/** What pieces do: a drawer of notes (the brush and the hex in focus, or every piece by group). */
+export function openAbout(title: string, sections: { group?: string; name: string; tip: string; b?: { what: string; does: string; reacts: string; tips?: string } }[], done: () => void) {
+  const root = el("div", { class: "vd-root vd-panel vd-scroll", style: "right: 10px; top: 10px; bottom: 10px; width: min(520px, 50vw); padding: 18px 20px 24px;" });
+  const close = mount(root, done, false);
+  root.append(el("div", { class: "vd-h" }, title), button("Close", () => close(), "small vd-x"));
+  let group = "";
+  for (const s of sections) {
+    if (s.group && s.group !== group) { group = s.group; root.append(el("div", { class: "vd-sub", style: "margin-top: 14px" }, group)); }
+    const box = el("div", { style: "margin: 8px 0 12px" }, el("div", { style: "font-weight: 700; color: #fff3cf" }, s.name));
+    const line = (label: string, text?: string) => { if (text) box.append(el("div", { class: "vd-note", style: "margin-top: 3px" }, el("b", {}, label + " "), text)); };
+    if (s.b) { line("What it is.", s.b.what); line("By itself.", s.b.does); line("Reacts.", s.b.reacts); line("Watch for.", s.b.tips); }
+    else line("", s.tip);
+    root.append(box);
+  }
+  root.append(el("div", { class: "vd-note", style: "margin-top: 10px; opacity: 0.7" }, "Sentences change all of this: a red IS gives a thing a sign, green IS NOT takes it away."));
+}
+
 /** A question with a few answers, each a button. */
 export function openChoice(title: string, note: string, answers: [string, () => void, string?][], done: () => void) {
   const box = centred(500);

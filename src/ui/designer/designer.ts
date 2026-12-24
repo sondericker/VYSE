@@ -16,10 +16,11 @@ import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, TEAL, rgba } fro
 import { LAW } from "../../../tests/shortest";
 import { C, Scene, body, diamond, drawSky, fit, goldFill, keyHints, ornament, panel, spaced, vignette, wrapLines } from "../common";
 import { PlayScene } from "../play";
+import { behaviorFor } from "./behaviors";
 import { ALL_LEVELS } from "../../levels";
 import { markRoom, setSolved } from "../../save";
 import { isUpdated, updateRoom } from "../../localrooms";
-import { Host, closeSheet, downloadText, openChoice, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
+import { Host, closeSheet, downloadText, openAbout, openChoice, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
 import { drawPiece, drawTile, iconOf } from "./icons";
 import {
   Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
@@ -238,7 +239,7 @@ export class DesignerScene implements Scene, Host {
     const same = Object.entries(loadStore().drafts).find(([, v]) => !v.file && plain(v.d) === plain(d));
     if (same) { this.dkey = same[0]; this.load(same[1].d, null, false); }
     else this.load(d, null);
-    this.toast(`Opened room ${def.id}, ${def.name}. The game's own room is never changed: Save makes a new puzzle file.`);
+    this.toast(`Opened room ${def.id}, ${def.name}. Save makes a puzzle file; Update room in game (Details) changes the game's own.`);
   }
   private floorOf(id: string) { return Math.max(0, TIERS.findIndex((t) => t.rooms.some((r) => r.id === id))); }
   /** A room file Windows opened VYSE with (double-clicked): it opens here, and Save puts it back where it lies. */
@@ -610,6 +611,22 @@ export class DesignerScene implements Scene, Host {
 
   /** The game's room this one was opened from, if it is one. */
   private gameRoom(): string | null { const o = this.d.origin; return o && ALL_LEVELS.some((l) => l.id === o) ? o : null; }
+  /** The palette entry a piece on the map stands for (a tablet by its word). */
+  private entryOf(p: Piece): Entry | undefined {
+    return PALETTE.find((e) => e.id === (p.kind === "tablet" && p.word ? "tablet:" + p.word : p.kind)) ?? PALETTE.find((e) => e.id.split(":")[0] === p.kind);
+  }
+  private aboutEntry(e: Entry) { return { group: e.group, name: e.label, tip: e.tip, b: behaviorFor(e.id) }; }
+  /** What the brush does, and each thing on the hex in focus. */
+  private aboutHere() {
+    const list = [this.aboutEntry(this.brush)];
+    const f = this.fhex, cell = f ? this.cell(f.x, f.y) : null;
+    if (cell) {
+      const tile = PALETTE.find((e) => e.tile === cell.tile);
+      for (const e of [tile, ...cell.items.map((p) => this.entryOf(p))]) if (e && !list.some((l) => l.name === e.label)) list.push(this.aboutEntry(e));
+    }
+    openAbout("What it does", list.map((l, i) => ({ ...l, group: i === 0 ? "The brush" : `On hex ${f!.x},${f!.y}` })), () => this.sheetClosed());
+  }
+  private aboutAll() { openAbout("What every piece does", PALETTE.map((e) => this.aboutEntry(e)), () => this.sheetClosed()); }
   restored(id: string) { markRoom(id); this.toast(`Room ${id} is the game's own again.`); }
   /** Leave for the game's room, updating it with this version first if asked. */
   toGame() {
@@ -1301,6 +1318,8 @@ export class DesignerScene implements Scene, Host {
     add("Save", () => this.save(false), { gap: true, note: this.file ? this.file.split(/[\\/]/).pop() : "a new puzzle file" });
     add("Save as…", () => this.save(true));
     add("Details…", () => this.openDetailsSheet(), { note: "name, hint, carvings, size" });
+    add("What it does…", () => this.aboutHere(), { note: "the brush and the hex in focus" });
+    add("What every piece does…", () => this.aboutAll(), { note: "every piece, tile, sign and tool" });
     add("Undo", () => this.undo(), { gap: true, dim: !this.undoStack.length, note: padName("VIEW") });
     add("Redo", () => this.redo(), { dim: !this.redoStack.length });
     add(this.tool === "select" ? "Paint tool" : "Select tool", () => this.setTool(this.tool === "select" ? "paint" : "select"), { gap: true, note: padName("LS") });
@@ -1947,6 +1966,9 @@ export class DesignerScene implements Scene, Host {
       body(c, u, 14, true); c.fillStyle = "rgba(226,212,184,0.72)";
       wrapLines(c, this.brush.tip, w - big - u * 12).slice(0, 3).forEach((l, i) => c.fillText(l, x + big + u * 12, y + u * 30 + i * u * 16));
       y += big + u * 10;
+      // the whole of what it does, and of what stands on the hex in focus
+      this.btn(c, "WHAT IT DOES", x, y, () => this.aboutHere(), { size: 9.5, tip: "What the brush, and what stands on the hex in focus, does by itself and how it reacts" });
+      y += u * 34;
       if (this.brushPiece) y = this.fieldRows(c, this.brushPiece, x, y, w, (fn) => fn(this.brushPiece!)) + u * 6;
 
       // the hex in focus
