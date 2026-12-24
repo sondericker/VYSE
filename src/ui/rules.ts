@@ -76,7 +76,8 @@ function rowHeight(c: C, u: number, r: RuleRow, style: string): number {
     return (Math.max(ICON, noteLines(c, u, t(r.note), w * u, lead).length * LINE) + 8) * u;
   }
   const say = style === "sentence" ? LINE : 0;
-  return (Math.max(ICON + 4, say + noteLines(c, u, t(r.note), w * u).length * LINE) + 10) * u;
+  // effects sit a little closer, so their pages have room for the heading carried over
+  return (Math.max(ICON + 4, say + noteLines(c, u, t(r.note), w * u).length * LINE) + (style === "effect" ? 4 : 10)) * u;
 }
 function stackHeight(c: C, u: number) { return STACK.reduce((a, r) => a + rowStackH(c, u, r), 0) + 4 * u; }
 function rowStackH(c: C, u: number, r: RuleRow) {
@@ -104,11 +105,17 @@ function layout(c: C, u: number) {
   for (const sec of SECTIONS) {
     let page: { b: Block; y: number; h: number }[] = [], y = TOP * u;
     pages.push(page);
+    let head: Block | null = null;
     sec.forEach((b, i) => {
       const h = blockHeight(c, u, b);
+      if (b.k === "head") head = b;
       // a heading goes over with the block it heads
       const need = b.k === "head" && sec[i + 1] ? h + blockHeight(c, u, sec[i + 1]) : h;
-      if (y + need > BOTTOM * u && page.length) { page = []; pages.push(page); y = TOP * u; }
+      if (y + need > BOTTOM * u && page.length) {
+        page = []; pages.push(page); y = TOP * u;
+        // a section run over onto another page is headed there too, the way it began
+        if (head && b.k !== "head") { const hh = blockHeight(c, u, head); page.push({ b: head, y, h: hh }); y += hh; }
+      }
       page.push({ b, y, h }); y += h;
     });
   }
