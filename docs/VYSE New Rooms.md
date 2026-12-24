@@ -20,5 +20,6 @@
 | 7-n5 | The Cataract Steps | Floor 7, chamber 10 (after 7-6) | light | 25 |
 | 8-n1 | The Potter's Court | Floor 8, chamber 3 (after 8-2) | glass, watch | 30 |
 | 8-n4 | The Beetle's Kiln | Floor 8, chamber 4 (after 8-n1) | sun, cinder, glass | 25 |
+| 8-n8 | The Natron Pool | Floor 8, after 8-n4 | shadowCold, float, skating | 22 |
 
 Cut after review: 5-n2 The Hearth, first 5-n3 Ice House (replaced), 6-n3 The Ward, 8-n2 The Reed Island, 8-n3 The Two Suns.
