@@ -205,6 +205,7 @@ const table: Table = {
   "Splitting Glass": "Делящее стекло",
   "A clear glass of curious cut. I cannot say what the maker had in mind.":
     "Прозрачное стекло причудливой огранки. Что задумал мастер, сказать не берусь.",
+  "A clear glass, also of a curious cut. I cannot say what the maker had in mind.": "Прозрачное стекло, тоже причудливой огранки. Что задумал мастер, сказать не берусь.",
   "Tinted Glass": "Цветное стекло",
   "A pane of tinted glass on a stand, like a piece of church window.":
     "Цветное стекло на подставке, словно осколок церковного витража.",

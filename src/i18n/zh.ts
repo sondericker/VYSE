@@ -177,6 +177,7 @@ const table: Table = {
   "Joining Glass": "合光玻璃",
   "Splitting Glass": "分光玻璃",
   "A clear glass of curious cut. I cannot say what the maker had in mind.": "一块切法古怪的透明玻璃。我说不清造它的人作何打算。",
+  "A clear glass, also of a curious cut. I cannot say what the maker had in mind.": "又一块切法古怪的透明玻璃。我说不清造它的人作何打算。",
   "Tinted Glass": "彩色玻璃",
   "A pane of tinted glass on a stand, like a piece of church window.": "一片立在架上的彩色玻璃，像是教堂窗户上的一块。",
   "Water": "水",

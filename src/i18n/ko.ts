@@ -176,6 +176,7 @@ const table: Table = {
   "Joining Glass": "모으는 유리",
   "Splitting Glass": "나누는 유리",
   "A clear glass of curious cut. I cannot say what the maker had in mind.": "기묘하게 깎은 맑은 유리. 만든 이가 무엇을 바랐는지 알 수 없다.",
+  "A clear glass, also of a curious cut. I cannot say what the maker had in mind.": "이것 역시 기묘하게 깎은 맑은 유리. 만든 이가 무엇을 바랐는지 알 수 없다.",
   "Tinted Glass": "색유리",
   "A pane of tinted glass on a stand, like a piece of church window.": "받침에 세운 색유리 판. 교회 창문의 한 조각 같다.",
   "Water": "물",

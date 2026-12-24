@@ -160,6 +160,7 @@ const table: Table = {
   "Joining Glass": "Vetro unitore",
   "Splitting Glass": "Vetro divisore",
   "A clear glass of curious cut. I cannot say what the maker had in mind.": "Un vetro limpido dal taglio curioso. Non saprei dire cosa avesse in mente l’artefice.",
+  "A clear glass, also of a curious cut. I cannot say what the maker had in mind.": "Un vetro limpido, anch’esso dal taglio curioso. Non saprei dire cosa avesse in mente l’artefice.",
   "Tinted Glass": "Vetro colorato",
   "A pane of tinted glass on a stand, like a piece of church window.": "Una lastra di vetro colorato su un sostegno, come un pezzo di vetrata di chiesa.",
   "Water": "Acqua",

@@ -79,7 +79,7 @@ const ITEMS: [ItemKey, string, string][] = [
   ["mirror", tk("Mirror"), tk("A long glass of polished metal in a gilt frame. I straightened my collar in it.")],
   ["statue", tk("Statue"), tk("A king upon his throne, in stone. He looks one way only, and looks it hard.")],
   ["prism", tk("Prism"), tk("A wedge of clear glass, cut by a better glazier than any in London.")],
-  ["combiner", tk("Joining Glass"), tk("A clear glass of curious cut. I cannot say what the maker had in mind.")],
+  ["combiner", tk("Joining Glass"), tk("A clear glass, also of a curious cut. I cannot say what the maker had in mind.")],
   ["splitter", tk("Splitting Glass"), tk("A clear glass of curious cut. I cannot say what the maker had in mind.")],
   ["filter", tk("Tinted Glass"), tk("A pane of tinted glass on a stand, like a piece of church window.")],
   ["water", tk("Water"), tk("Still water standing in the floor, dark and cold. How it came so high up I cannot think.")],
