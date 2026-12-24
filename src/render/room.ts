@@ -13,6 +13,7 @@ import { Stone } from "./stone";
 import { air, cellKey } from "./air";
 import { BEAM, BEAM_RGB, GOLD, Palette, hashText, hexRGB, mixHex, palette, rgba, rng } from "./theme";
 import { aid, colorMark } from "./colorAid";
+import { hexAtPoint } from "../ui/walk";
 
 type C = CanvasRenderingContext2D;
 type RGB = [number, number, number];
@@ -418,11 +419,7 @@ export class RoomView {
   cx(x: number, y: number) { return this.ox + (hexX(x, y) + 0.5) * this.T; }
   cy(y: number) { return this.oy + (hexY(y) + HEX_H / 2) * this.T; }
   /** The hex at a point on the canvas. */
-  pick(px: number, py: number): { x: number; y: number } | null {
-    let best = null, bd = this.T * 0.55;
-    for (let y = 0; y < this.s.h; y++) for (let x = 0; x < this.s.w; x++) { const d = Math.hypot(px - this.cx(x, y), py - this.cy(y)); if (d < bd) { bd = d; best = { x, y }; } }
-    return best;
-  }
+  pick(px: number, py: number): { x: number; y: number } | null { return hexAtPoint(px, py, this.ox, this.oy, this.T, this.s.w, this.s.h); }
 
   /** The hex size the room would have in a box this big (layout's sum, with nothing changed). */
   fitT(w: number, h: number) {

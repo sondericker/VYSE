@@ -3,7 +3,7 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { LevelDef, buildState } from "../core/level";
 import { DIR_OF, Dir, stepX, stepY } from "../core/hex";
-import { Input, State, clone, has, isFlat, stateKey, step, tileAt } from "../core/sim";
+import { Input, State, VOID, WALL, clone, has, isFlat, stateKey, step, tileAt } from "../core/sim";
 import { Color, Q, isSign } from "../core/words";
 import { TIERS, Tier, tierOf, floorNo } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
@@ -18,6 +18,7 @@ import { rulesFresh } from "./rules";
 import { Examine, ExamineTarget } from "./examine";
 import { TouchPad, icon } from "./touch";
 import { Device, binds, label, short } from "../input";
+import { WalkStep, leader, planWalk, wayTo } from "./walk";
 
 /** Six ways: Q E, A D, Z X and the number pad. W and S, and the up and down arrows, zigzag straight up and down a column. */
 const MOVE: Record<string, Dir> = {
@@ -113,6 +114,8 @@ export class PlayScene implements Scene {
   private muffled = false;
   private rumbled = false;
   private buttons: { x: number; y: number; r: number; code: string; icon: string }[] = [];
+  /** A walk to a hex that was clicked or tapped: the beats still to take, each with how the room must stand after it. */
+  private walk: { steps: WalkStep[]; i: number } | null = null;
   /** Moves to play back at once, for screenshots and tests ("E SE . NW"). */
   constructor(private def: LevelDef, auto = "", private trial?: Trial) {
     this.tier = trial ? TIERS[trial.floor] ?? tierOf(def.id) : tierOf(def.id);
@@ -289,18 +292,51 @@ export class PlayScene implements Scene {
   release(id: number) { this.glass.release(id, (code) => this.keyUp(code)); }
   update() {
     if (this.s.won && this.def.id.startsWith("F") && app.now - this.wonAt > LAUNCH.end) { this.leave(); return; }   // no button press: the Apex tears free and the ship simply goes
-    if (this.glassUp) this.glass.repeat((code, rep) => this.key(code, rep), paceMs() + 30); else this.glass.clear(); }
+    if (this.glassUp) this.glass.repeat((code, rep) => this.key(code, rep), paceMs() + 30); else this.glass.clear();
+    if (this.walk && performance.now() - this.lastAct >= Math.max(140, paceMs() + 40)) this.walkOn();
+  }
   tap(x: number, y: number, held: boolean) {
     if (this.menu || this.book || this.s.won) { this.click(x, y); return; }
     for (const b of this.buttons) if (Math.hypot(x - b.x, y - b.y) < b.r * 1.4) { this.key(b.code, false); return; }
     const t = this.tabletAt(x, y), h = this.view.pick(x, y);
-    // a tap on a hex beside him walks there
-    if (h && !held) for (const e of this.s.ents) if (!e.dead && has(e, Q.I)) for (let d = 0; d < 6; d++) if (stepX(e.x, e.y, d) === h.x && stepY(e.y, d) === h.y) { this.act(d as Dir); return; }
-    if (h && (t || held)) this.examineAt(h.x, h.y); else if (!held) this.key("Space", false);
+    if (h && !held && this.pointAt(h.x, h.y)) return;
+    if (h && (t || held)) this.examineAt(h.x, h.y); else if (!held && !h) this.key("Space", false);
+  }
+
+  /** A click or tap on hex (x, y): on him, a wait; beside him, a step exactly as the keys would take (pushes too);
+   *  further off, a walk there, beat by beat, that never pushes, never dies and never changes the law on the way.
+   *  A tablet further off is read instead (false: the caller examines it). */
+  private pointAt(x: number, y: number): boolean {
+    this.walk = null;
+    this.view.poke(app.now);
+    const me = leader(this.s);
+    if (!me) return false;
+    const now = performance.now();
+    if (me.x === x && me.y === y) { this.lastAct = now; this.act("wait"); return true; }
+    const d = wayTo(me.x, me.y, x, y);
+    if (d !== -1) { this.lastAct = now; this.act(d); return true; }
+    if (this.tabletAt(this.view.cx(x, y), this.view.cy(y))) return false;
+    const tile = tileAt(this.s, x, y);
+    if (tile === WALL || tile === VOID) return true;
+    const plan = planWalk(this.s, x, y);
+    if (plan) { this.walk = { steps: plan.steps, i: 0 }; this.walkOn(); }
+    return true;
+  }
+  /** The next beat of a walk, if the room still stands as planned (else the walk stops). */
+  private walkOn() {
+    const w = this.walk;
+    if (!w || this.menu || this.book || this.s.won || w.i >= w.steps.length) { this.walk = null; return; }
+    const st = w.steps[w.i], c = clone(this.s);
+    step(c, st.input);
+    if (stateKey(c) !== st.key) { this.walk = null; return; }
+    this.lastAct = performance.now();
+    this.act(st.input);
+    if (++w.i >= w.steps.length) this.walk = null;
   }
 
   key(code: string, repeat: boolean) {
     this.view.poke(app.now); // VYSE snaps out of whatever he was idly doing
+    this.walk = null;        // and stops walking to a hex that was clicked
     if (this.book) { if (!repeat) this.book.key(code); return; }
     if (this.menu) {
       if ((code === "Escape" || code === "KeyU") && !this.menu.page) { audio.sfx("back"); this.menu = this.menu === this.pause ? null : this.pause; }
@@ -338,6 +374,8 @@ export class PlayScene implements Scene {
     if (this.menu) { this.menu.click(x, y, app.w); return; }
     if (this.s.won) { if (app.now - this.wonAt > 0.7) this.leave(); return; }
     for (const b of this.buttons) if (Math.hypot(x - b.x, y - b.y) < b.r * 1.2) { this.key(b.code, false); return; }
+    const h = this.view.pick(x, y);
+    if (h && this.pointAt(h.x, h.y)) return;
     const t = this.tabletAt(x, y);
     if (t) this.examineAt(t.x, t.y);
   }
