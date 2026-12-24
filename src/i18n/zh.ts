@@ -217,7 +217,7 @@ const table: Table = {
   "Daylight": "天光",
   "A shaft of honest daylight, let in through a hole in the masonry. The first sun I have seen in days. I stood in it a while.": "一束实实在在的天光，从砖石的破洞里漏进来。好些天来我头一回见到太阳。我在其中站了一会儿。",
   "Cat": "猫",
-  "A black temple cat, with a gold ring in one ear. It has the run of the place and knows it.": "一只黑色的神庙猫，一只耳朵上戴着金环。它在此处来去自如，自己也心知肚明。",
+  "A black temple cat, with a gold ring in one ear. It has the run of the place and knows it.": "一只黑色的神庙猫，一只耳朵上戴着金环。它在此处来去自如，也心知肚明。",
   "Crocodile": "鳄鱼",
   "A crocodile, in a river, indoors. It regarded me as a grocer regards a ham.": "一条鳄鱼，在河里，在室内。它打量我的样子，就像杂货商打量一条火腿。",
   "Fused Glass": "熔结玻璃",
