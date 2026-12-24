@@ -42,8 +42,8 @@ function create() {
 ipcMain.on("fullscreen", () => win && win.setFullScreen(!win.isFullScreen()));
 ipcMain.on("quit", () => app.quit());
 
-// The puzzle designer's files (dev copies only; while ALL_DEV is true that is every copy, the installed game too
-// game). They end .vyse (.vyse.json, the older name, still opens). Files are kept in Documents/VYSE rooms, by bare
+// The puzzle designer's files (dev copies only; while ALL_DEV is true that is every
+// copy). They end .vyse (.vyse.json, the older name, still opens). Files are kept in Documents/VYSE rooms, by bare
 // name; a room file opened from Windows (double-clicked, or VYSE launched with it) may also be read and saved where it lies.
 // every copy counts as a dev build for now: keep in step with ALL_DEV in src/devmode.ts
 const ALL_DEV = true;
