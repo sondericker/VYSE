@@ -4,6 +4,9 @@ import { LevelDef } from "../../core/level";
 import { NOUNS, SIGNS } from "../../core/words";
 import { TIERS } from "../../levels";
 import { Draft, ROOM_TYPES, carvingError } from "./model";
+import { save, setSolved } from "../../save";
+import { isUpdated, restoreRoom } from "../../localrooms";
+import { SHORTEST } from "../../../tests/shortest";
 
 export interface Host {
   readonly draft: Draft;
@@ -13,6 +16,10 @@ export interface Host {
   /** Show the room in another floor's art: a preview only, not part of the room. */
   setArt(floor: number): void;
   sheetClosed(): void;
+  /** Leave for the game's own room this one was opened from, asking first whether to update it. */
+  toGame(): void;
+  /** The game's room `id` was put back as it was: it counts as seen. */
+  restored(id: string): void;
 }
 
 export const VERBS: [string, string][] = [["IS", "red"], ["IS NOT", "green"], ["BECOMES", "blue"], ["GIVES", "magenta"], ["PULSES", "yellow"], ["TAKES", "cyan"], ["MUST", "white"]];
@@ -206,7 +213,7 @@ export function openDetails(host: Host): { refresh: () => void } {
     body.replaceChildren();
     const r = d();
     body.append(
-      el("div", { class: "vd-note" }, r.origin ? `Opened from room ${r.origin}. The game's own room is never changed: this is saved as a puzzle file of its own.` : "A new room, saved as a puzzle file of its own."),
+      el("div", { class: "vd-note" }, r.origin ? `Opened from room ${r.origin}. The game's own room changes only when you update it (In the game, below).` : "A new room, saved as a puzzle file of its own."),
       el("div", { class: "vd-sub" }, "Name"),
       text("Id", () => r.id, (v) => (d().id = v.trim() || "draft"), "id"),
       text("Name", () => r.name, (v) => (d().name = v), "name"),
@@ -261,6 +268,19 @@ export function openDetails(host: Host): { refresh: () => void } {
     const grow = (label: string, l: number, t: number, rr: number, b: number) =>
       [el("span", { class: "vd-note" }, label), button("−", () => host.resizeRoom(-l, -t, -rr, -b), "small"), button("+", () => host.resizeRoom(l, t, rr, b), "small")];
     body.append(el("div", { class: "vd-size" }, ...grow("Left edge", 1, 0, 0, 0), ...grow("Right edge", 0, 0, 1, 0), ...grow("Top edge (two rows)", 0, 2, 0, 0), ...grow("Bottom edge", 0, 0, 0, 1)));
+
+    // the game's own room
+    const game = r.origin;
+    if (game && SHORTEST[game] !== undefined) {
+      body.append(el("div", { class: "vd-sub" }, `In the game  ·  room ${game}`));
+      const box = el("input", { type: "checkbox", checked: game in save.solved });
+      box.onchange = () => { setSolved(game, box.checked ? (save.solved[game] ?? SHORTEST[game]) : null); };
+      body.append(el("label", { class: "vd-check" }, box, game in save.solved ? `Solved (best ${save.solved[game]} moves)` : "Solved"));
+      body.append(el("div", { class: "vd-note" }, isUpdated(game) ? "The game plays your updated version of this room." : "The game plays its own version of this room."));
+      const row = el("div", { class: "vd-row" }, button("Go to it in the game…", () => host.toGame(), "small"));
+      if (isUpdated(game)) row.append(button("Put back the game's own room", () => { restoreRoom(game); host.restored(game); render(); }, "small"));
+      body.append(row);
+    }
 
     // floor law
     body.append(el("div", { class: "vd-sub" }, "Floor law"), el("div", { class: "vd-note" }, "White sentences a map room leaves standing (floor 8) that this room needs, one per line, e.g. SAND MUST WALK. In force when you play or solve here, and saved in the puzzle file."));
@@ -417,6 +437,15 @@ export function openPicker(title: string, options: string[], current: string, ta
 }
 
 /** A line of text (a plate's name, a file name). `ok` answers an error, or null when it took the value. */
+/** A question with a few answers, each a button. */
+export function openChoice(title: string, note: string, answers: [string, () => void, string?][], done: () => void) {
+  const box = centred(500);
+  const close = mount(box, done);
+  box.append(el("div", { class: "vd-h" }, title), el("div", { class: "vd-note", style: "margin-bottom: 10px" }, note),
+    el("div", { class: "vd-row", style: "justify-content: flex-end; flex-wrap: wrap" }, ...answers.map(([label, go, cls]) => button(label, () => { close(); go(); }, cls ?? ""))));
+  (box.querySelector(".main") as HTMLElement | null)?.focus();
+}
+
 export function openPrompt(title: string, note: string, value: string, ok: (v: string) => string | null, done: () => void) {
   const box = centred(460);
   const close = mount(box, done);

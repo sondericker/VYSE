@@ -16,7 +16,10 @@ import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, TEAL, rgba } fro
 import { LAW } from "../../../tests/shortest";
 import { C, Scene, body, diamond, drawSky, fit, goldFill, keyHints, ornament, panel, spaced, vignette, wrapLines } from "../common";
 import { PlayScene } from "../play";
-import { Host, closeSheet, downloadText, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
+import { ALL_LEVELS } from "../../levels";
+import { markRoom, setSolved } from "../../save";
+import { isUpdated, updateRoom } from "../../localrooms";
+import { Host, closeSheet, downloadText, openChoice, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
 import { drawPiece, drawTile, iconOf } from "./icons";
 import {
   Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
@@ -586,8 +589,39 @@ export class DesignerScene implements Scene, Host {
     this.persist();
     this.leaveTo(new PlayScene(this.playDef(), "", {
       floor: this.d.floor, law: this.d.law.filter(readable),
-      back: (won) => { this.leaveTo(this); this.toast(won !== null ? `Solved in ${won} moves.` : "Back from the test."); },
+      back: (won) => {
+        this.leaveTo(this);
+        // a room opened from the game counts as solved there too
+        const game = this.gameRoom();
+        if (won !== null && game) setSolved(game, won);
+        this.toast(won !== null ? `Solved in ${won} moves.${game ? ` Room ${game} is marked solved in the game.` : ""}` : "Back from the test.");
+      },
     }));
+  }
+
+  /** The game's room this one was opened from, if it is one. */
+  private gameRoom(): string | null { const o = this.d.origin; return o && ALL_LEVELS.some((l) => l.id === o) ? o : null; }
+  restored(id: string) { markRoom(id); this.toast(`Room ${id} is the game's own again.`); }
+  /** Leave for the game's room, updating it with this version first if asked. */
+  toGame() {
+    const game = this.gameRoom();
+    if (!game) { this.toast("This room was not opened from the game."); return; }
+    const go = (update: boolean) => {
+      if (update) {
+        if (!this.s) { this.toast("The room will not build yet: see the problems above it."); return; }
+        if (!this.s.ents.some((e) => e.kind === "vyse")) { this.toast("Put VYSE in the room first."); return; }
+        updateRoom(game, { ...this.playDef(), id: game });
+        markRoom(game);   // updating a room keeps its solve: Solved in Details says otherwise
+      }
+      this.persist();
+      const def = ALL_LEVELS.find((l) => l.id === game)!;
+      this.leaveTo(new PlayScene(def));
+    };
+    openChoice(`Go to room ${game} in the game`, isUpdated(game)
+      ? "The game already plays an updated version of this room. Update it again with what is here now, or play it as it is?"
+      : "Update the game's room with what is here now, or play the game's own room as it is? You can put the game's own room back later in Details.",
+      [["Cancel", () => {}], ["Play it as it is", () => go(false)], ["Update the room and go", () => go(true), "main"]],
+      () => this.sheetClosed());
   }
 
   private solve(max = 3_000_000) {
@@ -1148,6 +1182,7 @@ export class DesignerScene implements Scene, Host {
     const add = (label: string, on: () => void, o: { dim?: boolean; gap?: boolean; note?: string } = {}) => items.push({ label, on, ...o });
     if (this.replay) add("Back to editing", () => this.closeReplay(), { note: padName("B") });
     add("Play the room", () => this.play(), { note: "the game itself" });
+    if (this.gameRoom()) add("Go to it in the game…", () => this.toGame(), { note: `room ${this.d.origin}: update it or not` });
     add("Solve", () => this.solve(), { note: "the shortest way" });
     if (this.kept && !this.replay) add("Step through the solution", () => this.openReplay());
     if (this.result && this.result.solvable === null) { const st = this.result.states; add("Search 4× deeper", () => this.solve(Math.min(40_000_000, st * 4))); }

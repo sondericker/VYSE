@@ -129,6 +129,17 @@ function forgetRebuilt() {
   save.marks = marks;
   storeSave();
 }
+/** Room `id` as it is now is the one this save has seen (a room updated from the designer keeps its solve). */
+export function markRoom(id: string) {
+  const d = ALL_LEVELS.find((l) => l.id === id);
+  if (d) { save.marks = { ...(save.marks ?? {}), [id]: shape(d) }; storeSave(); }
+}
+/** Mark room `id` solved (in `moves`), or not solved. */
+export function setSolved(id: string, moves: number | null) {
+  if (moves === null) delete save.solved[id];
+  else save.solved[id] = Math.min(save.solved[id] ?? Infinity, moves);
+  storeSave();
+}
 export function storeSave() {
   try {
     const i = save.slot ?? 0, key = slotKey(i), prev = localStorage.getItem(key);

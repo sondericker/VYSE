@@ -16,6 +16,7 @@ import { app } from "./app";
 import { AudioEngine, Mood, audio } from "./audio/audio";
 import { ALL_LEVELS } from "./levels";
 import { loadSave, save } from "./save";
+import { applyLocalRooms } from "./localrooms";
 import { EndScene } from "./ui/end";
 import { IntroScene } from "./ui/intro";
 import { MapScene } from "./ui/map";
@@ -25,6 +26,7 @@ import { SplashScene } from "./ui/splash";
 import { TitleScene } from "./ui/title";
 import { isDevBuild } from "./devmode";
 
+applyLocalRooms();   // before the save looks at the rooms: an updated room is not a rebuilt one
 loadSave();
 applyAudio();
 
