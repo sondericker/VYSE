@@ -4,6 +4,7 @@
 import type { Ent } from "../core/sim";
 import { art, kit, plinth } from "./pieces";
 import { C, Look, OUT, RGB, TAU, glint, glow, hash, sand, shadow } from "./sprites";
+import { rimmed } from "./rim";
 import { rgba } from "./theme";
 
 // kit is read when called, never at load: pieces.ts and this file import each other
@@ -108,6 +109,8 @@ function sunfall(c: C, x: number, y: number, T: number, t: number, id: number, k
 }
 
 // -------------------------------------------------------------------------------------------- cat
+/** The cat's head in profile, facing +x, its origin where the neck meets it: a lean wedge, after Bastet. */
+const CAT_HEAD = "M-.06 -.02Q-.065 -.09 -.01 -.1Q.05 -.1 .09 -.065L.125 -.045Q.135 -.035 .125 -.025L.085 -.005Q.03 .015 -.02 .01Q-.058 .005 -.06 -.02Z";
 /**
  * The temple cat: black, as the Egyptians kept them, a gold ring in its ear and a collar of beads, kohl about its eyes. It stalks low and
  * long toward the beetle it can see; sits up, after Bastet, when it has lost it; turns its head from one to the other
@@ -119,38 +122,62 @@ export function cat(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const pounce = L.act === "pounce" ? clamp((L.since ?? 9) / 0.75) : 1;
   shadow(c, x, y + T * 0.02, T, pose === "sit" ? 0.22 : 0.3, 0.3);
   if (L.sun && !L.icon) glow(c, x, y + T * 0.1, T * 0.42, SUN, 0.22);
-  const fur = "#262222", dark = "#0c0a0a", pale = "#3e3836", gold = toward("#e8b84a", "#9ff3e6", ease(0.7, 0.9, art.alien));
-  const furG = (y0: number, y1: number) => grad(c, -0.2, y0, 0.2, y1, "#4a4443", fur, "#0e0c0c");
-  unit(c, x, y, T * 1.2, s, () => {
+  // black, but a blue-black with the lamp's sheen on it rather than a hole in the floor; a cool rim of light round the
+  // whole of it (rim.ts) so it reads on dark stone and through a grating, and on lit sandstone the dark outline does
+  const k = ease(0.7, 0.9, art.alien);
+  const fur = "#222328", dark = "#0b0b0e", pale = "#464a54", gold = toward("#f2c454", "#9ff3e6", k);
+  const sheen = toward("rgba(204,216,238,0.5)", "rgba(150,240,230,0.5)", k), glintC = "rgba(255,244,210,0.95)";
+  const rimC: RGB = k > 0.5 ? [168, 204, 218] : [176, 196, 226];
+  const pad = T * 0.75;
+  rimmed(c, "cat", [x - pad, y - T * 0.98, x + pad, y + T * 0.55], T, rimC, 0.8, 0.32, (c) => unit(c, x, y, T * 1.2, s, () => {
+    const furG = (y0: number, y1: number) => grad(c, -0.2, y0, 0.2, y1, "#585d69", fur, "#0c0c10");
     c.translate(0, -0.06);
     c.lineCap = c.lineJoin = "round";
     const leg = (pts: number[], col: string, w = 0.048) => { c.strokeStyle = OUT; c.lineWidth = w + lw * 1.6; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.stroke(); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
     // a black cat has no spots: only a soft sheen where the light runs over the fur
     const spots = (_pts: [number, number][]) => {};
-    const eyeAt = (ex: number, ey: number, open: number, gx = 0.006) => {
-      c.strokeStyle = OUT; c.lineWidth = 0.008; c.beginPath(); c.moveTo(ex - 0.012, ey + 0.002); c.lineTo(ex - 0.04, ey + 0.012); c.stroke();
-      if (open < 0.2) { c.beginPath(); c.moveTo(ex - 0.015, ey); c.quadraticCurveTo(ex, ey + 0.01, ex + 0.016, ey); c.stroke(); return; }
-      dot(c, ex, ey, 0.02, OUT, 0.015 * open); dot(c, ex, ey, 0.015, "#c3d94e", 0.011 * open); dot(c, ex + gx, ey, 0.004, "#120a04", 0.01 * open); dot(c, ex + gx - 0.004, ey - 0.005, 0.003, "#fff");
-    };
     if (pose === "sleep") {
-      // curled up in the sun: a ring of cat, tail over its nose, breathing slowly
-      const br = 1 + 0.035 * Math.sin(t * 1.3 + e.id), tw = Math.sin(t * 0.5 + e.id) > 0.97 ? 0.03 : 0;
-      c.translate(0, 0.24); c.scale(1, br); c.translate(0, -0.24);
-      const body = D("M-.27 .24Q-.3 .08 -.08 .07Q.14 .05 .22 .14Q.28 .22 .22 .3Q.1 .37 -.08 .35Q-.26 .34 -.27 .24Z");
-      shape(c, body, furG(0.05, 0.36), lw);
-      c.save(); c.clip(body); spots([[-0.18, 0.15], [-0.1, 0.12], [-0.02, 0.11], [-0.14, 0.22], [0.04, 0.16], [-0.06, 0.2]]);
-      c.strokeStyle = "rgba(0,0,0,0.35)"; c.lineWidth = 0.012; c.stroke(D("M-.2 .11Q-.18 .17 -.21 .23M-.13 .09Q-.11 .15 -.14 .21"));
-      // the sun on its back
-      c.fillStyle = "rgba(200,205,225,0.22)"; c.fill(D("M-.24 .14Q-.1 .06 .12 .09Q-.04 .1 -.2 .18Z")); c.restore();
-      // its head tucked in at the front, ears laid back
-      shape(c, "M.06 .16L.07 .09L.12 .13Z", fur, lw * 0.7); shape(c, "M.13 .12L.17 .06L.19 .13Z", fur, lw * 0.7);
-      shape(c, "M.04 .2Q.05 .12 .13 .12Q.21 .12 .22 .19Q.22 .26 .13 .27Q.05 .27 .04 .2Z", furG(0.12, 0.27), lw * 0.8);
-      dot(c, 0.17, 0.215, 0.028, pale, 0.02);
-      eyeAt(0.1, 0.19, 0); eyeAt(0.165, 0.185, 0);
-      // and the tail round its nose, the tip twitching in a dream
-      c.strokeStyle = OUT; c.lineWidth = 0.05 + lw * 1.6; const tail = D(`M-.25 .27Q-.1 .4 .12 .31Q.2 .28 ${0.23} ${0.25 - tw}`); c.stroke(tail); c.strokeStyle = fur; c.lineWidth = 0.05; c.stroke(tail);
-      c.strokeStyle = dark; c.lineWidth = 0.05; c.beginPath(); c.moveTo(0.17, 0.295); c.quadraticCurveTo(0.2, 0.28, 0.23, 0.25 - tw); c.stroke();
-      dot(c, 0.0, 0.35, 0.015, gold); // the ring in its ear has come round to show
+      // lying long in the sun, as Bastet's bronzes lie: haunch and back one low line, forepaws out, the head up on
+      // its long neck and the eyes shut, the tail drawn round in front of it; it breathes slowly
+      const br = 1 + 0.03 * Math.sin(t * 1.3 + e.id), tw = Math.sin(t * 0.5 + e.id) > 0.97 ? 0.025 : 0, nod = Math.sin(t * 0.21 + e.id) * 0.02;
+      // the far foreleg, a shade darker, out along the floor
+      leg([0.07, 0.27, 0.28, 0.31], "#15161b", 0.032);
+      c.save(); c.translate(0, 0.33); c.scale(1, br); c.translate(0, -0.33);
+      const body = D("M-.33 .3C-.36 .2 -.3 .13 -.2 .13C-.1 .13 -.02 .15 .06 .16C.12 .17 .155 .23 .145 .3C.11 .335 -.25 .34 -.33 .3Z");
+      shape(c, body, furG(0.08, 0.34), lw);
+      c.save(); c.clip(body);
+      // the sun along its back and the haunch's edge
+      c.strokeStyle = sheen; c.lineWidth = 0.018; c.stroke(D("M-.33 .23Q-.3 .14 -.2 .143Q-.08 .145 .07 .172"));
+      c.strokeStyle = "rgba(0,0,0,0.5)"; c.lineWidth = 0.011; c.stroke(D("M-.12 .315Q-.09 .225 -.18 .18Q-.26 .16 -.3 .22"));
+      c.strokeStyle = sheen; c.lineWidth = 0.01; c.stroke(D("M-.27 .2Q-.22 .17 -.16 .19"));
+      c.restore();
+      // the neck, rising out of the shoulders: the head is up, as the bronzes hold it, only the eyes are shut
+      const neck = D("M.02 .24Q.03 .15 .1 .1L.19 .12Q.15 .18 .15 .28Z");
+      shape(c, neck, furG(0.08, 0.28), lw);
+      c.save(); c.clip(neck); c.strokeStyle = sheen; c.lineWidth = 0.014; c.stroke(D("M.035 .2Q.05 .14 .1 .105")); c.restore();
+      c.restore();
+      // the tail, drawn round in front of it along the floor, the tip twitching in a dream
+      c.strokeStyle = OUT; c.lineWidth = 0.034 + lw * 1.6; const tail = D(`M-.31 .29Q-.33 .35 -.18 .345Q-.02 .34 .06 .336Q.1 .334 .12 ${0.318 - tw}`); c.stroke(tail); c.strokeStyle = fur; c.lineWidth = 0.034; c.stroke(tail);
+      c.strokeStyle = dark; c.beginPath(); c.moveTo(0.075, 0.335); c.quadraticCurveTo(0.1, 0.334, 0.12, 0.318 - tw); c.stroke();
+      // the near foreleg out before it
+      leg([0.1, 0.27, 0.3, 0.322], fur, 0.034);
+      dot(c, 0.3, 0.322, 0.026, pale, 0.016);
+      // the collar at its throat, the wedjat hanging from it
+      c.strokeStyle = gold; c.lineWidth = 0.02; c.stroke(D("M.05 .175Q.105 .205 .163 .19")); c.strokeStyle = "#2a5fa8"; c.lineWidth = 0.006; c.stroke(D("M.055 .182Q.105 .21 .16 .197"));
+      dot(c, 0.11, 0.222, 0.012, gold, 0.016);
+      // the head, in profile like the sitting one, a little bowed in its doze, eyes shut, the kohl still drawn out
+      c.save(); c.translate(0.15, 0.12 + (br - 1) * 0.3); c.rotate(0.16 + nod);
+      shape(c, "M-.045 -.07L-.06 -.19L.0 -.09Z", fur, lw * 0.7);
+      shape(c, "M-.005 -.09L.02 -.2L.05 -.08Z", fur, lw * 0.7);
+      c.strokeStyle = sheen; c.lineWidth = 0.008; c.stroke(D("M-.052 -.095L-.057 -.17M.0 -.1L.016 -.175"));
+      const head = D(CAT_HEAD);
+      shape(c, head, furG(-0.1, 0.02), lw * 0.8);
+      c.save(); c.clip(head); c.strokeStyle = sheen; c.lineWidth = 0.012; c.stroke(D("M-.05 -.07Q-.01 -.1 .06 -.08")); c.restore();
+      dot(c, 0.124, -0.036, 0.006, "#050404");
+      c.strokeStyle = "#050404"; c.lineWidth = 0.008; c.beginPath(); c.moveTo(0.082, -0.056); c.quadraticCurveTo(0.05, -0.052, 0.012, -0.044); c.stroke();
+      c.lineWidth = 0.009; c.beginPath(); c.moveTo(0.05, -0.06); c.quadraticCurveTo(0.067, -0.05, 0.086, -0.06); c.stroke();
+      c.strokeStyle = gold; c.lineWidth = 0.007; c.beginPath(); c.arc(-0.03, -0.075, 0.011, 0, TAU); c.stroke();
+      c.restore();
       return;
     }
     if (pose === "stalk" || pounce < 1) {
@@ -158,13 +185,13 @@ export function cat(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       const m = L.moving ?? 0, st = Math.sin(m * TAU) * 0.04, hop = pounce < 1 ? Math.sin(pounce * Math.PI) : 0;
       c.translate(hop * 0.06, -hop * 0.22); c.rotate(-hop * 0.18 * (pounce < 0.5 ? 1 : -1));
       const reach = hop * 0.08, tw = Math.sin(t * 7 + e.id) * 0.025;
-      leg([-0.22, 0.22, -0.29 + st, 0.28, -0.2 + st - reach, 0.33], "#181515");
-      leg([0.12, 0.2, 0.16 - st + reach, 0.27, 0.2 - st + reach * 2, 0.33], "#181515");
+      leg([-0.22, 0.22, -0.29 + st, 0.28, -0.2 + st - reach, 0.33], "#15161b");
+      leg([0.12, 0.2, 0.16 - st + reach, 0.27, 0.2 - st + reach * 2, 0.33], "#15161b");
       c.strokeStyle = OUT; c.lineWidth = 0.05 + lw * 1.6; const tail = D(`M-.3 .2Q-.44 .27 -.5 .2Q-.53 ${0.15 + tw} -.49 ${0.11 + tw * 1.5}`); c.stroke(tail); c.strokeStyle = fur; c.lineWidth = 0.05; c.stroke(tail);
       c.strokeStyle = dark; c.lineWidth = 0.05; c.beginPath(); c.moveTo(-0.51, 0.16 + tw); c.lineTo(-0.49, 0.11 + tw * 1.5); c.stroke();
       const body = D("M-.33 .2C-.36 .11 -.3 .07 -.19 .08C-.09 .09 -.01 .11 .09 .09C.16 .08 .21 .12 .2 .18C.19 .23 .14 .245 .06 .24C-.06 .235 -.2 .26 -.28 .25C-.31 .245 -.33 .23 -.33 .2Z");
       shape(c, body, furG(0.05, 0.3), lw);
-      c.save(); c.clip(body); spots([[-0.24, 0.12], [-0.16, 0.1], [-0.08, 0.12], [0.0, 0.12], [-0.2, 0.19], [-0.11, 0.18], [0.07, 0.15]]); c.fillStyle = "rgba(200,205,225,0.2)"; c.fill(D("M-.3 .13Q-.2 .07 .1 .1Q-.1 .12 -.28 .17Z")); c.fillStyle = "rgba(90,84,82,0.35)"; c.fill(D("M-.22 .245Q0 .22 .17 .225V.26H-.22Z")); c.restore();
+      c.save(); c.clip(body); spots([[-0.24, 0.12], [-0.16, 0.1], [-0.08, 0.12], [0.0, 0.12], [-0.2, 0.19], [-0.11, 0.18], [0.07, 0.15]]); c.fillStyle = "rgba(200,212,236,0.2)"; c.fill(D("M-.3 .13Q-.2 .07 .1 .1Q-.1 .12 -.28 .17Z")); c.strokeStyle = sheen; c.lineWidth = 0.016; c.stroke(D("M-.325 .17Q-.3 .085 -.19 .09Q-.09 .1 .09 .1")); c.fillStyle = "rgba(96,104,122,0.3)"; c.fill(D("M-.22 .245Q0 .22 .17 .225V.26H-.22Z")); c.restore();
       leg([-0.17, 0.22, -0.24 - st, 0.29, -0.14 - st - reach, 0.335], fur);
       leg([0.15, 0.2, 0.2 + st + reach, 0.28, 0.25 + st + reach * 2, 0.335], fur);
       for (const [px, py] of [[-0.14 - st - reach, 0.335], [0.25 + st + reach * 2, 0.335]]) dot(c, px + 0.015, py, 0.03, pale, 0.016);
@@ -173,14 +200,16 @@ export function cat(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       shape(c, "M-.045 -.07L-.06 -.19L.0 -.09Z", fur, lw * 0.7);
       shape(c, "M-.005 -.09L.02 -.205L.05 -.08Z", fur, lw * 0.7);
       c.strokeStyle = "rgba(80,46,46,0.8)"; c.lineWidth = 0.008; c.stroke(D("M.006 -.1L.02 -.17"));
-      const head = D("M-.06 -.02Q-.065 -.09 -.01 -.1Q.05 -.1 .09 -.065L.125 -.045Q.135 -.035 .125 -.025L.085 -.005Q.03 .015 -.02 .01Q-.058 .005 -.06 -.02Z");
+      // the lamp along the leading edges of the ears
+      c.strokeStyle = sheen; c.stroke(D("M-.05 -.09L-.057 -.17M-.002 -.1L.016 -.18"));
+      const head = D(CAT_HEAD);
       shape(c, head, furG(-0.1, 0.02), lw * 0.8);
-      c.save(); c.clip(head); c.strokeStyle = "rgba(190,200,225,0.28)"; c.lineWidth = 0.01; c.stroke(D("M-.05 -.07Q-.01 -.1 .06 -.08")); c.restore();
+      c.save(); c.clip(head); c.strokeStyle = sheen; c.lineWidth = 0.012; c.stroke(D("M-.05 -.07Q-.01 -.1 .06 -.08")); c.restore();
       dot(c, 0.124, -0.036, 0.006, "#050404");
       c.strokeStyle = "#050404"; c.lineWidth = 0.008; c.beginPath(); c.moveTo(0.075, -0.058); c.quadraticCurveTo(0.05, -0.054, 0.012, -0.044); c.stroke();
       const eye = D("M.05 -.058Q.066 -.072 .085 -.06Q.068 -.048 .05 -.058Z");
       c.fillStyle = "#c8d640"; c.fill(eye); c.strokeStyle = "#050404"; c.lineWidth = 0.006; c.stroke(eye);
-      c.fillStyle = "#050404"; c.beginPath(); c.ellipse(0.071, -0.06, 0.0035, 0.008, 0, 0, TAU); c.fill();
+      c.fillStyle = "#050404"; c.beginPath(); c.ellipse(0.071, -0.06, 0.0035, 0.008, 0, 0, TAU); c.fill(); dot(c, 0.062, -0.063, 0.0035, glintC);
       c.strokeStyle = gold; c.lineWidth = 0.007; c.beginPath(); c.arc(-0.03, -0.075, 0.011, 0, TAU); c.stroke();
       c.restore();
       // the collar at its throat
@@ -191,17 +220,18 @@ export function cat(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     // of a head held high, tall ears, the tail laid round its feet. Black and lean, no softness to it.
     const torn = pose === "torn", turnH = torn ? Math.sin(t * 2.1 + e.id) * 0.5 : Math.sin(t * 0.35 + e.id) * 0.06;
     const wash = !torn && !L.icon && ((t * 0.09 + hash(e.id)) % 1) > 0.86, lash = Math.sin(t * (torn ? 6 : 1.2) + e.id) * (torn ? 0.03 : 0.01);
-    const sheen = "rgba(190,200,225,0.28)";
     // the tail, behind everything, round the front of its feet
     c.strokeStyle = OUT; c.lineWidth = 0.034 + lw * 1.6; const tail = D(`M-.2 .3Q-.04 ${0.37 + lash} .14 ${0.325 + lash}Q.17 ${0.31 + lash} .175 ${0.29 + lash}`); c.stroke(tail); c.strokeStyle = fur; c.lineWidth = 0.034; c.stroke(tail);
     // haunch
-    shape(c, "M-.21 .32Q-.25 .14 -.12 .07Q-.02 .04 .03 .16L.04 .32Z", furG(0.05, 0.32), lw);
+    const haunch = D("M-.21 .32Q-.25 .14 -.12 .07Q-.02 .04 .03 .16L.04 .32Z");
+    shape(c, haunch, furG(0.05, 0.32), lw);
+    c.save(); c.clip(haunch); c.strokeStyle = sheen; c.lineWidth = 0.016; c.stroke(D("M-.205 .26Q-.225 .13 -.12 .08")); c.restore();
     // the far foreleg, a shade darker
-    leg([0.045, 0.02, 0.05, 0.32], "#151212", 0.034);
+    leg([0.045, 0.02, 0.05, 0.32], "#15161b", 0.034);
     // chest and neck: one long lean rise
     const chest = D("M-.11 .32Q-.14 .1 -.05 -.06Q-.01 -.15 .03 -.2L.1 -.17Q.08 -.06 .1 .06Q.115 .2 .1 .32Z");
     shape(c, chest, furG(-0.2, 0.32), lw);
-    c.save(); c.clip(chest); c.strokeStyle = sheen; c.lineWidth = 0.014; c.stroke(D("M-.1 .2Q-.11 .02 -.03 -.1Q0 -.15 .03 -.18")); c.restore();
+    c.save(); c.clip(chest); c.strokeStyle = sheen; c.lineWidth = 0.018; c.stroke(D("M-.1 .2Q-.11 .02 -.03 -.1Q0 -.15 .03 -.18")); c.restore();
     // the near foreleg, straight down, or raised to wash
     if (wash) leg([0.085, 0.02, 0.14, -0.08, 0.14, -0.17 + Math.sin(t * 9) * 0.01], fur, 0.034);
     else leg([0.085, 0.02, 0.088, 0.32], fur, 0.034);
@@ -214,9 +244,10 @@ export function cat(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     shape(c, "M-.045 -.07L-.055 -.2L.0 -.09Z", fur, lw * 0.7);
     shape(c, "M-.005 -.09L.025 -.215L.05 -.08Z", fur, lw * 0.7);
     c.strokeStyle = "rgba(80,46,46,0.8)"; c.lineWidth = 0.008; c.stroke(D("M.006 -.1L.024 -.18"));
-    const head = D("M-.06 -.02Q-.065 -.09 -.01 -.1Q.05 -.1 .09 -.065L.125 -.045Q.135 -.035 .125 -.025L.085 -.005Q.03 .015 -.02 .01Q-.058 .005 -.06 -.02Z");
+    c.strokeStyle = sheen; c.stroke(D("M-.048 -.09L-.053 -.18M-.002 -.1L.02 -.19"));
+    const head = D(CAT_HEAD);
     shape(c, head, furG(-0.1, 0.02), lw * 0.8);
-    c.save(); c.clip(head); c.strokeStyle = sheen; c.lineWidth = 0.01; c.stroke(D("M-.05 -.07Q-.01 -.1 .06 -.08")); c.restore();
+    c.save(); c.clip(head); c.strokeStyle = sheen; c.lineWidth = 0.012; c.stroke(D("M-.05 -.07Q-.01 -.1 .06 -.08")); c.restore();
     dot(c, 0.124, -0.036, 0.006, "#050404");
     const blink = wash || (t * 0.31 + e.id * 0.17) % 1 > 0.97;
     // the eye: an almond of green-gold, the kohl run back toward the ear
@@ -225,12 +256,12 @@ export function cat(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     else {
       const eye = D("M.05 -.058Q.066 -.074 .085 -.06Q.068 -.046 .05 -.058Z");
       c.fillStyle = "#c8d640"; c.fill(eye); c.strokeStyle = "#050404"; c.lineWidth = 0.006; c.stroke(eye);
-      c.fillStyle = "#050404"; c.beginPath(); c.ellipse(0.068 + (torn ? 0.004 : 0), -0.06, 0.003, 0.009, 0, 0, TAU); c.fill();
+      c.fillStyle = "#050404"; c.beginPath(); c.ellipse(0.068 + (torn ? 0.004 : 0), -0.06, 0.003, 0.009, 0, 0, TAU); c.fill(); dot(c, 0.059, -0.064, 0.0035, glintC);
     }
     // one small gold hoop through the ear
     c.strokeStyle = gold; c.lineWidth = 0.007; c.beginPath(); c.arc(-0.03, -0.075, 0.011, 0, TAU); c.stroke();
     c.restore();
-  });
+  }));
 }
 
 // ------------------------------------------------------------------------------------------ crocodile

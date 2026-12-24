@@ -1,6 +1,7 @@
 // The tenants: small animals that live in the walls and the water, and mean nothing. They are drawn small,
 // without the heavy outline the pieces have, so that none of them is ever taken for a piece. `tech` 0..1 is
 // how far the ship has got into them: scales turn to metal, eyes to lamps.
+import { rimmed } from "./rim";
 type C = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 const PATHS = new Map<string, Path2D>();
@@ -120,15 +121,18 @@ const STILL_CAT: CatPose = { fix: 0, yawn: 0, slow: 0, feint: 0, flick: 0 };
 export function drawCat(c: C, x: number, y: number, T: number, s: number, to: [number, number], t: number, ph: number, alarm: number, tech: number, close: boolean, p: CatPose = STILL_CAT) {
   const busy = p.fix > 0.1 || p.feint > 0.05 || p.yawn > 0.05;
   const q = (t * 0.035 + ph * 0.13) % 1, wash = !alarm && !busy && q > 0.72 && q < 0.86, sleep = !alarm && !close && !busy && q > 0.3 && q < 0.6, d = Math.hypot(to[0], to[1]) || 1, gx = (to[0] / d) * s, gy = to[1] / d;
-  const fur = mix([36, 32, 32], [30, 34, 44], tech), dark = mix([10, 8, 8], [8, 10, 16], tech), pale = mix([64, 58, 56], [60, 68, 82], tech), eye = tech > 0.4 ? "#7ff5e6" : "#c9dc58";
+  // black, but blue-black with a sheen, and a cool rim of light round it (rim.ts) so it reads against dark stone
+  const fur = mix([35, 37, 44], [30, 36, 48], tech), dark = mix([11, 12, 16], [8, 10, 16], tech), pale = mix([64, 69, 82], [60, 70, 88], tech), eye = tech > 0.4 ? "#7ff5e6" : "#c9dc58";
+  const sheen = tech > 0.5 ? "rgba(160,230,226,0.45)" : "rgba(204,216,238,0.45)";
   c.fillStyle = "rgba(0,0,0,0.32)"; c.beginPath(); c.ellipse(x, y + T * 0.128, T * 0.15, T * 0.04, 0, 0, TAU); c.fill();
-  own(c, x, y, T, 0, () => {
+  rimmed(c, "wallcat", [x - T * 0.22, y - T * 0.3, x + T * 0.22, y + T * 0.19], T * 0.75, tech > 0.5 ? [168, 204, 218] : [176, 196, 226], 0.75, 0.3, (c) => own(c, x, y, T, 0, () => {
     c.lineCap = c.lineJoin = "round"; const br = Math.sin(t * 1.5) * 0.004;
     // the tail: slow, quicker when he is close, a fast flicking tip when it has the mouse in its eye, and now and then
     // the double flick that means it is not pleased
     const tail = Math.sin(t * (close || alarm ? 3.2 : 1.1)) + p.fix * Math.sin(t * 13) * 0.6 + p.flick * Math.sin(p.flick * Math.PI * 4) * 1.4;
     if (sleep) {
       c.fillStyle = fur; c.beginPath(); c.ellipse(-0.01, 0.085 - br, 0.13, 0.048 + br, 0, 0, TAU); c.fill();
+      c.strokeStyle = sheen; c.lineWidth = 0.009; c.beginPath(); c.ellipse(-0.01, 0.085 - br, 0.118, 0.038 + br, 0, Math.PI * 1.1, Math.PI * 1.75); c.stroke();
       c.strokeStyle = dark; c.lineWidth = 0.013; c.stroke(P("M-.05 .008Q-.035 .03 -.045 .055M-.09 .022Q-.075 .04 -.082 .062M-.01 .004Q.004 .022 0 .046"));
       c.strokeStyle = fur; c.lineWidth = 0.036; c.beginPath(); c.moveTo(-0.13, 0.09); c.quadraticCurveTo(-0.04, 0.16, 0.08, 0.125 + tail * 0.004); c.stroke();
       c.strokeStyle = dark; c.lineWidth = 0.03; c.beginPath(); c.moveTo(0.05, 0.13); c.lineTo(0.08, 0.125 + tail * 0.004); c.stroke();
@@ -145,17 +149,19 @@ export function drawCat(c: C, x: number, y: number, T: number, s: number, to: [n
     c.fill(P("M-.07 .118Q-.082 .02 -.03 -.075Q-.008 -.112 .016 -.105Q.036 -.06 .034 .118Z"));
     c.fillStyle = pale; c.fill(P("M.012 -.085Q.034 -.04 .03 .09L.01 .09Q.0 0 .012 -.085Z"));
     // a little light along the black, where the lamp catches the fur
-    c.strokeStyle = "rgba(190,200,225,0.22)"; c.lineWidth = 0.008; c.stroke(P("M-.06 .07Q-.06 0 -.028 -.068"));
+    c.strokeStyle = sheen; c.lineWidth = 0.009; c.stroke(P("M-.06 .07Q-.06 0 -.028 -.068"));
     // long front legs, straight down
     c.strokeStyle = pale; c.lineWidth = 0.014; c.beginPath(); c.moveTo(0.026, 0.0); c.lineTo(0.028, 0.124); c.moveTo(0.006, 0.01); c.lineTo(0.007, 0.124); c.stroke();
     c.strokeStyle = gold; c.lineWidth = 0.011; c.stroke(P("M-.022 -.086Q.0 -.07 .024 -.09")); c.fillStyle = gold; c.beginPath(); c.arc(0.002, -0.072, 0.007, 0, TAU); c.fill();
     c.restore();
     const hx = 0.004 + gx * 0.014, hy = -0.14 + gy * 0.01 + (wash ? 0.02 + Math.sin(t * 9) * 0.01 : 0) + low * 2.2 - p.yawn * 0.01, ear = alarm > 0.1 ? 0.55 : 1 - p.yawn * 0.3;
     c.save(); c.translate(hx, hy); c.rotate(gx * 0.05 + (wash ? 0.25 : 0) - p.yawn * 0.22 * s);
-    c.fillStyle = fur; c.beginPath(); c.ellipse(0, 0, 0.044, 0.04, 0, 0, TAU); c.fill();
+    c.fillStyle = fur; c.beginPath(); c.ellipse(0, 0, 0.041, 0.041, 0, 0, TAU); c.fill();
     c.beginPath(); c.moveTo(-0.026, 0.012); c.lineTo(gx * 0.01, 0.05 + p.yawn * 0.014); c.lineTo(0.026, 0.012); c.fill();
     c.beginPath(); for (const k of [-1, 1]) { c.moveTo(k * 0.042, -0.006); c.lineTo(k * (0.05 + (1 - ear) * 0.04), -0.1 * ear); c.lineTo(k * 0.008, -0.036); } c.fill();
     c.fillStyle = mix([92, 60, 60], [70, 80, 96], tech, 0.7); for (const k of [-1, 1]) { c.beginPath(); c.moveTo(k * 0.036, -0.012); c.lineTo(k * (0.045 + (1 - ear) * 0.035), -0.08 * ear); c.lineTo(k * 0.016, -0.032); c.fill(); }
+    // the lamp on the top of the head and along the outer edge of the left ear
+    c.strokeStyle = sheen; c.lineWidth = 0.007; c.beginPath(); c.moveTo(-0.043, -0.008); c.lineTo(-(0.05 + (1 - ear) * 0.04), -0.1 * ear); c.moveTo(-0.022, -0.034); c.quadraticCurveTo(0, -0.042, 0.02, -0.034); c.stroke();
     // the gold ring in its left ear
     c.strokeStyle = gold; c.lineWidth = 0.005; c.beginPath(); c.arc(-0.046 - (1 - ear) * 0.02, -0.03, 0.008, 0, TAU); c.stroke();
     c.strokeStyle = dark; c.lineWidth = 0.007; c.stroke(P("M0 -.038V-.022M-.014 -.036L-.011 -.022M.014 -.036L.011 -.022"));
@@ -174,11 +180,12 @@ export function drawCat(c: C, x: number, y: number, T: number, s: number, to: [n
       // kohl lines run back from the eyes, as on the temple cats
       c.strokeStyle = dark; c.lineWidth = 0.005; c.beginPath(); c.moveTo(ex + Math.sign(k) * 0.01, ey + 0.002); c.lineTo(ex + Math.sign(k) * 0.022, ey + 0.012); c.stroke();
       const wide = alarm > 0.1 || p.fix > 0.5 || p.feint > 0.2;
-      c.fillStyle = eye; c.beginPath(); c.ellipse(ex, ey + (1 - lid) * 0.004, 0.0115, (wide ? 0.013 : 0.009) * lid, Math.sign(k) * 0.25, 0, TAU); c.fill();
+      c.fillStyle = eye; c.beginPath(); c.ellipse(ex, ey + (1 - lid) * 0.004, 0.0108, (wide ? 0.0115 : 0.0072) * lid, Math.sign(k) * 0.25, 0, TAU); c.fill();
       c.fillStyle = "#120a04"; c.beginPath(); c.ellipse(ex + gx * 0.004, ey + (1 - lid) * 0.004, wide ? 0.0085 : close ? 0.006 : 0.003, 0.0085 * lid, 0, 0, TAU); c.fill();
+      if (lid > 0.5) { c.fillStyle = "rgba(255,244,210,0.9)"; c.beginPath(); c.arc(ex - 0.004, ey - 0.003, 0.0022, 0, TAU); c.fill(); }
     }
     c.fillStyle = "#8a4636"; c.beginPath(); c.arc(gx * 0.012, 0.02, 0.005, 0, TAU); c.fill(); c.restore();
     if (wash) { c.strokeStyle = pale; c.lineWidth = 0.016; c.beginPath(); c.moveTo(0.03, 0.0); c.quadraticCurveTo(0.08, -0.06, 0.04 + Math.sin(t * 9) * 0.01, -0.12); c.stroke(); }
-  }, s);
+  }, s));
 }
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
