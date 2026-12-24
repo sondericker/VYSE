@@ -9,7 +9,7 @@ import { LevelDef, buildState, sealMap, trimMap } from "../../core/level";
 import { RULES } from "../../core/rules";
 import { Event, Input, State, clone, step } from "../../core/sim";
 import { NOUNS, SIGNS, VERB, isSign } from "../../core/words";
-import { TIERS, tierOf } from "../../levels";
+import { TIERS, tierOf, floorNo, shownId } from "../../levels";
 import { RoomView, drawClause, clauseWidth, inForce } from "../../render/room";
 import { hexPath } from "../../render/pieces";
 import { BEAM, FONT_DISPLAY, FONT_MONO, FONT_TEXT, GOLD, NIGHT, TEAL, rgba } from "../../render/theme";
@@ -53,7 +53,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 const moveName = (m: Input) => (m === "wait" ? "wait" : DIR_NAMES[m]);
 const SPEEDS = [0.25, 0.5, 1, 2, 4];
 const readable = (c: string) => !carvingError(c);
-const artName = (n: number) => { const t = TIERS[n]; return `${t.n === 9 ? "The Apex" : `Floor ${t.n} · ${t.name}`}`; };
+const artName = (n: number) => { const t = TIERS[n]; return `${t.n === 9 ? "The Apex" : `Floor ${floorNo(t.n)} · ${t.name}`}`; };
 
 interface Replay {
   states: State[];
@@ -985,8 +985,8 @@ export class DesignerScene implements Scene, Host {
     }
     for (const t of TIERS) {
       if (!t.rooms.length) continue;
-      rows.push({ label: `Floor ${t.n === 9 ? "F" : t.n} · ${t.name}`, head: true, open: () => {} });
-      for (const r of t.rooms) rows.push({ label: `${r.id}   ${r.name}`, sub: r.type ?? "", open: () => this.openBuilt(r) });
+      rows.push({ label: `Floor ${t.n === 9 ? "F" : floorNo(t.n)} · ${t.name}`, head: true, open: () => {} });
+      for (const r of t.rooms) rows.push({ label: `${shownId(r.id)}   ${r.name}`, sub: r.type ?? "", open: () => this.openBuilt(r) });
     }
     this.listRows = rows;
     this.listAt = Math.max(0, Math.min(this.listAt, rows.length - 1));

@@ -3,7 +3,7 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { Ent } from "../core/sim";
 import { Q } from "../core/words";
-import { TIERS, Tier, roomOpen, tierOpen } from "../levels";
+import { TIERS, Tier, roomOpen, tierOpen, floorNo } from "../levels";
 import { drawEnt } from "../render/sprites";
 import { hallLife } from "../render/critters/scenes";
 import { hallMural, stairGuardian } from "../render/mural";
@@ -525,7 +525,7 @@ export class MapScene implements Scene {
     c.textBaseline = "middle"; c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(214,200,172,0.26)";
     // i18n: a floor's number, cut over its hall on the map (set in capitals)
-    spacedLeft(c, upper(t("Floor {n}", { n: tier.n })), x0 + u * 16, y0 + u * 17, u * 2.2);
+    spacedLeft(c, upper(t("Floor {n}", { n: floorNo(tier.n) })), x0 + u * 16, y0 + u * 17, u * 2.2);
     c.textAlign = "center"; body(c, u, 17, true);
     c.fillStyle = "rgba(214,200,172,0.3)";
     // i18n: a hall of the pyramid not yet dug out
@@ -593,7 +593,7 @@ export class MapScene implements Scene {
     c.textBaseline = "middle"; c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(214,200,172,0.36)";
     // i18n: over a hall whose stair has not opened yet
-    spacedLeft(c, upper(t("Floor {n}", { n: tier.n })) + "  ·  " + upper(t("Sealed")), x0 + u * 16, y0 + u * 17, u * 2.2);
+    spacedLeft(c, upper(t("Floor {n}", { n: floorNo(tier.n) })) + "  ·  " + upper(t("Sealed")), x0 + u * 16, y0 + u * 17, u * 2.2);
     const below = TIERS[tier.n - 1];
     const need = Math.min(below.need, below.rooms.length);
     const lit = below.rooms.filter((q) => q.id in save.solved).length;
@@ -928,7 +928,7 @@ export class MapScene implements Scene {
       // where the flight goes up through the lintel: an inward one meets the ceiling nearer the middle
       nx = Math.max(nx, X(st.xTop < st.xBot ? -(st.xBot - (FLOOR - CEIL)) : -(st.xBot + FLOOR - CEIL - 46)) + u * 16);
     }
-    const tw = spacedLeft(c, upper(t("Floor {n}", { n: tier.n })), nx, y0 + u * 14.5, u * 2.2);
+    const tw = spacedLeft(c, upper(t("Floor {n}", { n: floorNo(tier.n) })), nx, y0 + u * 14.5, u * 2.2);
     c.fillStyle = rgba(GOLD, here ? 0.6 : 0.3);
     diamond(c, nx + tw + u * 11, y0 + u * 14, u * 2.4); c.fill();
     c.fillStyle = rgba(GOLD, here ? 0.95 : 0.45);
@@ -1158,7 +1158,7 @@ export class MapScene implements Scene {
     c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.92);
     // i18n: over the chosen room's name: {n} is a Roman numeral
-    const where = upper(t("Floor {n}", { n: tier.n })) + "  ·  " + upper(t(tier.name)) + "  ·  " + upper(t("Chamber {n}", { n: ROMAN[this.r] ?? this.r + 1 }));
+    const where = upper(t("Floor {n}", { n: floorNo(tier.n) })) + "  ·  " + upper(t(tier.name)) + "  ·  " + upper(t("Chamber {n}", { n: ROMAN[this.r] ?? this.r + 1 }));
     spacedLeft(c, where, tx, sy + u * 26, u * 2.2 * fit(c, where, (narrow ? w - u * 30 : w - u * 230) - tx, u * 2.2));
     c.globalAlpha = k;
     const slide = (1 - k) * u * 8;
@@ -1249,7 +1249,7 @@ export class MapScene implements Scene {
       c.textAlign = "center";
       c.font = `600 ${u * 9}px ${FONT_DISPLAY}`; c.fillStyle = rgba(GOLD, 0.8);
       // i18n: under the small pyramid on the map
-      const of = upper(t("Floor {n} of {total}", { n: tier.n, total: TIERS.length - 1 }));
+      const of = upper(t("Floor {n} of {total}", { n: floorNo(tier.n), total: TIERS.length }));
       spaced(c, of, pcx, sy + u * 98, u * 1.8 * fit(c, of, u * 180, u * 1.8));
     }
     // what this floor is, and the keys

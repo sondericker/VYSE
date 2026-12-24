@@ -3,7 +3,7 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { resetSave, save, SaveData, storeSave } from "../save";
 import { bar, Menu, MenuItem } from "./common";
-import { TIERS, gates } from "../levels";
+import { TIERS, gates, floorNo, shownId } from "../levels";
 import { PADDLES, first, paddle, restoreDefaults } from "../input";
 import { BindPage } from "./controls";
 import { LANGS, everyLang, lang, t, tk } from "../i18n";
@@ -156,11 +156,11 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
   ], index);
   // any room, played at once (as ?room= does on the dev server)
   const goFloor = (index = 0) => show("Go to room", [
-    ...TIERS.filter((f) => f.rooms.length).map((f, i) => ({ label: f.n === 9 ? f.name : `Floor ${f.n} · ${f.name}`, select: () => goRoom(f, i) })),
+    ...TIERS.filter((f) => f.rooms.length).map((f, i) => ({ label: f.n === 9 ? f.name : `Floor ${floorNo(f.n)} · ${f.name}`, select: () => goRoom(f, i) })),
     { label: tk("Back"), select: () => developer(4) },
   ], index);
-  const goRoom = (f: (typeof TIERS)[number], at: number) => show(`${f.n === 9 ? "The Apex" : "Floor " + f.n}`, [
-    ...f.rooms.map((r) => ({ label: `${r.id}  ${r.name}`, select: () => { import("./play").then((m) => app.go(new m.PlayScene(r))); } })),
+  const goRoom = (f: (typeof TIERS)[number], at: number) => show(`${f.n === 9 ? "The Apex" : "Floor " + floorNo(f.n)}`, [
+    ...f.rooms.map((r) => ({ label: `${shownId(r.id)}  ${r.name}`, select: () => { import("./play").then((m) => app.go(new m.PlayScene(r))); } })),
     { label: tk("Back"), select: () => goFloor(at) },
   ]);
   // every action can be rebound, on the keyboard and on a controller, on pages of their own (see controls.ts)

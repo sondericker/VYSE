@@ -36,6 +36,10 @@ export const TIERS: Tier[] = [
 export const ALL_LEVELS: LevelDef[] = TIERS.flatMap((t) => t.rooms);
 type Solved = Record<string, number>;
 
+/** The floor number a player sees: floors count from 1, though the room codes start at 0. */
+export const floorNo = (n: number): number => n + 1;
+/** A room's code as a player sees it, "0-5" shown as "1-5" (the Apex's F codes as they are). */
+export const shownId = (id: string): string => id.replace(/^\d+/, (d) => String(+d + 1));
 export const tierOf = (id: string): Tier => TIERS.find((t) => t.rooms.some((r) => r.id === id)) ?? TIERS[0];
 
 /** A floor is open when enough of the one below is solved, and any room it insists on. */

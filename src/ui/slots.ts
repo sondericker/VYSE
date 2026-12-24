@@ -4,6 +4,7 @@ import { audio } from "../audio/audio";
 import { lang, t, tk, upper } from "../i18n";
 import { FONT_DISPLAY, FONT_TEXT, GOLD, rgba } from "../render/theme";
 import { SlotInfo, slots } from "../save";
+import { floorNo } from "../levels";
 import { C, MenuPage, fillFit, fit, goldFill, ornament, panel, spaced, spacedLeft } from "./common";
 
 /** Time played, in hours and minutes. */
@@ -97,7 +98,7 @@ export class SlotsPage implements MenuPage {
       // i18n: a save slot with nothing in it yet
       const what = !s.started ? t("Empty")
         // i18n: how far a save has come: the floor reached and the rooms solved
-        : t("Floor {f}, {n, plural, one {# room} other {# rooms}}", { f: s.floor, n: s.rooms });
+        : t("Floor {f}, {n, plural, one {# room} other {# rooms}}", { f: floorNo(s.floor), n: s.rooms });
       fillFit(c, what, lx, y + u * 72, half);
       if (s.started) {
         // on the right: time played, and when it was saved

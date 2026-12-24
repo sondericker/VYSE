@@ -5,7 +5,7 @@ import { LevelDef, buildState } from "../core/level";
 import { DIR_OF, Dir, stepX, stepY } from "../core/hex";
 import { Input, State, clone, has, isFlat, stateKey, step, tileAt } from "../core/sim";
 import { Color, Q, isSign } from "../core/words";
-import { TIERS, Tier, tierOf } from "../levels";
+import { TIERS, Tier, tierOf, floorNo } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
 import { BEAM, FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
@@ -412,7 +412,7 @@ export class PlayScene implements Scene {
       const cx = sf.l + side / 2, max = side - u * 56;
       let y = sf.t + u * 120;
       c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.85);
-      for (const line of [upper(t("Floor {n}", { n: this.tier.n })), upper(t(this.tier.name))]) { spaced(c, line, cx, y, u * 3.5 * fit(c, line, max, u * 3.5)); y += u * 22; }
+      for (const line of [upper(t("Floor {n}", { n: floorNo(this.tier.n) })), upper(t(this.tier.name))]) { spaced(c, line, cx, y, u * 3.5 * fit(c, line, max, u * 3.5)); y += u * 22; }
       y += u * 26;
       const size = u * 30, tsp = u * 5;
       c.font = `600 ${size}px ${FONT_DISPLAY}`;
@@ -434,7 +434,7 @@ export class PlayScene implements Scene {
     } else {
       c.font = `600 ${u * 12}px ${FONT_DISPLAY}`;
       c.fillStyle = rgba("#7fd9cc", 0.85);
-      const where = upper(t("Floor {n}", { n: this.tier.n })) + "  ·  " + upper(t(this.tier.name));
+      const where = upper(t("Floor {n}", { n: floorNo(this.tier.n) })) + "  ·  " + upper(t(this.tier.name));
       spaced(c, where, w / 2, u * 30 + drop, u * 3.5 * fit(c, where, w - u * 40, u * 3.5));
       c.font = `600 ${u * (narrow ? 23 : 32)}px ${FONT_DISPLAY}`;
       c.fillStyle = GOLD; c.shadowColor = rgba(GOLD, 0.5); c.shadowBlur = u * 16;

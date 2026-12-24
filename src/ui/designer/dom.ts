@@ -2,7 +2,7 @@
 // wants real text fields, so these are HTML laid over the canvas, dressed in the game's panels, gold and type.
 import { LevelDef } from "../../core/level";
 import { NOUNS, SIGNS } from "../../core/words";
-import { TIERS } from "../../levels";
+import { TIERS, floorNo, shownId } from "../../levels";
 import { Draft, ROOM_TYPES, carvingError } from "./model";
 import { save, setSolved } from "../../save";
 import { isUpdated, restoreRoom } from "../../localrooms";
@@ -225,7 +225,7 @@ export function openDetails(host: Host): { refresh: () => void } {
       text("Name", () => r.name, (v) => (d().name = v), "name"),
     );
     // the floor sets the stone and the art
-    const floor = el("select", {}, ...TIERS.map((t) => el("option", { value: String(t.n), selected: t.n === r.floor }, `${t.n === 9 ? "Apex" : "Floor " + t.n} · ${t.name} (preview)`)));
+    const floor = el("select", {}, ...TIERS.map((t) => el("option", { value: String(t.n), selected: t.n === r.floor }, `${t.n === 9 ? "Apex" : "Floor " + floorNo(t.n)} · ${t.name} (preview)`)));
     floor.onchange = () => host.setArt(+floor.value);
     const type = el("select", {}, el("option", { value: "" }, "(none)"), ...ROOM_TYPES.map((t) => el("option", { value: t, selected: t === r.type }, t)));
     type.onchange = () => host.edit((x) => (x.type = (type.value || undefined) as Draft["type"]));
@@ -370,7 +370,7 @@ export function openImport(read: (text: string) => LevelDef[], take: (def: Level
     try {
       found = read(area.value);
       if (found.length > 1 && pick.style.display === "none") {
-        pick.replaceChildren(...found.map((r, i) => el("option", { value: String(i) }, `${r.id}  ${r.name}`)));
+        pick.replaceChildren(...found.map((r, i) => el("option", { value: String(i) }, `${shownId(r.id)}  ${r.name}`)));
         pick.style.display = "";
         err.textContent = `${found.length} rooms found: choose one, then Import again.`;
         return;
