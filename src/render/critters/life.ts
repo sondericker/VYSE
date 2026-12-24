@@ -3,10 +3,11 @@
 // answers their questions about the place. Purely to look at: nothing here touches the game's State.
 import { ANT, agama, ants, centipede, cobra, cricket, fly, gecko, scarab, scorpion, spider, viper, viperTracks } from "./earth";
 import { blinker, drone, eelpede, floater, hexlizard, larva, larvaTrail, nanite, skitter, triskel } from "./alien";
-import { Bug, C, K, Kind, Layer, Pal, Spine, TAU, flickOf, pal } from "./kit";
+import { Act, Bug, C, K, Kind, Layer, Pal, Spine, TAU, flickOf, pal } from "./kit";
 import { acts, born, drawKin, kinMarks, own } from "./kin";
 import { save } from "../../save";
 import { Ecology } from "./ecology";
+import { FEELERS, GK, GS, Gap, LONG, back, clipGap, deepIn, deepOut, depth, drawMouth, front, homeGap, inside, nestClip, roadPoint, RQ, tailed, underGap } from "./gap";
 
 /** What the "No bugs" setting keeps out of sight: everything with six legs or more, or that crawls like it does. */
 const BUGS = new Set<Kind>(["scarab", "ants", "centipede", "scorpion", "spider", "cricket", "fly", "skitter", "triskel", "eelpede", "larva", "blinker", "nanites",
@@ -22,7 +23,11 @@ export interface Habitat {
   free(x: number, y: number, layer: Layer, shy: boolean): boolean;
   /** A free place within r of (x, y) (anywhere, if r is 0), into SPOT. */
   spot(layer: Layer, x: number, y: number, r: number, shy: boolean): boolean;
-  /** The nearest crack to hide in, into SPOT; false if the place has none. */
+  /**
+   * The nearest crack to hide in, into SPOT; false if the place has none. A real gap: the joint between two slabs,
+   * the foot of a wall, a crack the floor shows. Also into SPOT, if it knows them: t the joint's direction, n the
+   * way in (when only one side will do: into a wall), k the kind of gap (gap.ts GK: off the edge of the place, say).
+   */
   crack(layer: Layer, x: number, y: number): boolean;
   /** How far away the nearest fright is: him, or something that just moved. */
   danger(x: number, y: number): number;
@@ -37,7 +42,7 @@ export interface Habitat {
   /** The last time the whole place shook: everyone startles. */
   quake: number;
 }
-export const SPOT = { x: 0, y: 0 };
+export const SPOT = { x: 0, y: 0, t: NaN, n: NaN, k: 0 };
 
 interface Spec { layer: Layer; sz: number; spd: number; run: number; turn: number; scared: number; shy: boolean; stride: number; rest: [number, number]; roam: number; dash?: boolean }
 const S: Record<Kind, Spec> = {
@@ -149,14 +154,18 @@ export function cast(alien: number, n: number, R: () => number, allow?: (k: Kind
 }
 
 const byY = (p: Bug, q: Bug) => p.y - q.y;
-const enum M { Rest = 0, Walk = 1, Flee = 2, Hidden = 3, Dangle = 4 }
+/** How far into the nest (world units) an ant goes before it turns and comes out again. */
+export const NEST = 0.08;
+const enum M { Rest = 0, Walk = 1, Flee = 2, Hidden = 3, Dangle = 4, /** in its gap's hands: going in, or coming out (gap.ts) */ Slip = 5 }
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const wrap = (a: number) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
 
 export class Colony {
   bugs: Bug[] = [];
   /** Cracks some of them hide in: drawn as small dark slits, only where somebody lives. */
-  cracks: { x: number; y: number; layer: Layer }[] = [];
+  cracks: { x: number; y: number; layer: Layer; t: number }[] = [];
+  /** Mouths of gaps still closing after someone came out (for drawing). */
+  private shut: { x: number; y: number; a: number; w: number; m: number; layer: Layer }[] = [];
   /** How they deal with each other (ecology.ts). */
   readonly eco: Ecology;
   constructor(readonly tech: number, readonly R: () => number, readonly ink?: string) { this.eco = new Ecology(this, SPOT, hidden); }
@@ -173,7 +182,7 @@ export class Colony {
     const sp = { ...S[kind], layer: layer ?? S[kind].layer }, R = this.R, a = R() * TAU;
     const b: Bug = {
       kind, layer: sp.layer, x, y, a, base: a, v: 0, sz: sp.sz * (0.85 + R() * 0.3), ph: R() * TAU, seed: R() * 50, mode: M.Rest, wait: 0.5 + R() * 3, age: 0,
-      gx: x, gy: y, hx: x, hy: y, alpha: 1, z: sp.layer === Layer.Air ? 0.4 : 0, vz: 0,
+      gx: x, gy: y, hx: x, hy: y, ht: NaN, hn: NaN, hk: 0, gap: null, alpha: 1, z: sp.layer === Layer.Air ? 0.4 : 0, vz: 0,
       rear: 0, bury: kind === "viper" && R() < 0.5 ? 1 : 0, fear: 0, glow: 0, flick: 0, look: 0, blink: 1, dance: 0, pump: 0,
       ball: 0, bx: x, by: y, spine: null, trail: null, tn: 0, pal: this.palette(kind), legs: 0, eyes: 0, act: 0, actT: 0, actL: 1,
     };
@@ -185,10 +194,10 @@ export class Colony {
     if (kind === "triskel") b.legs = R() < 0.6 ? 3 : 5;
     if (kind === "blinker") { b.legs = R() < 0.7 ? 3 : 5; b.eyes = R() < 0.5 ? 3 : R() < 0.6 ? 5 : 1; }
     born(b, R);
-    if (h && sp.shy && h.crack(sp.layer, x, y)) {
-      b.hx = SPOT.x; b.hy = SPOT.y;
-      this.cracks.push({ x: b.hx, y: b.hy, layer: sp.layer });
-      if (!out) { b.mode = M.Hidden; b.alpha = 0; b.x = b.hx; b.y = b.hy; b.wait = 2 + R() * 8; }
+    if (h && sp.shy && this.crackAt(h, sp.layer, x, y)) {
+      this.setHome(b);
+      // (in it when we come in: it will come out when it is quiet, feelers first)
+      if (!out) { b.mode = M.Hidden; b.alpha = 0; b.x = b.hx; b.y = b.hy; b.wait = 2 + R() * 8; b.gap = homeGap(b, GS.Hid); }
     }
     if (kind === "scarab") { b.bx = x + Math.cos(a) * b.sz; b.by = y + Math.sin(a) * b.sz; }
     if (b.spine) {
@@ -204,14 +213,16 @@ export class Colony {
   }
 
   /** An ant road (or a road of the ship's little machines) from a crack to something worth carrying home. */
-  road(kind: "ants" | "nanites", nx: number, ny: number, fx: number, fy: number, bend: number, n: number): Bug {
+  road(kind: "ants" | "nanites", nx: number, ny: number, fx: number, fy: number, bend: number, n: number, into?: number): Bug {
     const b = this.add(kind, nx, ny, null);
     b.hx = nx; b.hy = ny; b.gx = fx; b.gy = fy;
     const mx = (nx + fx) / 2, my = (ny + fy) / 2, dx = fx - nx, dy = fy - ny;
     b.bx = mx - dy * bend; b.by = my + dx * bend;
+    // the way into the nest: into the wall, if it is at a wall's foot; else on along the way the road comes in
+    b.hn = into ?? Math.atan2(ny - b.by, nx - b.bx);
     b.trail = new Float32Array(n * ANT); b.tn = n;
     for (let k = 0; k < n; k++) { const o = k * ANT; b.trail[o] = (k + this.R() * 0.5) / n; b.trail[o + 1] = this.R() < 0.5 ? 1 : -1; b.trail[o + 2] = b.trail[o + 1] < 0 ? (this.R() < 0.7 ? 1 : 0) : 0; b.trail[o + 3] = this.R() * 9; b.trail[o + 5] = b.trail[o + 1] * 0.5 + (this.R() - 0.5) * 0.4; b.trail[o + 6] = -this.R() * 3; }
-    this.cracks.push({ x: nx, y: ny, layer: Layer.Floor });
+    this.cracks.push({ x: nx, y: ny, layer: Layer.Floor, t: b.hn + Math.PI / 2 });
     return b;
   }
 
@@ -224,6 +235,8 @@ export class Colony {
       b.age += dt;
       if (b.layer === Layer.Air) continue;
       if (b.kind === "ants" || b.kind === "nanites") { this.roadTime(b, h, dt, quake); continue; }
+      // going into its gap, or coming out of it: nothing else until that is done
+      if (b.gap && b.gap.st !== GS.Toward && b.gap.st !== GS.Hid && !this.eco.gone.has(b)) { this.slip(b, this.eco.see(h, b), dt); continue; }
       // their dealings with each other come first; then their own lives, in the world as each one sees it
       if (!this.eco.pre(b, h, now, dt)) this.live(b, this.eco.see(h, b), now, dt, quake);
       this.eco.after(b, h, dt);
@@ -248,10 +261,21 @@ export class Colony {
     b.flick = b.kind === "cobra" || b.kind === "viper" || b.kind === "agama" ? flickOf(now, b.seed, b.mode === M.Walk ? 1.4 : 3.1) : 0;
     b.wait -= dt;
 
-    // in its crack: out again when all is quiet
+    // in its crack: out again when all is quiet (feelers first: see slip)
     if (b.mode === M.Hidden) {
-      b.alpha = Math.max(0, b.alpha - dt * 4); b.v = 0;
-      if (b.wait < 0 && !near && d > sp.scared * 1.6) { b.mode = M.Rest; b.wait = 0.6 + R() * 1.5; b.a = R() * TAU; }
+      b.alpha = 0; b.v = 0;
+      const g = b.gap;
+      if (g) {
+        g.m = Math.max(0, g.m - dt * 0.6); g.stir = Math.max(0, g.stir - dt);
+        // he goes by close: something in there shifts (grit trickles down into it; on the ship, two eyes)
+        if (g.near >= 1.4 && d < 1.4 && g.stir <= 0 && R() < 0.5) {
+          g.stir = 1.3;
+          if (this.tech < 0.5) this.eco.grit(g.x - Math.cos(g.a) * 0.01, g.y - Math.sin(g.a) * 0.01, 3, this.tech, g.a);
+        }
+        if (g.stir > 0 && this.tech < 0.5) g.m = Math.max(g.m, 0.45 * Math.sin(Math.min(1, g.stir / 1.3) * Math.PI));
+        g.near = d;
+      }
+      if (b.wait < 0 && !near && d > sp.scared * 1.6) { if (!this.peek(b, h)) b.wait = 1 + R() * 2; }
       return;
     }
     b.alpha = Math.min(1, b.alpha + dt * 3);
@@ -313,19 +337,160 @@ export class Colony {
     }
     if ((b.kind === "larva" || b.kind === "triskel") && h.lit && R() < 0.6 && h.lit(b.x, b.y)) { b.gx = SPOT.x; b.gy = SPOT.y; b.mode = M.Walk; return; }
     const shy = sp.shy && b.layer === Layer.Floor && EARTHLY.includes(b.kind);
+    // a centipede now and then crosses to another crack and goes in there: it has more than one way under the floor
+    if (b.kind === "centipede" && R() < 0.22 && !isNaN(b.ht + b.hx) && h.danger(b.x, b.y) > sp.scared * 1.5) {
+      const a = R() * TAU, r = 1.2 + R() * 1.4;
+      if (this.crackAt(h, b.layer, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r) && Math.hypot(SPOT.x - b.hx, SPOT.y - b.hy) > 0.7 && Math.hypot(SPOT.x - b.x, SPOT.y - b.y) < 3.2) {
+        this.setHome(b); this.aimHome(b, M.Walk); return;
+      }
+    }
     if (h.spot(b.layer, b.x, b.y, sp.dash ? sp.roam * (0.3 + R() * 0.7) : sp.roam, shy)) { b.gx = SPOT.x; b.gy = SPOT.y; b.mode = M.Walk; }
     else b.wait = 1 + R() * 2;
     // and the shy go home now and then, whether frightened or not
-    if (sp.shy && b.hx !== b.x && R() < 0.12) { b.gx = b.hx; b.gy = b.hy; b.mode = M.Flee; b.wait = 0; }
+    if (sp.shy && b.hx !== b.x && R() < 0.12) this.aimHome(b, M.Flee);
+  }
+
+  // ------------------------------------------------------------------ gaps (gap.ts): in and out of the floor
+
+  /** The habitat's nearest crack, into SPOT (with what it knows of the joint). */
+  crackAt(h: Habitat, layer: Layer, x: number, y: number): boolean { SPOT.t = NaN; SPOT.n = NaN; SPOT.k = 0; return h.crack(layer, x, y); }
+  /** The crack in SPOT is its home now (and is marked on the floor, as somebody's). */
+  setHome(b: Bug) {
+    b.hx = SPOT.x; b.hy = SPOT.y; b.ht = SPOT.t; b.hn = SPOT.n; b.hk = SPOT.k;
+    if (SPOT.k === GK.Slot && !this.cracks.some((k) => Math.abs(k.x - b.hx) < 0.05 && Math.abs(k.y - b.hy) < 0.05) && this.cracks.length < 16)
+      this.cracks.push({ x: b.hx, y: b.hy, layer: b.layer, t: isNaN(b.ht) ? (isNaN(b.hn) ? 0 : b.hn + Math.PI / 2) : b.ht });
+  }
+  /** Off home: to the floor just in front of the mouth of its gap, lined up to go in. */
+  aimHome(b: Bug, mode: number = M.Flee) {
+    const g = b.hk === GK.Under ? underGap(b, GS.Toward) : homeGap(b, GS.Toward);
+    // (a long body comes at it from further off, to have room to swing round into line)
+    const fe = front(b) + 0.04 + (LONG.has(b.kind) ? b.sz * 0.5 : 0);
+    b.gap = g; b.gx = g.x - Math.cos(g.a) * fe; b.gy = g.y - Math.sin(g.a) * fe; b.mode = mode; b.wait = 0;
+    if (g.kind === GK.Off) { b.gx = g.x; b.gy = g.y; }
+  }
+  /** At the mouth: in it goes. */
+  slipIn(b: Bug) {
+    const g = b.gap; if (!g) return;
+    g.st = GS.In; g.tm = 0; g.puff = 0; g.h = LONG.has(b.kind) ? b.base : b.a; b.mode = M.Slip; b.act = 0; b.actT = Math.min(b.actT, -1);
+  }
+  /** Out of its gap, if the way out is open: laid in the gap, head to the lip, and it comes to look. */
+  peek(b: Bug, h: Habitat): boolean {
+    let g = b.gap;
+    if (!g) {
+      // (it never had one: the nearest crack it is, or nothing)
+      if (!this.crackAt(h, b.layer, b.x, b.y)) return false;
+      this.setHome(b); g = b.gap = homeGap(b, GS.Hid);
+    }
+    const R = this.R, fe = front(b), be = back(b), L = fe + be;
+    if (g.kind === GK.Under) { const dir = R() * TAU; g.x = g.cx + Math.cos(dir) * g.r; g.y = g.cy + Math.sin(dir) * g.r; g.a = dir + Math.PI; }
+    const open = (a: number) => h.free(g!.x - Math.cos(a) * (L * 0.55 + 0.05), g!.y - Math.sin(a) * (L * 0.55 + 0.05), b.layer, false);
+    if (g.kind !== GK.Off && !open(g.a)) {
+      if (isNaN(b.hn) && g.kind === GK.Slot && open(g.a + Math.PI)) g.a += Math.PI;
+      else return false;
+    }
+    const ux = Math.cos(g.a), uy = Math.sin(g.a), D = deepOut(b, g);
+    b.x = g.x + ux * D; b.y = g.y + uy * D; b.a = b.base = g.h = g.a + Math.PI; b.v = 0;
+    if (b.spine) { const sp = b.spine; for (let i = sp.cap - 1; i >= 0; i--) sp.push(b.x + ux * sp.seg * i, b.y + uy * sp.seg * i); }
+    if (b.kind === "scarab" && !isNaN(b.bx)) this.stepTo(b, b.x, b.y, 0);
+    g.st = g.kind === GK.Off ? GS.Out : GS.Peek; g.tm = 0; g.puff = 0; g.stir = 0;
+    g.only = FEELERS.has(b.kind) && R() < 0.3;
+    g.pk = g.only ? fe * 0.85 : LONG.has(b.kind) ? fe + b.sz * (0.12 + R() * 0.1) : fe * (0.7 + R() * 0.35);
+    g.wait = g.only ? 1.2 + R() * 1.6 : 0.5 + R() * 2.2;
+    b.mode = M.Slip; b.alpha = 0;
+    return true;
+  }
+
+  /** A creature in its gap's hands: going in, looking out, coming out, or backing in again. */
+  private slip(b: Bug, h: Habitat, dt: number) {
+    const g = b.gap!, sp = S[b.kind], R = this.R, ux = Math.cos(g.a), uy = Math.sin(g.a);
+    const fe = front(b), be = back(b), d = depth(b, g), scared = h.danger(b.x, b.y) < sp.scared, legs = !LONG.has(b.kind), slot = g.kind === GK.Slot;
+    g.tm += dt; g.m = Math.min(1, g.m + dt * (slot ? 4 : 0));
+    b.flick = 0; b.pump = 0; b.rear = Math.max(0, b.rear - dt * 3);
+    const lim = (v: number, m: number) => (v < -m ? -m : v > m ? m : v);
+    switch (g.st) {
+      case GS.In: {
+        const deep = deepIn(b, g), head = d + fe, left = deep - d;
+        // onto the line through the middle of the mouth, and along it
+        const lat = -(b.x - g.x) * uy + (b.y - g.y) * ux, want = g.a - Math.atan(lat * (head < 0 ? 9 : 4));
+        // (in a couple of seconds, calm; in one, frightened; the long ones take their length's time)
+        let v = Math.max(b.fear > 0.3 ? sp.run * 0.8 : sp.spd, (fe + be) / (b.fear > 0.3 ? 1.1 : 2.6), LONG.has(b.kind) ? 0.2 : 0.07);
+        // (a long body can't turn on the spot: it swings round in an arc a third of its length across)
+        g.h += lim(wrap(want - g.h), dt * (legs ? 7 : Math.max(0.8, v / (b.sz * 0.36))));
+        if (head > 0 && slot) v *= legs ? 0.7 : 0.85;   // a squeeze
+        // the shimmy of a body forcing itself in; the tail's flick as the last of it goes
+        let wig = 0;
+        if (head > 0 && slot) {
+          wig = Math.sin(g.tm * 23 + b.seed) * (legs ? 0.07 : 0.1);
+          if (tailed(b.kind) && left < be * 0.5) wig += Math.sin(g.tm * 15) * 0.42 * (1 - left / (be * 0.5));
+          if (g.puff === 0) { g.puff = 1; this.eco.grit(g.x, g.y, 4, this.tech, g.a + Math.PI); }
+        }
+        const st = Math.min(v * dt, Math.max(0, left) + 0.001);
+        // a long body goes on in the waves it came in (its path is the shape of it), easing straight at the lip
+        const sl = legs ? 0 : Math.sin(b.ph * (b.kind === "centipede" ? 0.22 : 1)) * (b.kind === "centipede" ? 0.2 : 0.55) * Math.min(1, Math.max(0, -head / (b.sz * 0.4)));
+        b.a = g.h + wig + sl; b.base = b.a; b.v = v;
+        this.stepTo(b, b.x + Math.cos(g.h + sl) * st, b.y + Math.sin(g.h + sl) * st, st);
+        if (legs && head > 0) b.ph += dt * 18;           // legs scrabbling for a hold
+        b.alpha = 1 - inside(b, g);
+        if (left <= 0.002) {
+          g.st = GS.Hid; b.mode = M.Hidden; b.alpha = 0; b.v = 0; b.wait = 4 + R() * 10;
+          if (slot) this.eco.grit(g.x + ux * 0.006, g.y + uy * 0.006, 2, this.tech, g.a);
+          this.eco.inGap(b);
+        }
+        return;
+      }
+      case GS.Peek: {
+        const out = fe - d;                               // how far its head is out past the lip
+        b.a = g.h;
+        if (out < g.pk - 0.002) {
+          const st = Math.min(dt * (LONG.has(b.kind) ? 0.07 : 0.045), g.pk - out);
+          b.v = 0.02; this.stepTo(b, b.x - ux * st, b.y - uy * st, st);
+          if (out > 0 && !g.puff && slot) { g.puff = 1; this.eco.grit(g.x, g.y, 2, this.tech, g.a + Math.PI); }
+        } else {
+          // the long look: feelers working, head turning; a snake tastes the air
+          b.v = 0; g.wait -= dt;
+          b.look = Math.sin(g.tm * 2.3 + b.seed) * 0.7 + Math.sin(g.tm * 5.1) * 0.15;
+          if (b.kind === "cobra" || b.kind === "viper" || b.kind === "agama") b.flick = flickOf(K.now, b.seed, 1.3);
+          if (b.kind === "centipede" || b.kind === "millipede" || b.kind === "silverfish") { b.act = Act.Feel; b.actL = 2; b.actT = 1; }
+          if (g.wait < 0) { g.st = g.only ? GS.Back : GS.Out; b.act = 0; }
+        }
+        if (scared) { g.st = GS.Back; b.act = 0; }
+        b.alpha = 1 - inside(b, g);
+        return;
+      }
+      case GS.Out: {
+        const v = Math.max(sp.spd, legs ? 0.06 : 0.12) * (d > 0 ? 0.75 : 1), st = v * dt;
+        b.a = g.h; b.base = b.a; b.v = v; b.look *= 1 - dt * 3;
+        this.stepTo(b, b.x - ux * st, b.y - uy * st, st);
+        if (legs && d > -be * 0.5) b.ph += dt * 8;
+        if (!g.puff && fe - d > 0 && slot) { g.puff = 1; this.eco.grit(g.x, g.y, 2, this.tech, g.a + Math.PI); }
+        b.alpha = 1 - inside(b, g);
+        // frightened while it is still mostly in: back it goes
+        if (scared && d > be * 0.2 && g.kind !== GK.Off) { g.st = GS.Back; return; }
+        if (d <= -(be + 0.02) || g.kind === GK.Off && d <= -(be + 0.3)) {
+          if (slot) this.shut.push({ x: g.x, y: g.y, a: g.a, w: g.w, m: g.m, layer: b.layer });
+          b.gap = null; b.alpha = 1; b.mode = M.Rest; b.wait = 0.4 + R() * 1.2; b.v = 0; b.look = 0;
+        }
+        return;
+      }
+      case GS.Back: {
+        // backing in the way it came, still facing out
+        const deep = deepOut(b, g), v = Math.max(sp.run * 0.5, 0.06), st = Math.min(v * dt, Math.max(0, deep - d) + 0.001);
+        b.a = g.h; b.v = 0.03; b.x += ux * st; b.y += uy * st; b.ph -= (st * TAU) / sp.stride; b.spine?.unfollow(b.x, b.y);
+        if (b.kind === "scarab" && !isNaN(b.bx)) { b.bx += ux * st; b.by += uy * st; }
+        b.alpha = 1 - inside(b, g);
+        if (deep - d <= 0.002) { g.st = GS.Hid; b.mode = M.Hidden; b.alpha = 0; b.v = 0; b.wait = (scared ? 4 : 2.5) + R() * 8; b.look = 0; }
+        return;
+      }
+    }
   }
 
   flee(b: Bug, h: Habitat) {
     const sp = S[b.kind];
-    if (sp.shy && h.crack(b.layer, b.x, b.y) && Math.hypot(SPOT.x - b.x, SPOT.y - b.y) < 3.5) {
+    if (sp.shy && this.crackAt(h, b.layer, b.x, b.y) && Math.hypot(SPOT.x - b.x, SPOT.y - b.y) < 3.5) {
       // into the nearest crack, which is its home now
-      b.hx = b.gx = SPOT.x; b.hy = b.gy = SPOT.y;
-      if (b.layer === Layer.Floor && !this.cracks.some((k) => Math.abs(k.x - b.hx) < 0.05 && Math.abs(k.y - b.hy) < 0.05) && this.cracks.length < 14) this.cracks.push({ x: b.hx, y: b.hy, layer: b.layer });
+      this.setHome(b); this.aimHome(b, M.Flee);
     } else {
+      if (b.gap && b.gap.st === GS.Toward) b.gap = null;
       h.dangerAt(b.x, b.y); const dx = b.x - SPOT.x, dy = b.y - SPOT.y, l = Math.hypot(dx, dy) || 1;
       let ok = false;
       for (let k = 0; k < 6 && !ok; k++) { const a = Math.atan2(dy, dx) + (k - 2.5) * 0.5, r = 0.6 + this.R() * 0.8; const tx = b.x + Math.cos(a) * r, ty = b.y + Math.sin(a) * r; if (h.free(tx, ty, b.layer, false)) { b.gx = tx; b.gy = ty; ok = true; } }
@@ -339,8 +504,9 @@ export class Colony {
   private move(b: Bug, h: Habitat, dt: number, dir: number) {
     const sp = S[b.kind], R = this.R, flee = b.mode === M.Flee;
     const dx = b.gx - b.x, dy = b.gy - b.y, dist = Math.hypot(dx, dy);
+    // in front of the mouth of its gap: in it goes (a long body swings round into line as it goes)
+    if (dir > 0 && b.gap && b.gap.st === GS.Toward && dist < (LONG.has(b.kind) ? b.sz * 0.45 : Math.max(0.03, b.sz * 0.2))) { this.slipIn(b); return; }
     if (dir > 0 && dist < Math.max(0.03, b.sz * 0.2)) {
-      if (flee && Math.hypot(b.hx - b.x, b.hy - b.y) < Math.max(0.03, b.sz * 0.2) + 0.02 && S[b.kind].shy) { b.mode = M.Hidden; b.wait = 5 + R() * 12; b.v = 0; return; }
       b.mode = M.Rest; b.wait = sp.rest[0] + R() * (sp.rest[1] - sp.rest[0]) * (flee ? 0.5 : 1); b.v = 0;
       if (b.kind === "scarab" && R() < 0.4) { b.dance = 1; b.wait = 2 + R(); }
       return;
@@ -364,7 +530,8 @@ export class Colony {
     const facing = b.kind === "triskel" ? want : b.a, nx = b.x + Math.cos(facing) * b.v * dt * dir, ny = b.y + Math.sin(facing) * b.v * dt * dir;
     if (b.kind === "triskel") b.a = want;
     const shy = sp.shy && EARTHLY.includes(b.kind) && !flee;
-    if (b.layer === Layer.Air || h.free(nx, ny, b.layer, shy) || (flee && Math.hypot(b.hx - nx, b.hy - ny) < 0.25)) this.stepTo(b, nx, ny, Math.abs(b.v) * dt);
+    const homing = b.gap && b.gap.st === GS.Toward && (b.gap.kind === GK.Off || Math.hypot(b.hx - nx, b.hy - ny) < 0.3 || Math.hypot(b.gx - nx, b.gy - ny) < 0.2);
+    if (b.layer === Layer.Air || h.free(nx, ny, b.layer, shy) || homing) this.stepTo(b, nx, ny, Math.abs(b.v) * dt);
     else { b.v = 0; b.mode = M.Rest; b.wait = 0.2 + R() * 0.8; }
   }
 
@@ -417,7 +584,8 @@ export class Colony {
       const v = sp.spd * (1 + T[o + 4] * 1.5) * (0.8 + 0.4 * Math.sin(k * 7.1));
       T[o] += (T[o + 1] * v * dt) / Math.max(0.3, len); T[o + 3] += (v * dt * TAU) / sp.stride;
       if (T[o] > 1) { T[o] = 1; T[o + 1] = -1; T[o + 2] = this.R() < 0.8 ? 1 : 0; T[o + 5] = -0.5 + (this.R() - 0.5) * 0.4; }
-      if (T[o] < 0) { T[o] = 0; T[o + 1] = 1; T[o + 2] = 0; T[o + 5] = 0.5 + (this.R() - 0.5) * 0.4; }
+      // (into the nest a little way, out of sight, before it turns and comes out again)
+      if (T[o] < -NEST / Math.max(0.3, len)) { T[o] = -NEST / Math.max(0.3, len); T[o + 1] = 1; T[o + 2] = 0; T[o + 5] = 0.5 + (this.R() - 0.5) * 0.4; }
       // two meeting head-on stop to touch feelers, now and then
       if (T[o + 6] === 0 && T[o + 4] < 0.1) for (let j = 0; j < n; j++) {
         const p = j * ANT; if (j === k || T[p + 1] === T[o + 1] || T[p + 6] !== 0) continue;
@@ -433,13 +601,16 @@ export class Colony {
     for (const b of this.bugs) { if (b.kind === "viper") viperTracks(c, b); else if (b.kind === "larva" && !hidden("larva")) larvaTrail(c, b); else kinMarks(c, b); }
     this.eco.drawFloor(c, !!this.ink);
   }
-  /** The cracks people live in. */
+  /** The cracks people live in: the joint there worn a little wider and darker, along the joint. */
   drawCracks(c: C, layer: Layer) {
     if (this.ink) return;
-    c.fillStyle = "rgba(14,8,4,0.75)"; c.strokeStyle = "rgba(255,232,190,0.14)"; c.lineWidth = K.px * 0.8; // a hair: this is drawn in tile units, where 0.6 would be most of a hex
+    const metal = this.tech > 0.5;
+    c.fillStyle = metal ? "rgba(4,8,12,0.7)" : "rgba(14,8,4,0.72)"; c.strokeStyle = metal ? "rgba(190,236,255,0.12)" : "rgba(255,232,190,0.14)"; c.lineWidth = K.px * 0.8; // a hair: this is drawn in tile units, where 0.6 would be most of a hex
     for (const k of this.cracks) {
       if (k.layer !== layer) continue;
-      c.beginPath(); c.moveTo(k.x - 0.045, k.y + 0.004); c.quadraticCurveTo(k.x - 0.01, k.y - 0.03, k.x + 0.006, k.y - 0.012); c.quadraticCurveTo(k.x + 0.03, k.y - 0.022, k.x + 0.05, k.y + 0.002); c.quadraticCurveTo(k.x, k.y + 0.012, k.x - 0.045, k.y + 0.004); c.fill(); c.stroke();
+      const ca = Math.cos(k.t), sa = Math.sin(k.t), L = 0.05, W = 0.009, X = (u: number, v: number) => k.x + ca * u - sa * v, Y = (u: number, v: number) => k.y + sa * u + ca * v;
+      c.beginPath(); c.moveTo(X(-L, 0), Y(-L, 0)); c.quadraticCurveTo(X(-L * 0.3, -W * 1.4), Y(-L * 0.3, -W * 1.4), X(L * 0.15, -W * 0.8), Y(L * 0.15, -W * 0.8));
+      c.quadraticCurveTo(X(L * 0.6, -W), Y(L * 0.6, -W), X(L, 0), Y(L, 0)); c.quadraticCurveTo(X(0, W * 1.2), Y(0, W * 1.2), X(-L, 0), Y(-L, 0)); c.fill(); c.stroke();
     }
   }
 
@@ -448,7 +619,7 @@ export class Colony {
   private rimPal: Pal | null = null;
   draw(c: C, layer: Layer, rim?: { color: string; dx: number; dy: number }) {
     const list = this.order; list.length = 0;
-    for (const b of this.bugs) if (b.layer === layer && !hidden(b.kind) && !this.eco.gone.has(b) && (b.alpha > 0.02 || b.kind === "ants" || b.kind === "nanites")) list.push(b);
+    for (const b of this.bugs) if (b.layer === layer && !hidden(b.kind) && !this.eco.gone.has(b) && (b.gap && b.gap.st !== GS.Toward ? b.gap.st !== GS.Hid : b.alpha > 0.02 || b.kind === "ants" || b.kind === "nanites")) list.push(b);
     list.sort(byY);
     if (rim) {
       // the light along their edges: the same shapes in the light's colour, a little off, under them
@@ -458,13 +629,22 @@ export class Colony {
       c.restore();
     }
     for (const b of list) this.one(c, b);
+    // the mouths of the gaps in use, over whatever is going in or coming out; and those closing after
+    if (!this.ink) {
+      for (const b of this.bugs) { const g = b.gap; if (g && g.kind === GK.Slot && g.st !== GS.Toward && b.layer === layer && !hidden(b.kind) && !this.eco.gone.has(b)) drawMouth(c, g.x, g.y, g.a, g.w, g.m, this.tech, g.stir, b.seed); }
+      for (const m of this.shut) if (m.layer === layer) { m.m -= 0.012; drawMouth(c, m.x, m.y, m.a, m.w, m.m, this.tech); }
+      if (this.shut.length && this.shut[0].m <= 0.02) this.shut = this.shut.filter((m) => m.m > 0.02);
+    }
     if (layer === Layer.Floor) this.eco.drawPuffs(c);
   }
 
   private one(c: C, b: Bug) {
     c.save();
-    // into its crack: it shrinks into the dark
-    if (b.alpha < 1) { c.globalAlpha *= b.alpha; }
+    // in a gap's mouth: what is past the lip isn't drawn (gap.ts). Ants go in and out of their nest the same way
+    const g = b.gap;
+    if (g && g.st !== GS.Toward) clipGap(c, b, g);
+    else if (b.kind === "ants" || b.kind === "nanites") nestClip(c, b);
+    else if (b.alpha < 1) c.globalAlpha *= b.alpha;   // (only the films and the dead fade)
     K.ga = c.globalAlpha;
     c.lineCap = "round"; c.lineJoin = "round";
     if (this.eco.drawInstead(c, b)) { c.restore(); return; }
@@ -472,7 +652,7 @@ export class Colony {
       case "cobra": cobra(c, b); break;
       case "viper": viper(c, b); break;
       case "scarab": scarab(c, b); break;
-      case "ants": ants(c, b, b.hx, b.hy, b.gx, b.gy, b.bx, b.by); break;
+      case "ants": ants(c, b); break;
       case "nanites": this.nanites(c, b); break;
       case "centipede": centipede(c, b); break;
       case "scorpion": scorpion(c, b); break;
@@ -509,10 +689,9 @@ export class Colony {
   private nanites(c: C, b: Bug) {
     const T = b.trail!, n = b.tn;
     for (let k = 0; k < n; k++) {
-      const o = k * ANT, u = T[o], q = 1 - u, dir = T[o + 1], scat = T[o + 4];
+      const o = k * ANT, u = T[o], dir = T[o + 1], scat = T[o + 4];
       if (T[o + 6] > 99) continue; // away from the road (ecology.ts)
-      const px = q * q * b.hx + 2 * q * u * b.bx + u * u * b.gx, py = q * q * b.hy + 2 * q * u * b.by + u * u * b.gy;
-      let tx = 2 * q * (b.bx - b.hx) + 2 * u * (b.gx - b.bx), ty = 2 * q * (b.by - b.hy) + 2 * u * (b.gy - b.by); const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+      roadPoint(b, u); const px = RQ.x, py = RQ.y, tx = RQ.tx, ty = RQ.ty;
       const side = T[o + 5] * b.sz * 1.2, a = Math.atan2(ty * dir, tx * dir) + scat * Math.sin(k * 3.7) * 2;
       nanite(c, px - ty * side + Math.cos(k * 2.3) * scat * b.sz * 5, py + tx * side + Math.sin(k * 1.9) * scat * b.sz * 5, a, b.sz, T[o + 3], b.pal, T[o + 2]);
     }

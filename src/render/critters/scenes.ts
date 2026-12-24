@@ -34,7 +34,7 @@ class Hall implements Habitat {
     for (const k of kinds) {
       if (k === "ants" || k === "nanites") {
         const x0 = 0.5 + R() * (this.W - 4), x1 = x0 + 2 + R() * 2;
-        this.col.road(k, x0, 0.08, x1, 0.3, (R() - 0.5) * 0.2, k === "ants" ? 12 : 9);
+        this.col.road(k, x0, 0.06, x1, 0.3, (R() - 0.5) * 0.2, k === "ants" ? 12 : 9, -Math.PI / 2);
         continue;
       }
       // the walkers along the floor, the climbers on the wall (the lizards can do either)
@@ -62,10 +62,11 @@ class Hall implements Habitat {
   }
   crack(layer: Layer, x: number, y: number): boolean {
     // floor things into the foot of the wall; wall things behind the frieze, or round a door-post
-    if (layer === Layer.Floor) { SPOT.x = clamp(x + (this.R() - 0.5) * 0.6, 0.4, this.W - 0.4); SPOT.y = 0.05; return true; }
+    // (the joint at the foot of the wall is entered upward, into the wall; behind the frieze, upward; round a door-post, into the doorway)
+    if (layer === Layer.Floor) { SPOT.x = clamp(x + (this.R() - 0.5) * 0.6, 0.4, this.W - 0.4); SPOT.y = 0.05; SPOT.t = 0; SPOT.n = -Math.PI / 2; return true; }
     let best = 9;
-    for (const d of this.doors) for (const s of [-1, 1]) { const px = d + s * (this.dw + 0.05), py = this.H - this.dh * 0.5, e = Math.hypot(px - x, py - y); if (e < best) { best = e; SPOT.x = px; SPOT.y = py; } }
-    const up = Math.abs(y - this.top); if (up < best) { SPOT.x = x; SPOT.y = this.top + 0.02; }
+    for (const d of this.doors) for (const s of [-1, 1]) { const px = d + s * (this.dw + 0.05), py = this.H - this.dh * 0.5, e = Math.hypot(px - x, py - y); if (e < best) { best = e; SPOT.x = px; SPOT.y = py; SPOT.t = Math.PI / 2; SPOT.n = s < 0 ? 0 : Math.PI; } }
+    const up = Math.abs(y - this.top); if (up < best) { SPOT.x = x; SPOT.y = this.top + 0.02; SPOT.t = 0; SPOT.n = -Math.PI / 2; }
     return true;
   }
   danger(x: number, y: number): number {
@@ -141,7 +142,8 @@ class Desert implements Habitat {
     }
     return false;
   }
-  crack(): boolean { return false; }
+  /** No cracks in sand: the way out of sight is off the end of the strip, into the dusk. */
+  crack(_l: Layer, x: number, y: number): boolean { const left = x < this.W / 2; SPOT.x = left ? -0.9 : this.W + 0.9; SPOT.y = y; SPOT.t = Math.PI / 2; SPOT.n = left ? Math.PI : 0; SPOT.k = 2; return true; }
   danger(x: number, y: number): number { return isNaN(this.pointer.x) ? 99 : Math.hypot(x - this.pointer.x, (y - this.pointer.y) * 2); }
   dangerAt() { SPOT.x = this.pointer.x; SPOT.y = this.pointer.y; }
   beam(): number { return 0; }

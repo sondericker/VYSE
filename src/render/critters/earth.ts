@@ -1,6 +1,7 @@
 // The desert's own small life, drawn in the world's units (one unit = one hex). Seen from above, as the
 // rooms are; "up" off the ground is drawn up the screen by K.up. Every one is small and has no outline.
 import { Act, Bug, C, K, NX, NY, Pal, SX, SY, TAU, actE, actP, blinkOf, flickOf, frame, hair, legPairs, normal, shadow, step, tube } from "./kit";
+import { RQ, roadPoint } from "./gap";
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -238,13 +239,13 @@ export function ant(c: C, x: number, y: number, a: number, sz: number, ph: numbe
 /** An ant road: a column from one crack to another, carrying home what it has found. The ants are in b.trail, ANT numbers each. */
 export const ANT = 7;
 const CARRY = [1, 2, 1, 3, 2, 4, 1, 3, 5];
-export function ants(c: C, b: Bug, x0: number, y0: number, x1: number, y1: number, mx: number, my: number) {
+export function ants(c: C, b: Bug) {
   const T = b.trail!, n = b.tn, P = b.pal;
   for (let k = 0; k < n; k++) {
     const o = k * ANT, u = T[o], dir = T[o + 1], carry = T[o + 2], ph = T[o + 3], scat = T[o + 4], side = T[o + 5], pause = T[o + 6];
     if (pause > 99) continue; // away from the road: eaten, or on an errand (ecology.ts draws it)
-    const q = 1 - u, px = q * q * x0 + 2 * q * u * mx + u * u * x1, py = q * q * y0 + 2 * q * u * my + u * u * y1;
-    let tx = 2 * q * (mx - x0) + 2 * u * (x1 - mx), ty = 2 * q * (my - y0) + 2 * u * (y1 - my); const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+    // (below 0 it is in the nest, past the lip of its crack: drawn there, and cut away by the nest's clip)
+    roadPoint(b, u); const px = RQ.x, py = RQ.y, tx = RQ.tx, ty = RQ.ty;
     // they keep to a lane each way, wandering a little in it; scared, they break and run every way
     // one at a time loses the scent, wanders off the road and finds its way back
     const lq = (K.now / 23 + b.seed) % n, lost = n > 5 && k === Math.floor(lq) ? Math.sin((lq % 1) * Math.PI) : 0, lostA = lost * Math.cos((lq % 1) * Math.PI * 2) * 1.4 * (k % 2 ? 1 : -1);

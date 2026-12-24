@@ -1,11 +1,13 @@
 // The small life of one room: which creatures live in it (by the floor's height), and the room as they see it:
-// floor they can cross, wall-tops they can run along, cracks at the feet of the walls, the beams, and him.
+// floor they can cross, wall-tops they can run along, the beams, and him; and the real gaps they live in: the
+// joints at the feet of the walls, some of the joints between slabs, and the cracks the stone itself shows.
 import { ROW, VX, VY, hexX, hexY, stepX, stepY } from "../../core/hex";
 import { Event, FLOOR, State, WALL, tileAt } from "../../core/sim";
 import { rng } from "../theme";
 import { Colony, Habitat, Kind, Layer, SPOT, cast, layerOf } from "./life";
 import { K } from "./kit";
 import { isDevBuild } from "../../devmode";
+import { GAPS } from "../stone";
 
 type C = CanvasRenderingContext2D;
 const mid = (x: number, y: number): [number, number] => [hexX(x, y) + 0.5, hexY(y) + 0.57735];
@@ -17,7 +19,12 @@ export class RoomLife implements Habitat {
   private grid: Uint8Array;
   private beams: Uint8Array;
   private w: number; private h: number;
-  private floorCracks: [number, number][] = [];
+  /** The joints at the feet of the walls behind: x, y, and the way in (into the wall). */
+  private floorCracks: [number, number, number][] = [];
+  /** Every gap a floor creature can go into: x, y, the joint's direction, the way in (NaN: either side). */
+  private gaps: number[] = [];
+  private seed: number;
+  private stoneGaps = false;
   private him: [number, number] | null = null;
   private noise: { x: number; y: number; at: number }[] = [];
   private now = 0;
@@ -25,7 +32,7 @@ export class RoomLife implements Habitat {
 
   constructor(s: State, seed: number, readonly alien: number, motes: boolean) {
     this.w = s.w; this.h = s.h; this.grid = new Uint8Array(s.w * s.h); this.beams = new Uint8Array(s.w * s.h);
-    this.R = rng((seed ^ 0x2c1b3c6d) >>> 0 || 7);
+    this.R = rng((seed ^ 0x2c1b3c6d) >>> 0 || 7); this.seed = seed;
     const tech = Math.max(0, Math.min(1, (alien - 0.4) / 0.35));
     this.col = new Colony(tech, this.R);
     this.notice(s);
@@ -92,11 +99,23 @@ export class RoomLife implements Habitat {
     if (layer === Layer.Wall) {
       // over the far edge of the wall-top, and down the back
       const i = this.cell(x, y + 0.12); if (i < 0) return false; const m = mid(i % this.w, Math.floor(i / this.w));
-      SPOT.x = m[0] + (x > m[0] ? 0.12 : -0.12); SPOT.y = m[1] - 0.44; return true;
+      SPOT.x = m[0] + (x > m[0] ? 0.12 : -0.12); SPOT.y = m[1] - 0.44; SPOT.t = 0; SPOT.n = -Math.PI / 2; return true;
     }
-    let best = 9;
-    for (const [cx, cy] of this.floorCracks) { const d = Math.hypot(cx - x, cy - y); if (d < best && this.clearTo(x, y, cx, cy - 0.0, Layer.Floor, d > 0.3 && d < 3.5)) { best = d; SPOT.x = cx; SPOT.y = cy; } }
-    return best < 3.5;
+    // the cracks the stone shows, once it has been painted
+    if (!this.stoneGaps) { const g = GAPS.get(this.seed); if (g) { this.stoneGaps = true; for (let i = 0; i < g.length; i += 3) if (this.cell(g[i], g[i + 1]) >= 0) this.gaps.push(g[i], g[i + 1], g[i + 2], NaN); } }
+    const G = this.gaps; let best = 9, bi = -1;
+    for (let i = 0; i < G.length; i += 4) {
+      const cx = G[i], cy = G[i + 1], d = Math.hypot(cx - x, cy - y); if (d >= best || d > 3.5) continue;
+      // there must be open floor on both sides of a joint between slabs (nothing standing over it to hide it), and in
+      // front of the foot of a wall
+      const n = G[i + 3], t = G[i + 2], nx = -Math.sin(t) * 0.12, ny = Math.cos(t) * 0.12;
+      if (isNaN(n) ? !this.free(cx + nx, cy + ny, Layer.Floor, false) || !this.free(cx - nx, cy - ny, Layer.Floor, false) : !this.free(cx - Math.cos(n) * 0.14, cy - Math.sin(n) * 0.14, Layer.Floor, false)) continue;
+      if (!this.clearTo(x, y, cx, cy, Layer.Floor, d > 0.3)) continue;
+      best = d; bi = i;
+    }
+    if (bi < 0) return false;
+    SPOT.x = G[bi]; SPOT.y = G[bi + 1]; SPOT.t = G[bi + 2]; SPOT.n = G[bi + 3];
+    return true;
   }
 
   danger(x: number, y: number): number {
@@ -153,12 +172,23 @@ export class RoomLife implements Habitat {
     const R = this.R, w = s.w;
     let floors = 0, walls = 0;
     for (let i = 0; i < this.grid.length; i++) { if (this.grid[i] === G.Free) floors++; else if (this.grid[i] === G.Wall) walls++; }
-    // cracks where a floor hex meets a wall behind it
-    for (let y = 1; y < s.h; y++) for (let x = 0; x < w; x++) {
-      if (this.grid[y * w + x] !== G.Free) continue;
+    // the joints where a floor hex meets a wall behind it; and here and there a joint between two slabs worn open
+    const Q = rng((this.seed * 31 + 5) >>> 0 || 3);   // (its own dice, so the rest of the room's life is as it was)
+    const along = (m: [number, number], d: number, o: number): [number, number] => [m[0] + VX[d] * 0.47 - VY[d] * o, m[1] + VY[d] * 0.47 + VX[d] * o];
+    for (let y = 0; y < s.h; y++) for (let x = 0; x < w; x++) {
+      if (tileAt(s, x, y) !== FLOOR) continue;
+      const m = mid(x, y);
       for (const d of [4, 5]) {
         const nx = stepX(x, y, d), ny = stepY(y, d);
-        if (nx >= 0 && nx < w && tileAt(s, nx, ny) === WALL) { const m = mid(x, y); this.floorCracks.push([m[0] + VX[d] * 0.47 + (R() - 0.5) * 0.1, m[1] + VY[d] * 0.47 + 0.01]); }
+        if (y > 0 && nx >= 0 && nx < w && tileAt(s, nx, ny) === WALL) {
+          const [px, py] = along(m, d, (R() - 0.5) * 0.24), into = Math.atan2(VY[d], VX[d]);
+          this.floorCracks.push([px, py + 0.01, into]); this.gaps.push(px, py + 0.01, into + Math.PI / 2, into);
+        }
+      }
+      for (const d of [0, 1, 2]) {
+        const nx = stepX(x, y, d), ny = stepY(y, d);
+        if (nx < 0 || nx >= w || ny >= s.h || tileAt(s, nx, ny) !== FLOOR || Q() > 0.3) continue;
+        const [px, py] = along(m, d, (Q() - 0.5) * 0.3); this.gaps.push(px + VX[d] * 0.03, py + VY[d] * 0.03, Math.atan2(VY[d], VX[d]) + Math.PI / 2, NaN);
       }
     }
     const n = 2 + (floors > 26 ? 1 : 0) + (floors > 48 ? 1 : 0);
@@ -186,8 +216,10 @@ export class RoomLife implements Habitat {
   private road(k: "ants" | "nanites") {
     const R = this.R;
     for (let tries = 0; tries < 20; tries++) {
-      let nx: number, ny: number;
-      if (this.floorCracks.length && k === "ants") [nx, ny] = this.floorCracks[Math.floor(R() * this.floorCracks.length)];
+      // the nest is a real gap: the foot of a wall for the ants, if there is one; any joint, else
+      let nx: number, ny: number, into: number | undefined;
+      if (this.floorCracks.length && k === "ants" && tries < 14) [nx, ny, into] = this.floorCracks[Math.floor(R() * this.floorCracks.length)];
+      else if (this.gaps.length) { const i = Math.floor(R() * (this.gaps.length / 4)) * 4; nx = this.gaps[i]; ny = this.gaps[i + 1]; into = isNaN(this.gaps[i + 3]) ? undefined : this.gaps[i + 3]; }
       else { if (!this.spot(Layer.Floor, 0, 0, 0, false)) continue; nx = SPOT.x; ny = SPOT.y; }
       if (!this.spot(Layer.Floor, nx, ny, 3.2, false)) continue;
       const fx = SPOT.x, fy = SPOT.y, L = Math.hypot(fx - nx, fy - ny); if (L < 1.4) continue;
@@ -195,7 +227,7 @@ export class RoomLife implements Habitat {
       let ok = true;
       for (let j = 1; j < 16 && ok; j++) { const u = j / 16, q = 1 - u; ok = this.free(q * q * nx + 2 * q * u * mx + u * u * fx, q * q * ny + 2 * q * u * my + u * u * fy, Layer.Floor, false); }
       if (!ok) continue;
-      this.col.road(k, nx, ny, fx, fy, bend, k === "ants" ? 9 + Math.floor(R() * 5) : 7 + Math.floor(R() * 4));
+      this.col.road(k, nx, ny, fx, fy, bend, k === "ants" ? 9 + Math.floor(R() * 5) : 7 + Math.floor(R() * 4), into);
       return;
     }
   }

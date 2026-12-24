@@ -7,6 +7,7 @@ import { Act, Bug, C, K, Kind, Layer, SX, SY, Spine, TAU, actE, actP, blinkOf, f
 import { SPOT } from "./life";
 import type { Habitat } from "./life";
 import { isDevBuild } from "../../devmode";
+import { GK, GS, SCRAP, SLIP, front, underGap } from "./gap";
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const wrap = (a: number) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -169,7 +170,10 @@ export function born(b: Bug, R: () => number) {
   b.act = 0; b.actT = -(1 + R() * 6); b.actL = 1;
   switch (b.kind) {
     case "millipede": b.spine = new Spine(22, b.sz / 20, b.x, b.y, b.a); break;
-    case "silverfish": b.bx = R() * TAU; b.by = 0.9 + R() * 0.3; if (R() < 0.6) { b.mode = M.Hidden; b.alpha = 0; b.wait = 2 + R() * 6; } break;
+    case "silverfish":
+      b.bx = R() * TAU; b.by = 0.9 + R() * 0.3; b.hk = GK.Under;
+      if (R() < 0.6) { b.mode = M.Hidden; b.alpha = 0; b.wait = 2 + R() * 6; b.gap = underGap(b, GS.Hid, R() * TAU); }
+      break;
     case "bat": b.bx = b.x; b.by = b.y; b.a = Math.PI / 2; break;
     case "nutcrab": b.ball = R() * TAU; break;
     case "reeler": b.bx = b.x - Math.cos(b.a) * 0.4; b.by = b.y - Math.sin(b.a) * 0.4; b.hx = b.bx; b.hy = b.by; b.rear = -9; break;
@@ -200,8 +204,9 @@ export function own(b: Bug, h: Habitat, dt: number, R: () => number, near: boole
     }
     case "silverfish": {
       // home is under its scrap of papyrus: there when frightened, and there now and then for no reason
-      const home = Math.hypot(b.hx - b.x, b.hy - b.y);
-      if (b.rear && home < 0.06 && b.mode !== M.Hidden) { b.rear = 0; b.mode = M.Hidden; b.wait = 3 + R() * 9; b.v = 0; return true; }
+      const home = Math.hypot(b.hx - b.x, b.hy - b.y), edge = b.sz * 1.6 * b.by * 0.62;
+      // at the edge of its scrap: under it, the way it was going (gap.ts)
+      if (b.rear && !b.gap && home < edge + front(b) + 0.01) { b.rear = 0; const g = b.gap = underGap(b, GS.In); g.h = b.a; b.mode = SLIP; return true; }
       if (near && b.mode !== M.Flee) { b.gx = b.hx; b.gy = b.hy; b.mode = M.Flee; b.rear = 1; }
       else if (b.mode === M.Rest && !b.act && R() < dt * 0.07) { b.gx = b.hx; b.gy = b.hy; b.mode = M.Walk; b.rear = 1; }
       return false;
@@ -327,7 +332,6 @@ function pit(c: C, b: Bug) {
 }
 
 /** A scrap of papyrus, moth-eaten, a few strokes of ink on it; a draught lifts a corner now and then. */
-const SCRAP = [[-1, -0.62], [-0.38, -0.8], [0.12, -0.66], [0.55, -0.82], [1, -0.55], [0.86, -0.05], [1.04, 0.5], [0.4, 0.74], [-0.15, 0.6], [-0.62, 0.8], [-1.02, 0.42], [-0.86, -0.1]];
 function scrap(c: C, b: Bug) {
   const P = b.pal, t = K.now + b.seed, w = b.sz * 1.6 * b.by, ink = P.ink;
   // a corner lifts in the draught; it twitches when its tenant goes under

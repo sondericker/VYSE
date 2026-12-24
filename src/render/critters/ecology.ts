@@ -24,6 +24,7 @@ import type { Colony, Habitat } from "./life";
 import { Act, Bug, C, K, Kind, Layer, Pal, TAU, frame, hair, shadow } from "./kit";
 import { ANT, ant } from "./earth";
 import { nanite } from "./alien";
+import { GK, GS, RQ, nestClip, roadLen, roadPoint } from "./gap";
 
 /** Colony's own modes (life.ts, M). */
 const REST = 0, WALK = 1, FLEE = 2, HIDDEN = 3, DANGLE = 4;
@@ -44,7 +45,9 @@ interface St {
   land: boolean; lure: number; life: number;
 }
 /** A dead thing on the floor: 0 a cricket's legs, 1 a fly. */
-interface Morsel { x: number; y: number; a: number; kind: number; born: number; road: Bug | null; u: number; stage: number; t: number; sz: number }
+interface Morsel { x: number; y: number; a: number; kind: number; born: number; road: Bug | null; u: number; stage: number; t: number; sz: number;
+  /** left too long: something under the floor takes it, in jerks, down the nearest gap (its mouth, the way in; pull 0 not yet) */
+  gx: number; gy: number; ga: number; pull: number }
 /** An ant (or nanite) off its road on an errand: fetching, mobbing, taking a drone apart. */
 interface Runner { road: Bug; k: number; x: number; y: number; a: number; ph: number; carry: number; job: number; t: number; m: Morsel | null; on: Bug | null; ox: number; oy: number; seg: number }
 interface RoadSt { base: Float32Array; det: Float32Array; away: Uint8Array; back: Float32Array; dir: Float32Array }
@@ -69,13 +72,14 @@ const STILLED = new Set<Kind>(["skitter", "triskel", "blinker", "larva", "hexliz
 const AGAIN: Partial<Record<Kind, [number, number]>> = { silverfish: [90, 90], toad: [180, 120], solifuge: [180, 120], fly: [35, 50], cricket: [70, 80], larva: [100, 100], agama: [140, 120], centipede: [140, 120], skitter: [120, 100], blinker: [120, 100] };
 
 const RP = { x: 0, y: 0, tx: 1, ty: 0 };
-/** Where on a road (a quadratic from its nest hx,hy through bx,by to its find gx,gy) u is, and which way it runs. */
-function roadAt(r: Bug, u: number) {
-  const q = 1 - u;
-  RP.x = q * q * r.hx + 2 * q * u * r.bx + u * u * r.gx; RP.y = q * q * r.hy + 2 * q * u * r.by + u * u * r.gy;
-  let tx = 2 * q * (r.bx - r.hx) + 2 * u * (r.gx - r.bx), ty = 2 * q * (r.by - r.hy) + 2 * u * (r.gy - r.by); const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
-  RP.tx = tx; RP.ty = ty;
-}
+/** Far off over the far wall, out of sight (in a room's units): where a fly goes when it leaves, and comes back from. */
+const OFF = -6;
+/** Where on a road (a quadratic from its nest hx,hy through bx,by to its find gx,gy) u is, and which way it runs (below 0: in the nest). */
+function roadAt(r: Bug, u: number) { roadPoint(r, u); RP.x = RQ.x; RP.y = RQ.y; RP.tx = RQ.tx; RP.ty = RQ.ty; }
+/** Ant k of a road is down in its nest just now, out of sight and out of reach. */
+const inNest = (r: Bug, k: number) => r.trail![k * ANT] < 0;
+/** How far into the nest, as a part of the road, an ant goes (life.ts NEST). */
+const nestU = (r: Bug) => -0.08 / Math.max(0.3, roadLen(r));
 const RN = { u: 0, d: 99, x: 0, y: 0 };
 /** The nearest place on a road to (x, y). */
 function roadNear(r: Bug, x: number, y: number) {
@@ -139,7 +143,7 @@ export class Ecology {
   }
   /** Busy with something of ours (so not to be interrupted by idle acts). */
   busy(b: Bug) { const s = this.st.get(b); return !!s && s.do !== Do.None; }
-  private seen(b: Bug) { return !this.gone.has(b) && !this.hidden(b.kind) && b.alpha > 0.5; }
+  private seen(b: Bug) { return !this.gone.has(b) && !this.hidden(b.kind) && b.alpha > 0.5 && (!b.gap || b.gap.st === GS.Toward); }
   private both(a: Kind, b: Kind) { return !this.hidden(a) && !this.hidden(b); }
 
   /** The habitat as b sees it. */
@@ -169,6 +173,7 @@ export class Ecology {
   /** True if what it does this frame is ours (and life.ts leaves it be). */
   pre(b: Bug, h: Habitat, now: number, dt: number): boolean {
     if (this.gone.has(b)) { b.v = 0; return true; }
+    if (b.gap && b.gap.st !== GS.Toward) return false;   // in its gap: life.ts brings it out first
     const s = this.s(b), R = this.col.R, sp = this.col.spec(b.kind), d = h.danger(b.x, b.y);
     s.cool -= dt; s.chew = Math.max(0, s.chew - dt);
     if (s.do !== Do.None) {
@@ -237,7 +242,7 @@ export class Ecology {
         }
         if (b.kind === "toad") for (const r of this.col.bugs) {
           if (r.kind !== "ants" || this.hidden("ants")) continue; const rs = this.road(r);
-          for (let k = 0; k < r.tn; k++) { if (rs.away[k]) continue; antAt(r, k); if (Math.hypot(RP.x - b.x, RP.y - b.y) < reach * 0.9) { this.snap(b, s, r, null, k + 1); return true; } }
+          for (let k = 0; k < r.tn; k++) { if (rs.away[k] || inNest(r, k)) continue; antAt(r, k); if (Math.hypot(RP.x - b.x, RP.y - b.y) < reach * 0.9) { this.snap(b, s, r, null, k + 1); return true; } }
         }
         break;
       }
@@ -311,7 +316,7 @@ export class Ecology {
         b.a += lim(wrap(Math.atan2(s.y - b.y, s.x - b.x) - b.a), dt * 3);
         const cx = b.x + Math.cos(b.a) * b.sz * 0.6, cy = b.y + Math.sin(b.a) * b.sz * 0.6, rs = this.road(r);
         if (s.cool < 0 && s.chew <= 0) for (let k = 0; k < r.tn; k++) {
-          if (rs.away[k]) continue; antAt(r, k);
+          if (rs.away[k] || inNest(r, k)) continue; antAt(r, k);
           if (Math.hypot(RP.x - cx, RP.y - cy) < 0.09) { this.awayAnt(r, k, 9 + R() * 8); s.held = Held.Ant; s.chew = 2.4; s.cool = 2 + R() * 2.5; s.n++; s.ax = RP.x; break; }
         }
         if (s.chew <= 0 && s.held === Held.Ant) s.held = Held.None;
@@ -340,7 +345,7 @@ export class Ecology {
       case Do.Wrap: {
         // round and round it, paying out silk; then home with it
         b.v = 0; b.a += dt * 4.5; b.ph += dt * 14;
-        if (s.t < 0) { s.do = Do.None; s.n = 2; s.show = 25; s.full = b.age + 120 + R() * 120; if (b.hx !== b.x || b.hy !== b.y) { b.gx = b.hx; b.gy = b.hy; b.mode = FLEE; } else { b.mode = REST; b.wait = 6; s.held = Held.None; } }
+        if (s.t < 0) { s.do = Do.None; s.n = 2; s.show = 25; s.full = b.age + 120 + R() * 120; if (b.hx !== b.x || b.hy !== b.y) this.col.aimHome(b, FLEE); else { b.mode = REST; b.wait = 6; s.held = Held.None; } }
         return true;
       }
       case Do.Drop: {
@@ -367,7 +372,7 @@ export class Ecology {
       case Do.Down: return this.down(b, s, h, now, dt);
       case Do.Build: {
         // put together again at the nest: it grows as they bring it, and stirs
-        b.alpha = Math.min(1, b.alpha + dt * 0.5); b.v = 0;
+        b.alpha = 1; b.v = 0;
         b.sz = s.sz0 * (0.25 + 0.75 * clamp01(1 - s.t / 14));
         if (R() < dt * 4) this.spray(b.x + (R() - 0.5) * b.sz, b.y + (R() - 0.5) * b.sz * 0.5, 1, "rgba(160,255,238,0.9)", 0.15, true);
         if (s.t < 0) { b.sz = s.sz0; b.off = Math.max(0, (b.off ?? 0) - dt * 0.8); if (!b.off) { s.do = Do.None; s.battery = 160 + R() * 200; b.mode = REST; b.wait = 1; } }
@@ -408,10 +413,16 @@ export class Ecology {
       }
       case Do.Flipped: { b.v = 0; if (s.t < 0) { s.do = Do.Leave; s.t = 16; s.n = 0; } return true; }
       case Do.Leave: {
-        // off, out of the room's life (into a crack, or simply away into the shadows)
-        if (!s.n) { s.n = 1; if (!h.crack(Layer.Floor, b.x, b.y) || Math.hypot(SPOT_REF.x - b.x, SPOT_REF.y - b.y) < 0.6) { if (!h.spot(Layer.Floor, b.x, b.y, 2.5, false)) { SPOT_REF.x = b.x; SPOT_REF.y = b.y; } } s.x = SPOT_REF.x; s.y = SPOT_REF.y; }
+        // off, out of the room's life: into the nearest gap in the floor (and, if there is none near, off somewhere else to look for one)
+        if (!s.n) {
+          s.n = 1; b.gap = null;
+          if (this.col.crackAt(h, b.layer, b.x, b.y) && Math.hypot(SPOT_REF.x - b.x, SPOT_REF.y - b.y) > 0.25) { this.col.setHome(b); this.col.aimHome(b, WALK); s.n = 2; }
+          else if (h.spot(b.layer, b.x, b.y, 2.5, false)) { b.gx = SPOT_REF.x; b.gy = SPOT_REF.y; }
+          else { b.gx = b.x; b.gy = b.y; }
+          s.x = b.gx; s.y = b.gy;
+        }
         const left = this.walk(b, h, s.x, s.y, 0.06, dt, 5);
-        if (left < 0.04 || s.t < 0) { b.alpha -= dt * 1.2; if (b.alpha <= 0) { b.alpha = 0; this.gone.add(b); } }
+        if (left < 0.04 || left < 0) { if (s.n === 2 && b.gap && b.gap.st === GS.Toward) this.col.slipIn(b); else s.n = 0; }
         return true;
       }
       case Do.Graze: {
@@ -491,7 +502,7 @@ export class Ecology {
       // a few of them at a time come to it, cut a piece away, and carry it home
       const working = this.runners.filter((u) => u.on === b).length;
       if (working < 3 && R() < dt * 1.2) this.sendRunner(road, b.x, b.y, 2, b, null);
-      if (b.sz < s.sz0 * 0.3) { b.alpha = Math.max(0, b.alpha - dt); if (b.alpha <= 0) { s.n = 2; s.t = -3; this.spray(b.x, b.y, 5, "rgba(160,255,238,0.9)", 0.2, true); } }
+      // (the last of it goes when the last of them carries it off: see runnersTime)
       return true;
     }
     if (s.n === 2) {
@@ -530,7 +541,8 @@ export class Ecology {
     if (d < 0.005 || v <= 0) { b.v = 0; return d; }
     b.a += lim(wrap(Math.atan2(dy, dx) - b.a), turn * dt); b.base = b.a;
     const st = Math.min(d, v * dt), nx = b.x + Math.cos(b.a) * st, ny = b.y + Math.sin(b.a) * st;
-    if (b.layer !== Layer.Air && !h.free(nx, ny, b.layer, false) && h.free(b.x, b.y, b.layer, false)) { b.v = 0; return -1; }
+    const off = b.gap && b.gap.st === GS.Toward && (b.gap.kind === GK.Off || Math.hypot(b.gx - nx, b.gy - ny) < 0.2);   // (on its way off the edge, or in front of its gap)
+    if (b.layer !== Layer.Air && !off && !h.free(nx, ny, b.layer, false) && h.free(b.x, b.y, b.layer, false)) { b.v = 0; return -1; }
     b.v = v; this.col.stepTo(b, nx, ny, st);
     return d - st;
   }
@@ -555,17 +567,20 @@ export class Ecology {
   /** A rival scarab comes for the ball. */
   private rival(o: Bug, s: St, h: Habitat) {
     const R = this.col.R; s.cool = 160 + R() * 220;
-    let ok = h.crack(Layer.Floor, o.bx, o.by) && Math.hypot(SPOT_REF.x - o.x, SPOT_REF.y - o.y) > 0.9 && Math.hypot(SPOT_REF.x - o.x, SPOT_REF.y - o.y) < 3.5;
-    if (!ok) ok = h.spot(Layer.Floor, o.x, o.y, 2.6, false) && Math.hypot(SPOT_REF.x - o.x, SPOT_REF.y - o.y) > 1;
+    // it comes up out of a gap in the floor, not too near and not too far
+    let ok = false;
+    for (let k = 0; k < 6 && !ok; k++) { const a = R() * TAU, r = 1 + R() * 2; ok = this.col.crackAt(h, Layer.Floor, o.x + Math.cos(a) * r, o.y + Math.sin(a) * r) && Math.hypot(SPOT_REF.x - o.x, SPOT_REF.y - o.y) > 0.9 && Math.hypot(SPOT_REF.x - o.x, SPOT_REF.y - o.y) < 3.5; }
     if (!ok) return;
     const b = this.col.add("scarab", SPOT_REF.x, SPOT_REF.y, null);
-    b.bx = NaN; b.by = NaN; b.alpha = 0; b.sz = o.sz * (0.78 + R() * 0.45);
+    this.col.setHome(b);
+    b.bx = NaN; b.by = NaN; b.alpha = 0; b.sz = o.sz * (0.78 + R() * 0.45); b.mode = HIDDEN;
+    if (!this.col.peek(b, h)) { this.col.bugs.splice(this.col.bugs.indexOf(b), 1); return; }
     const rs = this.s(b); rs.do = Do.Come; rs.prey = o; rs.t = 40; rs.cool = 9999;
   }
 
   /** Something eaten: gone, and in a while another of its kind about the place. */
   private kill(q: Bug) {
-    this.gone.add(q); q.alpha = 0; q.v = 0;
+    this.gone.add(q); q.alpha = 0; q.v = 0; q.gap = null;
     const s = this.st.get(q); if (s) { s.do = Do.None; s.prey = null; s.held = Held.None; }
     const g = AGAIN[q.kind] ?? [120, 100];
     this.again.push({ b: q, at: this.now + g[0] + this.col.R() * g[1] });
@@ -573,22 +588,29 @@ export class Ecology {
   private revive(b: Bug, h: Habitat) {
     const R = this.col.R, sp = this.col.spec(b.kind);
     let ok = false;
-    for (let k = 0; k < 4 && !ok; k++) ok = h.spot(b.layer === Layer.Air ? Layer.Floor : b.layer, 0, 0, 0, false) && h.danger(SPOT_REF.x, SPOT_REF.y) > 2.5;
+    // the walkers come back up out of a gap in the floor, somewhere quiet; a fly comes in over the far wall
+    const air = b.layer === Layer.Air;
+    for (let k = 0; k < 6 && !ok; k++) {
+      ok = h.spot(air ? Layer.Floor : b.layer, 0, 0, 0, false) && h.danger(SPOT_REF.x, SPOT_REF.y) > 2.5;
+      if (ok && !air) { const sx = SPOT_REF.x, sy = SPOT_REF.y; ok = this.col.crackAt(h, b.layer, sx, sy) && h.danger(SPOT_REF.x, SPOT_REF.y) > 2.2; }
+    }
     if (!ok) return false;
     this.gone.delete(b);
-    b.x = SPOT_REF.x; b.y = SPOT_REF.y; b.fear = 0; b.v = 0; b.age = 0; b.alpha = 0.01;
+    b.x = SPOT_REF.x; b.y = SPOT_REF.y; b.fear = 0; b.v = 0; b.age = 0; b.alpha = 0.01; b.gap = null;
     const s = this.st.get(b); if (s) { s.do = Do.None; s.full = 20; s.hush = 0; s.life = 240 + R() * 420; }
     if (b.spine) for (let k = 0; k < b.spine.cap; k++) b.spine.push(b.x - Math.cos(b.a) * b.spine.seg * (b.spine.cap - k), b.y - Math.sin(b.a) * b.spine.seg * (b.spine.cap - k));
     if (b.trail && b.kind === "larva") b.tn = 0;
-    if (b.kind === "fly") { b.z = 0.4; b.vz = 0; b.gx = b.x; b.gy = b.y; b.wait = 0; return true; }
-    if (sp.shy && h.crack(b.layer, b.x, b.y)) { b.hx = b.x = SPOT_REF.x; b.hy = b.y = SPOT_REF.y; }
+    if (b.kind === "fly") { b.gx = b.x; b.gy = b.y; b.y = OFF + 0.5; b.x += (R() - 0.5) * 3; b.z = 0.45; b.vz = 0; b.wait = 9; b.alpha = 1; return true; }
+    void sp;
+    this.col.setHome(b); b.x = b.hx; b.y = b.hy;
+    if (b.kind === "reeler") { b.bx = b.hx; b.by = b.hy; }   // (its line made fast in its gap)
     b.mode = HIDDEN; b.alpha = 0; b.wait = 1 + R() * 3; b.z = 0;
     return true;
   }
 
   private morsel(x: number, y: number, kind: number, a: number, sz: number) {
     if (this.morsels.length > 5) this.morsels.shift();
-    this.morsels.push({ x, y, a, kind, born: this.now, road: null, u: 0, stage: 0, t: 0, sz });
+    this.morsels.push({ x, y, a, kind, born: this.now, road: null, u: 0, stage: 0, t: 0, sz, gx: 0, gy: 0, ga: 0, pull: 0 });
   }
   /** Once everyone is in: an antlion digs its pit beside the ant road, if there is one and the sand allows. */
   settle(h: Habitat) {
@@ -639,7 +661,7 @@ export class Ecology {
         const o = k * ANT;
         if (rs.away[k]) {
           T[o + 6] = 1000;
-          if (rs.back[k] > 0) { rs.back[k] -= dt; if (rs.back[k] <= 0) this.homeAnt(r, k, 0, 1, 0); }
+          if (rs.back[k] > 0) { rs.back[k] -= dt; if (rs.back[k] <= 0) this.homeAnt(r, k, nestU(r), 1, 0); }
           continue;
         }
         if (T[o + 1] !== rs.dir[k]) { rs.dir[k] = T[o + 1]; rs.base[k] = T[o + 5]; }
@@ -665,7 +687,7 @@ export class Ecology {
   /** One off its road on an errand: job 0 fetch a morsel, 1 mob a centipede, 2 take a piece of a drone. */
   private sendRunner(r: Bug, x: number, y: number, job: number, on: Bug | null, m: Morsel | null): boolean {
     const rs = this.road(r), T = r.trail!; let best = -1, bd = 9;
-    for (let k = 0; k < r.tn; k++) { if (rs.away[k] || T[k * ANT + 2]) continue; antAt(r, k); const d = Math.hypot(RP.x - x, RP.y - y); if (d < bd) { bd = d; best = k; } }
+    for (let k = 0; k < r.tn; k++) { if (rs.away[k] || T[k * ANT + 2] || inNest(r, k)) continue; antAt(r, k); const d = Math.hypot(RP.x - x, RP.y - y); if (d < bd) { bd = d; best = k; } }
     if (best < 0) return false;
     antAt(r, best);
     const R = this.col.R, a = R() * TAU;
@@ -708,7 +730,7 @@ export class Ecology {
         // to the drone, cut, and off home with the piece
         const b = u.on!, tx = b.x + u.ox * b.sz * 0.35, ty = b.y + u.oy * b.sz * 0.25;
         if (!u.carry) {
-          if (step(tx, ty, 0.2) < 0.01) { u.a += Math.sin(u.t * 40) * 0.1; if (R() < dt * 6) this.spray(u.x, u.y, 1, "rgba(200,255,245,0.9)", 0.12, true); if (u.seg === 0) u.seg = u.t; if (u.t - u.seg > 1.1) { u.carry = 1; const s = this.s(b); b.sz = Math.max(s.sz0 * 0.2, b.sz - s.sz0 * 0.09); } }
+          if (step(tx, ty, 0.2) < 0.01) { u.a += Math.sin(u.t * 40) * 0.1; if (R() < dt * 6) this.spray(u.x, u.y, 1, "rgba(200,255,245,0.9)", 0.12, true); if (u.seg === 0) u.seg = u.t; if (u.t - u.seg > 1.1) { u.carry = 1; const s = this.s(b); b.sz = Math.max(s.sz0 * 0.2, b.sz - s.sz0 * 0.09); if (b.sz <= s.sz0 * 0.201 && s.n === 1) { s.n = 2; s.t = -3; b.alpha = 0; this.spray(b.x, b.y, 5, "rgba(160,255,238,0.9)", 0.2, true); } } }
         } else u.job = 9;
       }
       if (u.job === 3) {
@@ -735,7 +757,27 @@ export class Ecology {
           if (r.kind !== "ants" || this.hidden("ants")) continue; roadNear(r, m.x, m.y);
           if (RN.d < 2.2 && this.clear(h, RN.x, RN.y, m.x, m.y)) { m.road = r; m.stage = 0; m.t = 0; let n = 0; for (let j = 0; j < 4; j++) if (this.sendRunner(r, m.x, m.y, 0, null, m)) n++; if (!n) m.road = null; break; }
         }
-        if (age > 150) this.morsels.splice(i, 1);  // dried to nothing
+        // left long enough, it is taken from below: dragged in little jerks to the nearest gap, and down it
+        if (!m.pull && age > 110 && h.danger(m.x, m.y) > 1.2) {
+          if (this.col.crackAt(h, Layer.Floor, m.x, m.y) && Math.hypot(SPOT_REF.x - m.x, SPOT_REF.y - m.y) < 2.2) {
+            const p = SPOT_REF as { x: number; y: number; t?: number; n?: number }, come = Math.atan2(p.y - m.y, p.x - m.x);
+            let a = p.n !== undefined && !isNaN(p.n) ? p.n : p.t !== undefined && !isNaN(p.t) ? p.t + Math.PI / 2 : come;
+            if (Math.cos(a - come) < 0 && (p.n === undefined || isNaN(p.n))) a += Math.PI;
+            m.pull = 1; m.gx = p.x; m.gy = p.y; m.ga = a; m.t = 0;
+          } else if (age > 150) m.born = this.now - 100;   // (nowhere to take it: it waits)
+        }
+        if (m.pull) {
+          m.t += dt;
+          const tug = (m.t % 1.1) < 0.12 ? 1 : 0, ux = Math.cos(m.ga), uy = Math.sin(m.ga), d = (m.x - m.gx) * ux + (m.y - m.gy) * uy;
+          if (tug) {
+            // toward the mouth, then in through it
+            const tx = d < -m.sz * 0.4 ? m.gx - ux * m.sz * 0.3 : m.gx + ux * m.sz * 2, ty = d < -m.sz * 0.4 ? m.gy - uy * m.sz * 0.3 : m.gy + uy * m.sz * 2;
+            const dx = tx - m.x, dy = ty - m.y, l = Math.hypot(dx, dy) || 1, st = Math.min(l, dt * 0.35);
+            m.x += (dx / l) * st; m.y += (dy / l) * st; m.a += Math.sin(m.t * 40) * 0.05;
+            if (m.pull === 1 && d > -m.sz * 0.4) { m.pull = 2; this.grit(m.gx, m.gy, 2, this.col.tech, m.ga + Math.PI); }
+          }
+          if (d > m.sz * 0.7) this.morsels.splice(i, 1);
+        }
         continue;
       }
       m.t += dt;
@@ -749,11 +791,12 @@ export class Ecology {
         // to the road, then along it to the nest, slowly: it is heavy
         let tx: number, ty: number;
         if (m.stage === 2) { roadAt(r, m.u); tx = RP.x; ty = RP.y; if (Math.hypot(tx - m.x, ty - m.y) < 0.03) m.stage = 3; }
-        else { m.u = Math.max(0, m.u - (0.035 * dt) / Math.max(0.5, Math.hypot(r.gx - r.hx, r.gy - r.hy))); roadAt(r, m.u); tx = RP.x; ty = RP.y; }
+        else { m.u = Math.max(-(m.sz * 1.2 + 0.08) / Math.max(0.3, roadLen(r)), m.u - (0.035 * dt) / Math.max(0.5, Math.hypot(r.gx - r.hx, r.gy - r.hy))); roadAt(r, m.u); tx = RP.x; ty = RP.y; }
         const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy);
         if (d > 1e-4) { const s = Math.min(d, 0.04 * dt); m.x += (dx / d) * s; m.y += (dy / d) * s; m.a += lim(wrap(Math.atan2(dy, dx) - m.a), dt * 0.8); }
-        if (m.stage === 3 && m.u <= 0 && d < 0.02) {
-          for (const u of crew) { this.homeAnt(u.road, u.k, 0, 1, 0); this.runners.splice(this.runners.indexOf(u), 1); }
+        // down into the nest with it, all of them, and out again empty
+        if (m.stage === 3 && m.u <= -(m.sz * 1.2 + 0.08) / Math.max(0.3, roadLen(r)) + 1e-4 && d < 0.02) {
+          for (const u of crew) { this.homeAnt(u.road, u.k, nestU(u.road), 1, 0); this.runners.splice(this.runners.indexOf(u), 1); }
           this.morsels.splice(i, 1);
         }
       }
@@ -797,7 +840,7 @@ export class Ecology {
         if (as.lure < 0) for (const r of this.col.bugs) {
           if (r.kind !== "ants") continue; const rs = this.road(r);
           for (let k = 0; k < r.tn; k++) {
-            if (rs.away[k]) continue; antAt(r, k);
+            if (rs.away[k] || inNest(r, k)) continue; antAt(r, k);
             if (Math.hypot(RP.x - b.x, RP.y - b.y) < b.sz * 0.8) {
               this.runners.push({ road: r, k, x: RP.x, y: RP.y, a: Math.atan2(b.y - RP.y, b.x - RP.x), ph: 0, carry: 0, job: 3, t: 0, m: null, on: b, ox: RP.x, oy: RP.y, seg: 0 });
               this.awayAnt(r, k, 11 + R() * 8); as.lure = 35 + R() * 50; this.spray(RP.x, RP.y, 3, "rgba(214,182,124,0.7)", 0.12);
@@ -842,8 +885,11 @@ export class Ecology {
       if (Math.hypot(s.x - b.x, s.y - b.y) < 0.1) { b.vz = -0.6; s.land = false; s.n = 1; s.cool = 5 + R() * 10; }
       else if (s.lure < 8) s.land = false;   // lost it
     }
-    // shooed: away, and it keeps away a good while
+    // leaving: off over the far wall, out of the room; it comes back in a while, the same way
+    if (s.n === 7) { b.gy = OFF - 1; b.wait = 9; if (b.y < OFF) { s.n = 0; this.kill(b); return true; } return false; }
+    // shooed: away, and it keeps away a good while (and one shooed hard enough, when he swats, leaves the room)
     const sd = h.shoo ? h.shoo(b.x, b.y) : 99;
+    if (sd < 0.9 && air && R() < dt * 1.5) { s.n = 7; s.land = false; b.gx = b.x + (R() - 0.5) * 1.5; b.gy = OFF - 1; b.vz = 0; return false; }
     if (sd < 2.4) {
       const ax = b.x - SPOT_REF.x, ay = b.y - SPOT_REF.y, l = Math.hypot(ax, ay) || 1;
       if (!air) { b.vz = 0.9; b.z = 0.002; }
@@ -862,6 +908,18 @@ export class Ecology {
     return false;
   }
 
+  /** All the way into its gap: if it was leaving the room's life, it has gone. */
+  inGap(b: Bug) { const s = this.st.get(b); if (s && s.do === Do.Leave) { this.gone.add(b); s.n = 0; } }
+  /**
+   * A little grit at the mouth of a gap as something forces its way in or out: sand and stone dust on the old floors,
+   * dull flakes on the ship's; thrown out along `a` (into the gap, it falls in).
+   */
+  grit(x: number, y: number, n: number, tech: number, a: number) {
+    const R = this.col.R, col = tech > 0.5 ? "rgba(150,176,196,0.75)" : "rgba(214,184,128,0.8)";
+    for (let k = 0; k < n; k++) { const q = a + (R() - 0.5) * 1.6, v = 0.05 + R() * 0.08; this.puffs.push({ x: x + (R() - 0.5) * 0.02, y: y + (R() - 0.5) * 0.02, vx: Math.cos(q) * v, vy: Math.sin(q) * v * 0.6, t: 0, max: 0.35 + R() * 0.45, r: 0.004 + R() * 0.005, col, glow: false }); }
+    if (this.puffs.length > 60) this.puffs.splice(0, this.puffs.length - 60);
+  }
+
   private spray(x: number, y: number, n: number, col: string, sp: number, glow = false) {
     const R = this.col.R;
     for (let k = 0; k < n; k++) { const a = R() * TAU, v = sp * (0.3 + R() * 0.7); this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, t: 0, max: 0.4 + R() * 0.5, r: 0.008 + R() * 0.008, col, glow }); }
@@ -872,11 +930,15 @@ export class Ecology {
 
   /** The dead on the floor, and the ants and machines away from their roads: under the creatures. */
   drawFloor(c: C, ink: boolean) {
-    const now = K.now;
+    // (what is carried down into a nest goes out of sight past the lip of its crack)
+    let nests = 0;
+    for (const r of this.col.bugs) if (r.kind === "ants" || r.kind === "nanites") { if (!nests) { c.save(); c.beginPath(); c.rect(r.hx - 80, r.hy - 80, 160, 160); } nestClip(c, r, true); nests++; }
+    if (nests) c.clip("evenodd");
     if (!this.hidden("fly")) for (const m of this.morsels) {
       if (m.kind === 0 && this.hidden("cricket")) continue;
-      const fade = clamp01(1 - (now - m.born - 120) / 30);
-      c.save(); c.globalAlpha *= fade; frame(c, m.x, m.y, m.a, m.sz);
+      c.save();
+      if (m.pull) { const ux = Math.cos(m.ga), uy = Math.sin(m.ga), vx = -uy * 0.3, vy = ux * 0.3, x = m.gx + ux * 0.003, y = m.gy + uy * 0.003; c.beginPath(); c.rect(m.x - 9, m.y - 9, 18, 18); c.moveTo(x + vx, y + vy); c.lineTo(x - vx, y - vy); c.lineTo(x - vx + ux * 0.5, y - vy + uy * 0.5); c.lineTo(x + vx + ux * 0.5, y + vy + uy * 0.5); c.closePath(); c.clip("evenodd"); }
+      frame(c, m.x, m.y, m.a, m.sz);
       if (m.kind === 0) {
         // a cricket's two big hind legs, all that was left
         c.strokeStyle = ink ? "#120c14" : "rgba(84,58,32,0.95)"; c.lineCap = "round"; c.lineWidth = hair(0.06); c.beginPath();
@@ -890,13 +952,14 @@ export class Ecology {
         for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const x = 0.05 - k * 0.08; c.moveTo(x, s * 0.04); c.lineTo(x + 0.06, s * 0.14); c.lineTo(x + 0.1, s * 0.08); }
         c.stroke();
       }
-      c.restore();
+      c.restore(); c.restore();   // (frame's, and ours)
     }
     for (const u of this.runners) {
       const P = this.palOf(u.road);
       if (u.road.kind === "ants") { if (!this.hidden("ants")) ant(c, u.x, u.y, u.a, u.road.sz, u.ph, 1, u.carry && u.job !== 1 ? 1 : 0, P, u.job === 0 && u.m?.stage === 1 ? 1 : 0); }
       else if (!this.hidden("nanites")) nanite(c, u.x, u.y, u.a, u.road.sz, u.ph, P, u.carry);
     }
+    if (nests) c.restore();
   }
   private palOf(r: Bug): Pal { return r.kind === "ants" ? (this.antPal ??= r.pal) : r.pal; }
 
@@ -984,6 +1047,18 @@ export class Ecology {
       if (p && q && h.spot(Layer.Floor, q.x, q.y, 0.9, false)) { p.x = SPOT_REF.x; p.y = SPOT_REF.y; p.mode = REST; p.wait = 0; p.alpha = 1; }
     }
     if (what === "rundown") for (const b of all) if (b.kind === "drone") this.s(b).battery = 0;
+    // the gaps (gap.ts): everyone home into the nearest gap now; everyone in a gap out as soon as it is quiet;
+    // the dead left long enough to be taken; the first walker off out of the room's life; the eaten back now
+    if (what.startsWith("hide")) for (const b of all) {
+      if (what.length > 5 && b.kind !== what.slice(5)) continue;   // ("hide:cobra": just those)
+      if (b.layer === Layer.Air || b.kind === "ants" || b.kind === "nanites" || b.kind === "antlion" || b.kind === "bat" || b.gap && b.gap.st !== GS.Toward || this.gone.has(b)) continue;
+      if (b.kind === "silverfish") { b.gx = b.hx; b.gy = b.hy; b.mode = FLEE; b.rear = 1; continue; }
+      if (this.col.crackAt(this.see(h, b), b.layer, b.x, b.y)) { this.col.setHome(b); this.col.aimHome(b, FLEE); this.s(b).do = Do.None; }
+    }
+    if (what === "out") for (const b of all) if (b.mode === HIDDEN) { b.wait = 0; if (b.gap) b.gap.near = 0; }
+    if (what === "old") for (const m of this.morsels) { m.born = this.now - 115; m.road = null; }
+    if (what === "leave") { const b = all.find((o) => o.layer === Layer.Floor && !this.gone.has(o) && !o.gap && o.kind !== "ants" && o.kind !== "nanites" && o.kind !== "antlion"); if (b) { const s = this.s(b); s.do = Do.Leave; s.n = 0; s.t = 30; } }
+    if (what === "revive") for (const g of this.again) g.at = 0;
     if (what === "dead") { const r = all.find((b) => b.kind === "ants"); if (r) { roadAt(r, 0.6); if (h.spot(Layer.Floor, RP.x, RP.y, 0.8, false)) this.morsel(SPOT_REF.x, SPOT_REF.y, 1, 0, 0.062); } }
     if (what === "fly" || what === "flybelow") {
       const p = all.find((b) => b.kind === "spider" || b.kind === "gecko"), f = all.find((b) => b.kind === "fly" && !this.gone.has(b));

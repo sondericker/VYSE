@@ -1,6 +1,7 @@
 // What every small creature is made of: its state, its colours, and the pieces of drawing they share
 // (jointed legs with a proper gait, a spine that follows the path the head took, a soft shadow).
 // Nothing here is a piece of the puzzle: no outline, small, and it never touches the State.
+import type { Gap } from "./gap";
 export type C = CanvasRenderingContext2D;
 export const TAU = Math.PI * 2;
 
@@ -32,6 +33,8 @@ export class Spine {
   py(k: number) { return this.p[((this.head - k + this.cap * 4) % this.cap) * 2 + 1]; }
   /** Called as the head moves: lays a new point once the head is a whole segment on. */
   follow(x: number, y: number) { const dx = x - this.px(0), dy = y - this.py(0), d = Math.hypot(dx, dy); if (d >= this.seg) { const k = this.seg / d; this.push(this.px(0) + dx * k, this.py(0) + dy * k); } }
+  /** Called as the head backs up the way it came (into its gap, tail first): takes back the points it has backed past. */
+  unfollow(x: number, y: number) { while (this.n > 2 && Math.hypot(x - this.px(1), y - this.py(1)) < this.seg) { this.head = (this.head - 1 + this.cap) % this.cap; this.n--; } }
   /** Fills SX/SY with `count` points along the body, head first, spaced `seg` apart, sliding smoothly. */
   sample(x: number, y: number, count: number) {
     const f = Math.min(1, Math.hypot(x - this.px(0), y - this.py(0)) / this.seg);
@@ -53,6 +56,8 @@ export interface Bug {
   mode: number; wait: number; age: number;
   gx: number; gy: number;                        // where it is going
   hx: number; hy: number;                        // its crack, to hide in
+  ht: number; hn: number; hk: number;            // the crack's joint (its direction, NaN if none), the way in (NaN: either side), its kind (gap.ts GK)
+  gap: Gap | null;                               // going in, in, or coming out of a gap (gap.ts); null out on the floor
   alpha: number;                                 // 0 when it is in its crack
   z: number; vz: number;                         // off the ground: a hop, a flight
   rear: number; bury: number; fear: number; glow: number; flick: number; look: number; blink: number; dance: number; pump: number;

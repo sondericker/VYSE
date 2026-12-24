@@ -29,6 +29,12 @@ export interface Feat {
   side?: number;             // on a wall face: -1 the left-hand face, 1 the right-hand one
 }
 export type Tile = (x: number, y: number) => number;
+/**
+ * The gaps the floor shows, per room seed, as the small creatures need them (critters/roomlife.ts reads them; nothing
+ * here depends on it): a crack's mouth, a cut across a slab, the seam round a panel set into a hull plate. Flat: x, y
+ * (in T, from the room's origin, as the features are), and the direction of the joint there.
+ */
+export const GAPS = new Map<number, number[]>();
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 1 at m, falling to 0 at m - w and m + w: something that belongs to one floor. */
@@ -200,7 +206,7 @@ export class Stone {
 
   /** Paint every hex of a room: frame, floors, walls, their faces, and the shade the walls throw. */
   paint(c: C, T: number, w: number, h: number, tile: Tile) {
-    this.feats = []; this.tops = [];
+    this.feats = []; this.tops = []; this.gaps = [];
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? VOID : tile(x, y));
     this.at = at; this.room = { w, h, T };
     const each = (f: (x: number, y: number, t: number, px: number, py: number) => void) => {
@@ -225,7 +231,10 @@ export class Stone {
       if (t !== GRILLE) return;
       c.fillStyle = "rgba(20,10,0,0.34)"; c.beginPath(); hexTo(c, px + T / 2, py + T * HALF, T * 0.98); c.fill();
     });
+    GAPS.delete(this.seed); GAPS.set(this.seed, this.gaps); if (GAPS.size > 8) GAPS.delete(GAPS.keys().next().value!);
   }
+  /** The gaps this floor shows (see GAPS). */
+  private gaps: number[] = [];
 
   /** The shade that walls throw on a floor hex. `wall(d)`: is there a wall that way? Light comes from the top left. */
   shade(c: C, px: number, py: number, T: number, wall: (d: number) => boolean) {
@@ -283,6 +292,7 @@ export class Stone {
       const p = corners(cx, cy, T), k = Math.floor(R() * 3), a = p[k], b = p[k + 3];
       const cut = (o: number, s: string, w: number) => { c.strokeStyle = s; c.lineWidth = w; c.beginPath(); c.moveTo(a[0] + o, a[1] + o); c.lineTo(b[0] + o, b[1] + o); c.stroke(); };
       cut(lw, "rgba(255,246,220,0.22)", lw); cut(0, rgba(pal.floorEdge, 0.55), lw);
+      const f = 0.3 + this.h(cx | 0, cy | 0, 91) * 0.4; this.gaps.push((a[0] + (b[0] - a[0]) * f) / T, (a[1] + (b[1] - a[1]) * f) / T, Math.atan2(b[1] - a[1], b[0] - a[0]));
     } else if (kind < 0.27) {
       // a sunk border, worn away in places
       c.setLineDash([T * (0.3 + R() * 0.3), T * 0.05, T * 0.1, T * (0.04 + R() * 0.1)]); c.lineDashOffset = R() * T;
@@ -315,6 +325,7 @@ export class Stone {
       };
       c.strokeStyle = "rgba(255,246,220,0.25)"; c.lineWidth = Math.max(0.8, T * 0.012); line(T * 0.012);
       c.strokeStyle = "rgba(56,34,10,0.5)"; line(0);
+      this.gaps.push(x0 / T + (pts[2] + pts[4]) / 2, y0 / T + (pts[3] + pts[5]) / 2, Math.atan2(pts[5] - pts[3], pts[4] - pts[2]));
       if (this.alien > 0.04 && R() < 0.25 + this.metal) this.feats.push({ k: "crack", x: cx / T, y: cy / T, w: 1, h: 1, ph: R(), pts: pts.map((q, i) => q + (i % 2 ? y0 / T : x0 / T)) });
     }
     // the chamfer and the joint; a corner is chipped here and there
@@ -362,6 +373,9 @@ export class Stone {
     } else if (pick < 0.5) {
       c.strokeStyle = "rgba(8,12,20,0.5)"; c.lineWidth = Math.max(1, T * 0.02); c.beginPath(); hexTo(c, cx, cy, T * 0.6); c.stroke();
       c.strokeStyle = "rgba(205,228,255,0.16)"; c.lineWidth = Math.max(0.75, T * 0.01); c.beginPath(); hexTo(c, cx + T * 0.012, cy + T * 0.014, T * 0.6); c.stroke();
+      // (the seam round the inset panel is a way in, for what lives under the deck)
+      const q = corners(cx, cy, T * 0.6), k = Math.floor(this.h(cx | 0, cy | 0, 92) * 6), e0 = q[k], e1 = q[(k + 1) % 6];
+      this.gaps.push((e0[0] + e1[0]) / 2 / T, (e0[1] + e1[1]) / 2 / T, Math.atan2(e1[1] - e0[1], e1[0] - e0[0]));
     }
     bevel(c, cx, cy, T * 0.95, Math.max(1, T * 0.024), "rgba(206,230,255,0.34)", "rgba(0,4,12,0.34)");
     if (R() < 0.7) for (const [bx, by] of corners(cx, cy, T * 0.8)) this.bolt(c, bx, by, T * 0.02);
