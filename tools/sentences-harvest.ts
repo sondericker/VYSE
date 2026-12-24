@@ -1,8 +1,11 @@
 // Plays every room's shortest solution and lists the unique sentences in force, the clashes between verbs, and the
-// things that happened (deaths, smashed grilles, changes, qualities gained and lost, rule ids seen at work).
+// things that happened (deaths, smashed grilles, changes, qualities gained and lost, rule ids seen at work, and the
+// deeper-world rules of src/core/rules.ts that changed how a step came out, as "deeper.<rule>").
 //
 //   npx tsx tools/sentences-harvest.ts [shard/count]   writes tools/out/sentences.<shard>.json
 //   npx tsx tools/sentences-harvest.ts merge           writes tools/out/sentences.json
+//   ROOMS=2-n1,7-n3 npx tsx tools/sentences-harvest.ts 99/100   only those rooms, into tools/out/sentences.99.json (merge
+//                                                      unions it with the rest)
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { ALL_LEVELS } from "../src/levels";
 import { buildState } from "../src/core/level";
@@ -11,6 +14,7 @@ import { clone, step, has, buried, type State, type Ent, type Event, type Ref } 
 import { standing, witness } from "../src/core/witness";
 import { Q, VERB, NOUN_KIND, SIGNS, isSign } from "../src/core/words";
 import { LAW } from "../tests/shortest";
+import { FIRED } from "../src/core/rules";
 
 const OUT = "tools/out";
 const arg = process.argv[2] ?? "0/1";
@@ -46,11 +50,15 @@ function look(b: Book, room: string, s: State) {
   for (const c of s.carved) if (isSign(c.obj) && !buried(s, c)) for (const e of hits(s, { noun: c.noun })) claim(e, c.obj, c.law ? `law ${VERB[c.color]}` : `carved ${VERB[c.color]}`);
   for (const m of s.sentences) {
     if (!m.formed) continue;
+    // the room's own rules, built in sealed alcoves under it (RULES.sealed), count as cut in stone (or the floor's law)
+    const sealed = byId(s, m.src)?.sealed;
     for (const a of m.subj) for (const o of m.obj) {
-      note(b, "light", `${refName(s, a)} ${VERB[m.color] ?? m.color} ${refName(s, o)}`, room);
+      const text = `${refName(s, a)} ${VERB[m.color] ?? m.color} ${refName(s, o)}`;
+      const law = sealed && (LAW[room] ?? []).includes(text);
+      note(b, sealed ? (law ? "law" : "carved") : "light", text, room);
       if (o.sign) {
         const verb = m.color === "yellow" ? `PULSES(${even ? "IS" : "IS NOT"})` : VERB[m.color];
-        for (const e of hits(s, a)) claim(e, o.sign, verb);
+        for (const e of hits(s, a)) claim(e, o.sign, sealed ? `${law ? "law" : "carved"} ${verb}` : verb);
       }
     }
   }
@@ -74,7 +82,14 @@ function events(b: Book, room: string, before: State, after: State, ev: Event[])
     else if (e.t === "move" && e.pushed) note(b, "event", `${k(before, e.id)} is pushed`, room);
     else if (e.t === "turn") note(b, "event", `${k(before, e.id)} turns`, room);
     else if (e.t === "win") note(b, "event", `won: I reached UP`, room);
+    else if (e.t === "move" && !e.pushed) {
+      // the creatures of the deeper world going about their own business
+      const m = byId(before, e.id);
+      if (m && !has(m, Q.I) && (m.kind === "cat" || m.kind === "croc" || m.kind === "scarab")) note(b, "event", `${kname(m.kind)} moves by itself`, room);
+    }
   }
+  // a cat that has stepped into daylight lies down in it
+  for (const c of after.ents) if (!c.dead && c.kind === "cat" && after.sun?.[c.y * after.w + c.x]) note(b, "event", "CAT lies in the sun", room);
   // qualities gained and lost by each thing (excluding I moving to another thing)
   for (const a of after.ents) {
     const p = before.ents.find((x) => x.id === a.id);
@@ -84,6 +99,7 @@ function events(b: Book, room: string, before: State, after: State, ev: Event[])
     if (p.closed !== a.closed && a.closed !== undefined) note(b, "event", `${kname(a.kind)} ${a.closed ? "closes" : "opens"}`, room);
     if (p.burning !== a.burning) note(b, "event", `${kname(a.kind)} ${a.burning ? "lights" : "goes out"}`, room);
     if (p.awake !== a.awake && a.awake) note(b, "event", `${kname(a.kind)} wakes (${a.awake})`, room);
+    if (!!p.out !== !!a.out) note(b, "event", `${kname(a.kind)} ${a.out ? "goes out to a cinder" : "lights again"}`, room);
   }
 }
 
@@ -106,18 +122,24 @@ if (arg === "merge") {
   const [k, n] = arg.split("/").map(Number);
   if (!existsSync(OUT)) mkdirSync(OUT, { recursive: true });
   const book: Book = {};
+  const only = process.env.ROOMS?.split(",");
   ALL_LEVELS.forEach((l, i) => {
-    if (i % n !== k) return;
+    if (only ? !only.includes(l.id) : i % n !== k) return;
     const t0 = Date.now();
+    FIRED.clear();
     const start = buildState(l, LAW[l.id] ?? []);
     look(book, l.id, start);
+    const deeper = (b: Book) => { for (const id of FIRED.keys()) note(b, "rule", `deeper.${id}`, l.id); FIRED.clear(); };
+    deeper(book);
     for (const id of standing(start)) note(book, "rule", id, l.id);
     const r = solve(clone(start), 3e6);
     if (!r.solved) { console.warn(`${l.id}: no solution found`); return; }
     let s = clone(start);
     for (const input of r.moves) {
       const before = clone(s);
+      FIRED.clear();
       const ev = step(s, input);
+      deeper(book);
       for (const id of witness(before, s, ev, input, false)) note(book, "rule", id, l.id);
       events(book, l.id, before, s, ev);
       look(book, l.id, s);
@@ -132,7 +154,9 @@ if (arg === "merge") {
       for (let n = 0; n < 120 && !t.won; n++) {
         const before = clone(t);
         const input = ins[Math.floor(rnd() * ins.length)] as any;
+        FIRED.clear();
         const ev = step(t, input);
+        deeper(w);
         for (const id of witness(before, t, ev, input, false)) note(w, "rule", id, l.id);
         events(w, l.id, before, t, ev);
         look(w, l.id, t);

@@ -169,6 +169,7 @@ function iconEnt(tok: string): Ent | null {
     case "eye-watch": return e("eye", { watch: true });
   }
   if (k === "torch") return e("torch", { color: (v ?? "red") as Color });
+  if (k === "filter") return e("filter", { color: (v ?? "red") as Color });
   return e(k as Kind);
 }
 function drawIcon(c: C, tok: string, x: number, y: number, s: number, now: number) {

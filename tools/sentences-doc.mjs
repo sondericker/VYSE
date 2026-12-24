@@ -1,5 +1,10 @@
 // Builds docs/sentences.html from the harvest (tools/sentences-harvest.ts -> tools/out/sentences.json, merged.json,
 // room-names.json): the beams, every sentence seen in play, the clashes that show the order, and the effects.
+// It also writes docs/sentences_summary.html and the notebook's Rules pages, src/ui/rules-data.ts.
+//   npx tsx tools/sentences-harvest.ts 0/8 ... 7/8   (in parallel; slow rooms take a quarter of an hour)
+//   npx tsx tools/sentences-harvest.ts merge          tools/out/sentences.json
+//   npx tsx tools/sentences-merge.mjs                 tools/out/merged.json, tools/out/room-names.json
+//   npx tsx tools/rules-crystals.ts                   tools/out/crystals.json
 //   node tools/sentences-doc.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -10,11 +15,11 @@ const ORDER = Object.keys(NAMES);
 const S = "../sprites";
 
 // ---------------------------------------------------------------- pictures
-const NOUN_TAB = new Set(["APEX","BARQUE","BRAZIER","COAL","CRYSTAL","DOOR","ICE","MIRROR","ROCK","SAND","SCARAB","SHADOW","SLEEPER","STAIR","STATUE","STEAM","STONE","TABLET","TORCH","VYSE","WATER","WOOD"]);
+const NOUN_TAB = new Set(["APEX","BARQUE","BRAZIER","CAT","COAL","CROCODILE","CRYSTAL","DOOR","GLASS","ICE","LIGHT","MIRROR","ROCK","SAND","SCARAB","SHADOW","SLEEPER","STAIR","STATUE","STEAM","STONE","TABLET","TORCH","VYSE","WATER","WOOD"]);
 const PIECE = { VYSE: "vyse", ROCK: "rock", STAIR: "stair-up", SCARAB: "scarab", DOOR: "door-shut", STATUE: "statue", MIRROR: "mirror",
   WATER: "water", COAL: "coal", WOOD: "wood", STEAM: "steam", BRAZIER: "brazier", TORCH: "torch-red", BARQUE: "barque", ICE: "ice",
   FLOE: "floe", SLEEPER: "sleeper", SAND: "sand", APEX: "apex", STONE: "stone", GATE: "gate-shut", WALKER: "walker", PRISM: "prism",
-  SPLITTER: "splitter", PLATE: "plate", PORTAL: "portal", EYE: "eye" };
+  SPLITTER: "splitter", PLATE: "plate", PORTAL: "portal", EYE: "eye", CAT: "cat", CROCODILE: "croc", GLASS: "glass", SHAFT: "shaft" };
 const img = (src, alt, cls = "") => `<img class="${cls}" src="${src}" alt="${alt}" title="${alt}">`;
 const tab = (w) => img(`${S}/tablets/${w}.png`, w, "tab");
 const piece = (w, v) => {
@@ -39,6 +44,8 @@ const BEAMS = [
   ["cyan", "TAKES", "The reverse of GIVES: one thing strips another and keeps what it took.", "7-2"],
   ["white", "MUST", "The ship's command. It beats every other word, green included. Left standing in a floor's map room, it holds in every room of that floor.", "8-1"],
 ];
+// [key, title, note]; the rooms come from tools/out/crystals.json. (Daylight and tinted glass are with the effects: a
+// row more here and the colours would run over onto a page of their own.)
 const OTHER_LIGHT = [
   ["night", "Darkness", "A night crystal throws a beam of dark. Any sentence it crosses is cut where they meet."],
   ["sleeping", "Asleep", "A sleeping crystal says nothing until plain light falls on it: a torch, a lit brazier, the sun boat."],
@@ -55,7 +62,7 @@ const STACK = [
 const STEP = [
   "I move (everything that is I steps together).",
   "The light is read, again and again until nothing changes.",
-  "The room moves: things that TURN turn, walkers walk, the boat sails, ice slides.",
+  "The room moves: things that TURN turn, a watching Eye turns toward the nearest I, then everything that walks looks first and all step together; the boat sails, ice slides.",
   "If anything moved, the light is read again.",
   "Heat: hot things boil, melt, char and kindle around them; cold freezes.",
   "Effects: the crocodile eats, the cobra kills, the Eye burns, BECOMES changes things.",
@@ -177,11 +184,24 @@ const N = {
   "STATUE TAKES WALKER": "The statue takes what the jackal is: its bite and all.",
   "VYSE TAKES WALKER": "I take what the jackal is, bite and all.",
   "WALKER TAKES ROCK": "The jackal takes what the rock is.",
+  // the deeper world
+  "WOOD IS FLOAT": "A crate floats by nature, so the word changes nothing for it; but standing in the beam, it is what the sentence names.",
+  "ICE IS NOT PUSH": "The ice will not budge while the green holds.",
+  "WATER PULSES DEVOURS": "The river is the crocodile on one step and shallow the next.",
+  "ICE IS UP": "The ice is the way up. Anything that is I on it, and the room is done.",
+  "WALKER IS STOP": "The jackal was solid already, so nothing changes.",
+  "VYSE IS STOP": "I am a wall to whatever else moves.",
+  "LIGHT IS STOP": "Every lit hex is a wall on dry floor and a bridge over water. Move the light and the walls move with it.",
+  "LIGHT IS HOT": "Every lit hex is hot: ice there melts and wood chars. It does not boil the water, though.",
+  "SHADOW IS COLD": "Every shadow is cold: the water it falls on freezes, and stays frozen after the shade moves on, unless something warms it.",
+  "DOOR IS ECHO": "What red light tells the door stays true three steps after: cut DOOR IS SHUT and the door opens three steps later.",
 };
-const SKIP = new Set(["TORCH BECOMES TORCH", "ROCK BECOMES ROCK"]);
-const EXTRA = [ // real sentences the harvest saw only after the change had happened
-  { k: "ROCK BECOMES TORCH", src: ["light"], touch: true, rooms: ["4-5"], wander: false },
-];
+const SKIP = new Set(["TORCH BECOMES TORCH", "ROCK BECOMES ROCK"]);   // (the two below, seen after the change)
+const evRooms = (key) => H.event?.[key]?.rooms ?? [];
+const EXTRA = [ // real sentences the harvest saw only after the change had happened (named by touch, the thing was already changed)
+  { k: "ROCK BECOMES TORCH", src: ["light"], touch: true, rooms: evRooms("ROCK becomes TORCH"), wander: false },
+  { k: "WALKER BECOMES ROCK", src: ["light"], touch: true, rooms: evRooms("WALKER becomes ROCK"), wander: false },
+].filter((x) => x.rooms.length && !M.some((m) => m.k === x.k));
 const SIGN_ORDER = ["I","UP","PUSH","STOP","SHUT","TALL","CLEAR","FLOAT","DEVOURS","WALK","HOT","COLD","GLOW","ECHO","TURN"];
 const sentences = [...M.filter((m) => !SKIP.has(m.k)), ...EXTRA].map((m) => {
   const parts = m.k.split(" ");
@@ -230,7 +250,7 @@ const FX = [
   ["R:grammar.socket", ["vyse", "C:red-socket"], "A crystal in a socket cannot be pushed or turned, whatever the light says of it."],
   ["R:turn.cog", ["vyse", "T:TURN"], "Shove a coil tablet and the two things beside its path turn a notch."],
   ["R:turn.barque", ["barque"], "The sun boat sails its rail on its own beat, carrying whatever rides it."],
-  ["R:turn.slideFloe", ["vyse", "floe"], "Step onto a floe and you slide on until you are off the ice or something stops you."],
+  ["R:turn.slideFloe", ["vyse", "floe"], "Step onto a floe and you slide on until the ice ends or something stops you. So does anything else that moves onto it."],
   ["R:turn.well", ["vyse", "well", "well"], "Step into a star-well and you come out past its twin, still going the same way."],
   ["R:turn.deadlyAhead", ["vyse", "walker"], "Walked into something DEADLY and solid: dead before the step was taken. (Undo.)"],
   ["R:light.apex", ["apex"], "A beam can name the capstone, but otherwise light passes straight over it."],
@@ -243,7 +263,7 @@ const FX = [
   ["DOOR opens", ["door-shut", "door-open"], "Cut the beam that says SHUT and the door opens at once."],
   ["DOOR closes", ["door-open", "door-shut"], "Light says SHUT and the door closes, unless someone is standing in the doorway."],
   ["grille smashed under SCARAB", ["scarab", "G:TALL", "floor"], "Got TALL while under the grating, so it broke it. The bars are gone for good."],
-  ["grille smashed under STEAM", ["water", "steam", "floor"], "Water in a grating boiled to steam, which is tall, and burst the bars."],
+  ["grille smashed under COAL+STEAM", ["water", "steam", "floor"], "Water in a grating boiled to steam, which is tall, and burst the bars."],
   ["MIRROR is pushed", ["vyse", "mirror"], "Shoved a mirror: the light now bends somewhere else."],
   ["MIRROR turns", ["T:TURN", "mirror"], "A coil tablet shoved past the mirror turned it a notch."],
   ["PRISM is pushed", ["vyse", "prism"], "A prism splits a beam in two; shoving it moves both."],
@@ -260,7 +280,6 @@ const FX = [
   ["SLEEPER dies (devour)", ["sleeper", "water"], "The sleeper walked into the river and was eaten."],
   ["SAND dies (devour)", ["sand", "water", "floor"], "Sand walked into the river and filled it."],
   ["WATER becomes STEAM", ["rock-hot", "water", "steam"], "Something hot in the water boils it to steam. Steam is tall: it stops light, and it can hide me from the Eye."],
-  ["COAL dies (quench)", ["coal", "water", "steam"], "Shoved hot coal into the water: the water boils to steam and the coal goes out."],
   ["WOOD becomes COAL", ["brazier-burning", "wood", "coal"], "Wood next to something hot chars to coal, and the coal is hot in its turn."],
   ["BRAZIER lights", ["coal", "brazier-burning"], "A brazier next to something hot catches. A lit brazier glows and wakes the crystals around it."],
   ["CRYSTAL wakes (red)", ["torch-red", "C:sleeping", "C:red-speaking"], "Torchlight fell on a sleeping crystal and it spoke. Shade the torch and it falls silent again."],
@@ -288,6 +307,28 @@ const FX = [
   ["ICE gains I", ["vyse", "C:magenta", "ice"], "VYSE GIVES ICE: the ice is I now. I stand still while the ice does the walking."],
   ["COAL loses HOT", ["coal", "G:HOT"], "Green on the coal took its HOT. Cold coal boils nothing."],
   ["BRAZIER gains GLOW", ["brazier-burning", "G:GLOW"], "A lit brazier is HOT and glows: crystals around it wake."],
+  // the deeper world (src/core/rules.ts); "R:deeper.<rule>" is a step that rule changed, "S:<sentence>" a sentence seen
+  ["R:deeper.sun", ["shaft", "scarab"], "Daylight, from a shaft or the sun boat, wakes crystals like lamplight. But a beetle standing in it walks toward the sun until it is shaded."],
+  ["R:deeper.filter", ["C:white", "filter-yellow", "C:yellow"], "Tinted glass lets only its own colours through, a crystal's beam too: white MUST through yellow glass says PULSES. If none gets through, the sentence is cut."],
+  ["R:deeper.fair", ["cat", "scarab", "cat"], "Two creatures after one hex, or shoving one thing from both sides, each took it for a wall. All that moves by itself looks first, then all step together."],
+  ["ICE becomes WATER", ["coal", "ice", "water"], "Ice beside something hot, or in the Eye's fire, melted where it stood: water where there was none."],
+  ["FLOE becomes WATER", ["coal", "floe", "water"], "A floe beside something hot melted back to water. Whoever stands on it has one step to get off."],
+  ["R:deeper.condense", ["ice", "steam", "water"], "Ice slid into the steam turned it back to water, and was used up. Anything cold beside steam does the same."],
+  ["R:deeper.float", ["wood", "water"], "A crate does not sink in the crocodile water: it floats, whole, and stands tall enough out there to stop light."],
+  ["R:deeper.watch", ["eye-watch", "vyse"], "An Eye with a pupil turns a notch each step toward the nearest I, the shorter way; with two as near, it holds."],
+  ["CAT moves by itself", ["cat", "scarab"], "The cat looks along the six lines, as light goes, and walks at the nearest beetle it can see. One it reaches out in the open, it catches."],
+  ["R:deeper.cat", ["cat", "scarab", "floor"], "A beetle that is PUSH, the cat only bats along ahead of it, until the beetle has nowhere left to go. Then it pounces."],
+  ["CAT lies in the sun", ["shaft", "cat"], "A cat that steps into daylight lies down in it, and hunts no more while the sun is on it."],
+  ["CROCODILE moves by itself", ["croc", "water"], "The crocodile swims its water a hex each step, turning about at the bank. What floats, it shoves ahead; what does not, it eats."],
+  ["COAL goes out to a cinder", ["coal", "water", "coal-out"], "Coal shoved into water boils it to steam and goes out, but a cinder is left, cold enough to push by hand."],
+  ["COAL lights again", ["coal-out", "brazier-burning", "coal"], "A cinder warmed by anything hot catches again, and is a hot coal once more."],
+  ["R:deeper.sleeperLight", ["torch-white", "sleeper"], "A sleeper in lamplight, or beside a glowing thing, moves every step; in the dark, every other step."],
+  ["R:deeper.caught", ["torch-white", "ice", "C:sleeping"], "Lamplight caught in ice or steam makes the block or the cloud glow in the lamp's colour, and the sleeping crystals beside it wake."],
+  ["SAND becomes GLASS", ["coal", "sand", "glass"], "Heat fused the sand into glass, low and fixed. A carving under sand is hidden; under glass it is read again, for good."],
+  ["R:deeper.resonance", ["C:red-speaking", "C:sleeping"], "A crystal's beam that strikes a sleeping crystal of its own colour wakes it, and the woken one speaks too. Cut the first beam and both fall silent."],
+  ["S:LIGHT IS STOP", ["T:LIGHT", "C:red", "T:STOP"], "LIGHT is a word too, and names every lit hex at once. LIGHT IS STOP: every beam is a wall on dry floor and a bridge over water."],
+  ["S:LIGHT IS HOT", ["T:LIGHT", "C:red", "T:HOT"], "LIGHT is a word too, and names every lit hex at once. LIGHT IS HOT: every beam warms what it crosses, and ice in it melts."],
+  ["S:SHADOW IS COLD", ["T:SHADOW", "C:red", "T:COLD"], "SHADOW IS COLD: the shade freezes the water it falls on, and the ice stays after the shade has gone, unless something warms it."],
 ];
 const fxPic = (t) => {
   if (t === "floor") return `<span class="floor" title="floor"></span>`;
@@ -297,6 +338,7 @@ const fxPic = (t) => {
   return img(`${S}/pieces/${t}.png`, t, "pc");
 };
 const fxHit = (key) => {
+  if (key.startsWith("S:")) { const x = M.find((m) => m.k === key.slice(2)); return x ? { rooms: [...x.rooms].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)), wander: x.wander } : null; }
   if (key.startsWith("R:")) { const m = H.rule ?? {}, k = key.slice(2); if (m[k]) return { ...m[k], wander: false }; if (m[k + " ~"]) return { ...m[k + " ~"], wander: true }; return null; }
   for (const sec of ["event", "gain", "lose"]) { const m = H[sec] ?? {}; if (m[key]) return { ...m[key], wander: false }; if (m[key + " ~"]) return { ...m[key + " ~"], wander: true }; }
   return null;
@@ -377,16 +419,29 @@ console.log(`docs/sentences.html: ${sentences.length} sentences, ${CLASH.length}
 console.log("effects not in harvest:", FX.filter(([k]) => !fxHit(k)).map(([k]) => k).join(" | ") || "none");
 
 // ---------------------------------------------------------------- the summary: part 1, one sentence per verb, a few clashes, the key effects
+// order a list of effect slots by the first room in the game that shows any of their candidates
+const firstOf = (k) => Math.min(...(Array.isArray(k) ? k : [k]).flatMap((x) => fxHit(x)?.rooms ?? []).map((r) => ORDER.indexOf(r)));
+const sortByFirst = (list) => {
+  const none = list.filter((k) => firstOf(k) === Infinity);
+  if (none.length) console.warn("effect slots never seen in the harvest, left out:", none.flat().join(" | "));
+  return list.filter((k) => firstOf(k) !== Infinity).sort((a, b) => firstOf(a) - firstOf(b));
+};
 const PER_VERB = ["ROCK IS PUSH", "WATER IS NOT DEVOURS", "VYSE PULSES FLOAT", "ROCK BECOMES STAIR", "VYSE GIVES ICE", "SCARAB TAKES VYSE", "STATUE MUST WALK"];
 const SOME_CLASH = ["2-4", "2-6", "6-5", "8-1", "2-5"];
 const KEY_FX = ["R:light.touchMe", "R:light.touch", "R:light.cut", "won: I reached UP", "ROCK is pushed", "TABLET is pushed",
-  "DOOR closes", "GATE opens", ["grille smashed under SCARAB", "grille smashed under STEAM"], "ROCK dies (devour)", "VYSE dies (devour)", "WATER becomes STEAM",
-  "WOOD becomes COAL", "R:matter.hotHands", "CRYSTAL wakes (red)", "WATER becomes FLOE", "VYSE dies (burn)", ["VYSE becomes ROCK", "VYSE becomes TORCH", "VYSE becomes ICE"]];
+  "DOOR closes", "GATE opens", ["grille smashed under SCARAB", "grille smashed under COAL+STEAM"], "ROCK dies (devour)", "VYSE dies (devour)", "WATER becomes STEAM",
+  "WOOD becomes COAL", "R:matter.hotHands", "CRYSTAL wakes (red)", "WATER becomes FLOE", "VYSE dies (burn)", ["VYSE becomes ROCK", "VYSE becomes TORCH", "VYSE becomes ICE"],
+  // the deeper world, put in order below by the first room that shows each
+  ...sortByFirst([["ICE becomes WATER", "FLOE becomes WATER"], "R:turn.slideFloe", "R:deeper.sun", "R:deeper.filter", "R:deeper.fair", "R:deeper.condense", "R:deeper.float", "R:deeper.watch",
+    "CAT moves by itself", "R:deeper.cat", "CAT lies in the sun", "CROCODILE moves by itself", "COAL goes out to a cinder", "COAL lights again",
+    "R:deeper.sleeperLight", "R:deeper.caught",
+    "SAND becomes GLASS", "R:deeper.resonance", ["S:LIGHT IS STOP", "S:LIGHT IS HOT"], "S:SHADOW IS COLD"])];
 const byKey = new Map(sentences.map((x) => [x.k, x]));
 const pick = PER_VERB.map((k) => { const x = byKey.get(k); if (!x) throw new Error("no sentence " + k); return x; });
 const clashes = CLASH.filter((c, i) => SOME_CLASH.includes(c.first) && CLASH.findIndex((d) => d.first === c.first) === i);
 const fxOf = (k) => { const f = FX.find(([key]) => key === k); if (!f) throw new Error("no effect " + k); return f; };
-const fxSlots = KEY_FX.map((k) => (Array.isArray(k) ? k : [k]).map(fxOf));
+// (a candidate the harvest never saw has no rooms, and a row without rooms would show from the start: leave it out)
+const fxSlots = KEY_FX.map((k) => (Array.isArray(k) ? k : [k]).filter((x) => fxHit(x)?.rooms.length).map(fxOf));
 const fx = fxSlots.map((sl) => sl[0]);
 let sum = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>VYSE: sentences, the summary</title><style>${css}</style></head><body><div class="page">
 <h1>VYSE: sentences, the summary</h1>
