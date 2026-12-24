@@ -227,7 +227,7 @@ export const FLOOR4: LevelDef[] = [
       X: "barque E white",
       N: "grille+plate",
       n: "grille+plate",
-      C: "grille+plate+cat",
+      C: "grille+cat",
       R: "grille",
       r: "grille",
       A: "grille",

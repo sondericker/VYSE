@@ -465,7 +465,8 @@ const refHits = (e: Ent, r: Ref) => (r.id !== undefined ? e.id === r.id : NOUN_K
 
 /** Does somebody stand in this door or gate? Nothing closes on what stands in it. */
 function held(s: State, d: Ent): boolean {
-  for (const o of s.ents) if (!o.dead && o !== d && o.x === d.x && o.y === d.y && !isFlat(o)) return true;
+  // a cat in a grating sits up on the bars, off the floor: only what lies under them holds a plate there
+  for (const o of s.ents) if (!o.dead && o !== d && o.x === d.x && o.y === d.y && !isFlat(o) && !(o.kind === "cat" && tileAt(s, o.x, o.y) === GRILLE)) return true;
   return false;
 }
 
