@@ -597,6 +597,23 @@ export function drawNoun(c: C, noun: string, x: number, y: number, size: number,
     return;
   }
   if (noun === "LIGHT") { aten(c, x, y, size, t); return; }
+  if (noun === "WATER") {
+    // a pool, and across it the old sign for water: three rippling lines (N35), which stir a little
+    unit(c, x, y, size, 1, () => {
+      c.fillStyle = grad(c, 0, -0.3, 0, 0.36, "#5fb4ec", "#2a72b8", "#163f74");
+      c.beginPath(); c.ellipse(0, 0.03, 0.38, 0.31, 0, 0, TAU); c.fill();
+      c.strokeStyle = "rgba(10,30,60,0.75)"; c.lineWidth = 0.035; c.stroke();
+      dot(c, -0.16, -0.15, 0.09, "rgba(220,244,255,0.22)", 0.04, -0.4);   // the sky in it
+      c.strokeStyle = "#e6f7ff"; c.lineWidth = 0.045;
+      for (const [k, yy] of [[0, -0.1], [1, 0.04], [2, 0.18]] as [number, number][]) {
+        const w = 0.27 - Math.abs(k - 1) * 0.05, ph = Math.sin(t * 1.6 + k * 1.9) * 0.012;
+        c.beginPath();
+        for (let i = 0; i <= 8; i++) { const px = -w + (2 * w * i) / 8, py = yy + ph + (i % 2 ? -0.035 : 0.035); if (i) c.lineTo(px, py); else c.moveTo(px, py); }
+        c.stroke();
+      }
+    });
+    return;
+  }
   if (noun === "SHADOW") {
     // a man's shadow, not quite a man's
     unit(c, x, y, size, 1, () => { dot(c, 0.02, 0.34, 0.3, "rgba(24,16,44,0.35)", 0.08); c.fillStyle = grad(c, 0, -0.45, 0, 0.4, "rgba(44,28,84,0.95)", "rgba(16,9,30,0.96)"); c.fill(D("M-.08 .36L-.12 .02Q-.3 .1 -.33 .26L-.35 .1Q-.28 -.1 -.1 -.14Q-.13 -.24 -.12 -.44Q0 -.52 .12 -.44Q.13 -.24 .1 -.14Q.28 -.1 .35 .1L.33 .26Q.3 .1 .12 .02L.08 .36L.02 .1Z")); for (const s of [-1, 1]) dot(c, s * 0.05, -0.3, 0.02, "#e9ddff", 0.013, s * 0.3); });
