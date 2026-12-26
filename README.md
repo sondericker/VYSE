@@ -28,6 +28,9 @@ VYSE's own notes on the colours of light, which word wins, and what he has seen 
 [VYSE Design Document](docs/VYSE%20Design%20Document.html) ([PDF](docs/VYSE%20Design%20Document.pdf)) is the single source for the rules,
 the story, the rooms and the art direction. Version 0.1.0 was the earlier square-floor game.
 
+[Gameplay Arc Evaluation](docs/Gameplay%20Arc%20Evaluation.md) follows what the player discovers floor by floor, and where that works or
+needs work. It gives away solutions.
+
 ## Run it
 
 ```
