@@ -228,7 +228,7 @@ export const FLOOR3: LevelDef[] = [
     },
   },
   {
-    id: "4-9", name: "Inundation", type: "exam",
+    id: "4-9", name: "Inundation", type: "exam", exam: true,
     hint: "A cloud listens only while the light finds it first.",
     discovery: "A cloud in a beam takes the name. Named PUSH it can be walked out of the river and steered, but only toward its crystal, while it stays first in the light, and a cloud that steals PUSH leaves the rocks unmovable: the stones must be laid before the cloud is made.",
     carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "STATUE IS HOT"],

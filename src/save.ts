@@ -27,6 +27,7 @@ export interface SaveData {
   scribe: boolean;                // wordless nudges when a room has gone on too long
   openAll?: boolean;              // every floor and room open, for testing (Developer menu; honoured in dev builds only)
   devNotebook?: boolean;          // the notebook shows every entry as if all were met (Developer menu; dev builds only; writes nothing)
+  relocked?: boolean;             // the two unlocks above were put back to off, once, on 26 December 2026 (saves from before may have had them on)
   devMarks?: boolean;             // the map marks rooms that use the new rules (Developer menu; dev builds only; missing = on)
   marks?: Record<string, string>; // room id -> the shape of the room when it was last loaded: a rebuilt room is unsolved again
   keys?: Record<string, string[]>; // action id -> keyboard codes, where the player has changed them (see src/input.ts)
@@ -60,14 +61,14 @@ export let save: SaveData = fresh();
 
 const pick = (o: any, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const freshProgress = () => ({ ...pick(fresh(), PROGRESS), time: 0, savedAt: undefined, marks: undefined, ids: IDS });
-/** Progress kept with the old room codes (floors from 0), moved to the codes of now; anything else as it is. */
+/** Progress kept with older room codes (src/ids.ts), moved to the codes of now; anything else as it is. */
 function renumbered(p: any): any {
   if (!p || typeof p !== "object" || (p.ids ?? 1) >= IDS) return p;
-  const q = { ...p, ids: IDS };
-  if (p.solved) q.solved = rekey(p.solved);
-  if (p.law) q.law = rekey(p.law);
-  if (p.marks) q.marks = rekey(p.marks);
-  if (typeof p.last === "string") q.last = renumber(p.last);
+  const q = { ...p, ids: IDS }, from = p.ids ?? 1;
+  if (p.solved) q.solved = rekey(p.solved, from);
+  if (p.law) q.law = rekey(p.law, from);
+  if (p.marks) q.marks = rekey(p.marks, from);
+  if (typeof p.last === "string") q.last = renumber(p.last, from);
   return q;
 }
 
@@ -81,6 +82,7 @@ export function loadSave() {
     if (slot) Object.assign(save, freshProgress(), renumbered(JSON.parse(slot)));
     else if (raw && started(save)) save.savedAt ??= Date.now();
   } catch { /* private mode: play without saving */ }
+  if (!save.relocked) { save.openAll = save.devNotebook = false; save.relocked = true; }
   gates.open = !!save.openAll && isDevBuild();
   forgetRebuilt();
 }

@@ -52,17 +52,25 @@ export function tierOpen(n: number, solved: Solved): boolean {
     && below.rooms.every((r) => !r.required || r.id in solved);
 }
 
-/** Rooms that wait for particular others. Everything else waits only for its floor's first room. */
+/**
+ * Rooms that wait for particular others, so ideas arrive in order and a few doors are open at a time. Everything else
+ * waits only for its floor's first room. Floor 1 is two lines side by side: words make rules (1-2, 1-n1, 1-3) and
+ * light gives names (1-4, 1-5, 1-n2, 1-6), and a player stuck on one can go on with the other.
+ */
 const AFTER: Record<string, string[]> = {
-  "1-3": ["1-2"], "1-4": ["1-2"], "1-5": ["1-2"], "1-6": ["1-2"], "1-7": ["1-2"],
+  "1-n1": ["1-2"], "1-3": ["1-n1"], "1-4": ["1-2"], "1-5": ["1-4"], "1-n2": ["1-5"], "1-6": ["1-n2"], "1-7": ["1-5"],
+  "2-2": ["2-1"], "2-3": ["2-1"], "2-4": ["2-2"], "2-5": ["2-3"], "2-6": ["2-5"], "2-7": ["2-2"],
   "3-5": ["3-4"], "3-6": ["3-4"], "3-8": ["3-4"],
 };
+/** Exams that wait for a number of their floor's rooms. */
+const EXAM_AFTER: Record<string, number> = { "1-8": 5, "2-8": 5 };
 export function roomOpen(id: string, solved: Solved): boolean {
   if (id in solved || gates.open) return true;
   const t = tierOf(id);
   if (!tierOpen(t.n, solved)) return false;
   const first = t.rooms.find((r) => r.first);
-  if (first && first.id !== id && !(first.id in solved)) return false;
-  if (id === "1-8" && t.rooms.filter((r) => r.id in solved).length < 5) return false;
+  // (a floor already begun stays begun: 2-n1 was put in front of 2-1 later, and must not shut a player out)
+  if (first && first.id !== id && !t.rooms.some((r) => r.id in solved)) return false;
+  if (t.rooms.filter((r) => r.id in solved).length < (EXAM_AFTER[id] ?? 0)) return false;
   return (AFTER[id] ?? []).every((q) => q in solved);
 }

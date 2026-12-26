@@ -3,7 +3,7 @@
 // Most pieces are drawn in their own small space where a hex is 1 wide and (0, 0) is its centre.
 import { Ent, has } from "../core/sim";
 import { VX, VY, stepX, stepY } from "../core/hex";
-import { Color, GLYPH, Kind, NOUN_KIND, Q, SIGNS, Sign, isSign } from "../core/words";
+import { Color, GLYPH, Kind, NOUN_KIND, Q, SIGNS, Sign, TAKES_SIGN, isSign } from "../core/words";
 import { BEAM, BEAM_RGB, FONT_HIERO, rgba } from "./theme";
 import { aid, colorMark } from "./colorAid";
 import { C, Look, OUT, RGB, TAU, drawFlame, glint, glow, hash, outline, rr, shadow } from "./sprites";
@@ -364,6 +364,8 @@ const FACETS: { p: Pt[]; n: [number, number]; up: number }[] = [
   { p: [[0.07, 0.185], [0.46, 0], [0.035, 0.07]], n: [0.55, 0.85], up: 0.2 },
   { p: [[0.035, -0.07], [0.46, 0], [0.035, 0.07]], n: [0.6, 0], up: 0.36 },
 ];
+/** The cup at a crystal's flat end. */
+const CUP = "M-.5 -.32Q-.392 -.17 -.392 0Q-.392 .17 -.5 .32L-.44 .345Q-.335 .31 -.335 .22V-.22Q-.335 -.31 -.44 -.345Z";
 const BODY = "M-.35 -.215L.07 -.185L.46 0L.07 .185L-.35 .215Z";
 /** The traces the builders etched in a crystal, and the pads at their ends: on its faces, never across its middle. */
 const TRACE = "M-.31 -.16H-.17L-.12 -.12H.02M-.31 .16H-.17L-.12 .12H.02M-.24 -.16V-.198M-.24 .16V.198M-.06 -.12L-.025 -.09M-.06 .12L-.025 .09";
@@ -415,6 +417,10 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   }
   c.save(); c.translate(x + T * 0.025 + hx, y + T * 0.07); c.rotate(a); c.scale(T, T); c.fillStyle = "rgba(24,12,0,0.2)"; c.lineJoin = "round"; c.strokeStyle = "rgba(24,12,0,0.16)"; c.lineWidth = 0.08; c.stroke(D(BODY)); c.fill(D(BODY)); c.restore();
   c.save(); c.translate(x + hx, y); c.rotate(a); c.scale(T, T); c.lineJoin = c.lineCap = "round";
+  // the point's own socket, shaped as the stones it reads are: square for a sign, a small round cup for the crystals
+  // that read a name there (BECOMES, GIVES, TAKES). The flat end's cup is round, as every name's stone is
+  const says = col === "clear" ? own : col, gold = asleep ? metal("#8d8270", "#5a6270", hk) : grad(c, 0, -0.2, 0, 0.2, metal("#ffe292", "#b6c6dc", hk), metal("#c08a3a", "#56647a", hk));
+  if (!night && says !== "clear") shape(c, TAKES_SIGN.has(says) ? "M.34 -.185H.5V-.12H.405V.12H.5V.185H.34Z" : "M.5 -.215Q.405 -.11 .405 0Q.405 .11 .5 .215L.44 .235Q.34 .13 .34 0Q.34 -.13 .44 -.235Z", gold, lw * 0.8, hk > 0.5 ? "#06080d" : OUT);
   shape(c, BODY, rgba(mix(base, [0, 0, 0], 0.5), 1), lw, night ? "#1b1030" : OUT);
   for (const f of FACETS) {
     const b = f.up + (f.n[0] * lx + f.n[1] * ly) * 0.62; // above 0 towards white, below 0 towards its own dark
@@ -489,12 +495,15 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     }
     c.restore();
   }
-  // the flat end: a gold mount, wider than the stone, and the bright window in it (the builders' is of hull metal)
+  // the flat end: a gold mount, wider than the stone, hollowed into a cup that a round name-stone would sit in, and the
+  // window in it (the builders' is of hull metal). The window is bright only once the point has found its word
   const gm = (q: number) => { const u = clamp(0.5 + 0.5 * q * (ly > 0 ? 1 : -1)); return rgba(mix(mix([122, 78, 24], [255, 226, 146], u), mix([32, 40, 54], [182, 198, 220], u), hk), 1); };
-  shape(c, "M-.445 -.235Q-.45 -.262 -.42 -.262H-.36Q-.335 -.262 -.335 -.235V.235Q-.335 .262 -.36 .262H-.42Q-.45 .262 -.445 .235Z", asleep ? metal("#7d705a", "#5a6270", hk) : grad(c, 0, -0.26, 0, 0.26, gm(-1), metal("#dca548", "#56647a", hk), gm(1)), lw * 0.9, hk > 0.5 ? "#06080d" : OUT);
+  shape(c, !night ? CUP : "M-.445 -.235Q-.45 -.262 -.42 -.262H-.36Q-.335 -.262 -.335 -.235V.235Q-.335 .262 -.36 .262H-.42Q-.45 .262 -.445 .235Z", asleep ? metal("#7d705a", "#5a6270", hk) : grad(c, 0, -0.26, 0, 0.26, gm(-1), metal("#dca548", "#56647a", hk), gm(1)), lw * 0.9, hk > 0.5 ? "#06080d" : OUT);
   if (hk > 0) { c.strokeStyle = rgba(SEAM, hk * (asleep ? 0.3 : 0.75)); c.lineWidth = lw * 0.5; c.stroke(D("M-.35 -.245V.245")); }
-  c.fillStyle = dead ? (asleep ? "#a9a294" : "#e9f6fa") : night ? "#2a1b4d" : "#fffef6"; c.fillRect(-0.424, -0.205, 0.05, 0.41);
-if (!dead && !night) glow(c, -0.42, 0, 0.2, mix(rgb, WHITE, 0.4), 0.5 + 0.4 * flare);
+  const lamp = !dead && L.reads !== false, pane = dead ? (asleep ? "#a9a294" : "#e9f6fa") : night ? "#2a1b4d" : lamp ? "#fffef6" : rgba(mix(base, [40, 20, 20], 0.55), 1);
+  if (night) { c.fillStyle = pane; c.fillRect(-0.424, -0.205, 0.05, 0.41); }
+  else { c.strokeStyle = pane; c.lineWidth = 0.042; c.stroke(D("M-.425 -.225Q-.366 -.12 -.366 0Q-.366 .12 -.425 .225")); }
+  if (lamp && !night) glow(c, -0.42, 0, 0.2, mix(rgb, WHITE, 0.4), 0.5 + 0.4 * flare);
   if (night) glint(c, -0.4, Math.sin(t) * 0.1, 0.03, 0.8, "240,204,110");
   c.restore();
   if (e.socket) for (const q of [-1, 1]) { // two claws hold it by the waist
@@ -732,9 +741,13 @@ export function relief(S: number, draw: (g: CanvasRenderingContext2D) => void, k
 export function tablet(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   // a turning sign is a cog: the slab rocks as it is rolled along, and the coil goes round with it
   const way = e.word === "TURN" ? 1 : e.word === "UNTURN" ? -1 : 0, rolls = way !== 0 && !L.icon;
+  // a loose word stirs when someone who could push it stands beside it: it tips up off the floor and rocks, its shadow left below
+  const n0 = L.icon || e.socket ? 0 : L.near ?? 0, up = n0 * T * (0.05 + 0.012 * Math.sin(L.t * 5 + e.id));
+  if (n0 > 0.01) { shadow(c, x, y + T * 0.12, T, 0.42, 0.3 * n0); c.save(); c.translate(x, y - up); c.rotate(n0 * 0.035 * Math.sin(L.t * 3.1 + e.id)); c.translate(-x, -y); }
   if (rolls) { const k = L.moving ?? 0; c.save(); c.translate(x, y); c.rotate(way * Math.sin(k * Math.PI) * 0.17); c.translate(-x, -y - Math.sin(k * Math.PI) * T * 0.035); }
   face(c, e.word ?? "?", x, y - T * 0.03, T, L.t, { lit: L.lit, socket: e.socket, blank: L.blank, id: e.id, roll: rolls ? (L.spin ?? 0) * (Math.PI / 3) + (L.lit ? way * Math.sin(L.t * 1.6) * 0.1 : 0) : 0 });
   if (rolls) c.restore();
+  if (n0 > 0.01) c.restore();
   // grit it sheds, now and then
   const q = L.t * 0.13 + hash(e.id) * 5, n = Math.floor(q), u = (q - n) * 7.7;
   if (u < 0.9 && !L.icon) for (let i = 0; i < 4; i++) { const gx = x + (hash(n + e.id * 2.3) - 0.5) * T * 0.5 + (hash(i + n) - 0.5) * T * 0.08; c.fillStyle = `rgba(222,196,142,${0.9 * (1 - u)})`; c.beginPath(); c.arc(gx, y + T * (0.36 + 0.13 * u * u * (0.6 + 0.4 * hash(i * 3))), T * 0.011, 0, TAU); c.fill(); }
@@ -745,8 +758,8 @@ export function face(c: C, word: string, x: number, y: number, T: number, t: num
   if (o.lit) glow(c, x, y, T * 0.72, rgb, 0.5 + 0.08 * Math.sin(t * 3));
   c.lineJoin = c.lineCap = "round";
   if (o.socket) for (const s of [-1, 1]) for (const q of [-1, 1]) { // bronze clamps at its corners pin it to the floor
-    c.fillStyle = metal("#a9762f", "#55657c", k); c.strokeStyle = k > 0.5 ? "#06080d" : OUT; c.lineWidth = lw * 0.8; rr(c, x + s * w * 0.5 - T * 0.06, y + q * h * 0.32 - T * 0.045, T * 0.12, T * 0.1, T * 0.025); c.fill(); c.stroke();
-    c.fillStyle = k > 0.5 ? rgba(SEAM, 0.9) : "#ffe3a0"; c.beginPath(); c.arc(x + s * (w * 0.5 + T * 0.03), y + q * h * 0.32, T * 0.018, 0, TAU); c.fill();
+    c.fillStyle = metal("#a9762f", "#55657c", k); c.strokeStyle = k > 0.5 ? "#06080d" : OUT; c.lineWidth = lw * 0.8; rr(c, x + s * w * 0.5 - T * 0.085, y + q * h * 0.32 - T * 0.07, T * 0.17, T * 0.15, T * 0.03); c.fill(); c.stroke();
+    c.fillStyle = k > 0.5 ? rgba(SEAM, 0.9) : "#ffe3a0"; c.beginPath(); c.arc(x + s * (w * 0.5 + T * 0.04), y + q * h * 0.32, T * 0.028, 0, TAU); c.fill();
   }
   if (!o.flat) { // the thickness of the slab
     c.fillStyle = "rgba(40,24,10,0.6)"; rr(c, x0 - lw * 0.45, y0 - lw * 0.45, w + lw * 0.9, h + th + lw * 0.9, r + lw * 0.45); c.fill();

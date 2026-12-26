@@ -38,8 +38,9 @@ interface Store { drafts: Record<string, Saved>; last?: string; ids?: number }
 const loadStore = (): Store => {
   try {
     const s: Store = { drafts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") };
-    // drafts kept with the old room codes (floors from 0) take the codes of now
-    if ((s.ids ?? 1) < IDS) for (const v of Object.values(s.drafts)) { v.d.id = renumber(v.d.id); if (v.d.origin) v.d.origin = renumber(v.d.origin); }
+    // drafts kept with older room codes (src/ids.ts) take the codes of now
+    const from = s.ids ?? 1;
+    if (from < IDS) for (const v of Object.values(s.drafts)) { v.d.id = renumber(v.d.id, from); if (v.d.origin) v.d.origin = renumber(v.d.origin, from); }
     return s;
   } catch { return { drafts: {} }; }
 };

@@ -87,6 +87,23 @@ const BRIDGE: Palette = {
   wall: "#1d2433", wallLight: "#2f3a4e", mortar: "#0c1018", frame: "#05070b",
   seam: "#3fd6c4", seamGlow: 0.95,
 };
+// Below, each floor has its own stone too, so the climb shows from the first stair: the Causeway's sandstone (EGYPT),
+// the Antechamber's red-washed plaster, the Hall of Bronze Mirrors' green-gone bronze, the Nile Galleries' river stone.
+const ANTECHAMBER: Palette = {
+  floorA: "#d29a80", floorB: "#c58b71", floorEdge: "#7d4636",
+  wall: "#642d26", wallLight: "#8c4a3b", mortar: "#371712", frame: "#170a08",
+  seam: "#3fd6c4", seamGlow: 0.1,
+};
+const BRONZE: Palette = {
+  floorA: "#b3ab62", floorB: "#a59d56", floorEdge: "#5b5426",
+  wall: "#41421f", wallLight: "#646433", mortar: "#22230e", frame: "#0f1007",
+  seam: "#3fd6c4", seamGlow: 0.15,
+};
+const NILE: Palette = {
+  floorA: "#9fc2b4", floorB: "#90b4a6", floorEdge: "#456b63",
+  wall: "#28504f", wallLight: "#417371", mortar: "#112c2d", frame: "#071314",
+  seam: "#3fd6c4", seamGlow: 0.25,
+};
 const HIGH: [number, Palette][] = [[0.55, SANCTUM], [0.7, SLEEPERS], [0.85, ENGINE], [0.95, BRIDGE], [1, HULL]];
 
 const blend = (A: Palette, B: Palette, u: number, t: number): Palette => {
@@ -94,6 +111,8 @@ const blend = (A: Palette, B: Palette, u: number, t: number): Palette => {
   for (const k of Object.keys(EGYPT) as (keyof Palette)[]) out[k] = typeof A[k] === "string" ? mix(A[k] as string, B[k] as string, u) : t;
   return out;
 };
+
+const LOW: [number, Palette][] = [[0.1, ANTECHAMBER], [0.15, BRONZE], [0.25, NILE], [0.4, blend(EGYPT, DEEP, 0.8, 0.4)]];
 
 export function palette(alien: number): Palette {
   const t = Math.max(0, Math.min(1, alien));
@@ -103,12 +122,9 @@ export function palette(alien: number): Palette {
     for (const [a1, P1] of HIGH) { if (t <= a1) return blend(P0, P1, (t - a0) / (a1 - a0), t); [a0, P0] = [a1, P1]; }
     return blend(HULL, HULL, 0, t);
   }
-  const [A, B, u] = t < 0.5 ? [EGYPT, DEEP, t / 0.5] : [DEEP, HULL, (t - 0.5) / 0.5];
-  const out: any = {};
-  for (const k of Object.keys(EGYPT) as (keyof Palette)[]) {
-    out[k] = typeof A[k] === "string" ? mix(A[k] as string, B[k] as string, u) : t;
-  }
-  return out;
+  let [a0, P0] = [0, EGYPT];
+  for (const [a1, P1] of LOW) { if (t <= a1) return blend(P0, P1, (t - a0) / (a1 - a0), t); [a0, P0] = [a1, P1]; }
+  return blend(P0, P0, 0, t);
 }
 
 export const rgba = (c: RGB | string, a: number) => {

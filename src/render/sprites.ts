@@ -99,6 +99,8 @@ export interface Look {
   peer?: number;    // -1 / 1: which way (on screen) the nearest crystal or tablet is, for "peer"
   formed?: number;  // crystal: 1..0 after its sentence formed
   speaks?: boolean; // crystal: its sentence is in force
+  reads?: boolean;  // crystal: its point has found a word (undefined: not in a room, drawn whole)
+  near?: number;    // loose tablet or crystal: 0..1, someone who could push it stands beside it
   spin?: number;    // how far it still has to turn, in its own notches: 30 degrees for a mirror, 60 for the rest
   shore?: number;   // water: a bit for each of the six ways that is not water
   icon?: boolean;   // a small picture on a tablet, not the thing itself

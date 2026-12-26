@@ -1,9 +1,9 @@
 // Draws one chamber: hex stone, darkness, the sentences of light, the things on the floor and the small life of the place.
 import { RULES } from "../core/rules";
-import { ROW, VX, VY, hexX, hexY, stepX, stepY } from "../core/hex";
+import { ROW, VX, VY, hexDist, hexX, hexY, stepX, stepY } from "../core/hex";
 import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, buried, clone, has, isFlat, isTall, step, tileAt } from "../core/sim";
 import { SUN } from "./deeper";
-import { Color, NOUN_KIND, Q, Sign, isSign } from "../core/words";
+import { Color, NOUN_KIND, Q, Sign, TAKES_SIGN, isSign } from "../core/words";
 import { save } from "../save";
 import { Ambient, Geo } from "./ambient";
 import { art, drawNoun, drawSign, engrave, hexPath, relief } from "./pieces";
@@ -80,11 +80,11 @@ export function drawClause(c: C, q: Clause, x: number, y: number, h: number, t: 
     chip(cx, isSign(wd) ? h * 0.1 : h * 0.34);
     if (isSign(wd)) drawSign(c, wd as Sign, cx, y, h * 0.6, "#33210d"); else drawNoun(c, wd, cx, y, h * 0.62, t, o.blank);
   };
-  // read right to left, as the scribes wrote: the thing on the right, what is said of it on the left
-  word(q.obj, x0 + h * 0.55);
+  // read left to right, as the carved stones are: the thing on the left, what is said of it on the right
+  word(q.noun, x0 + h * 0.55);
   verbBar(c, x0 + h * 1.08, y, w - h * 2.16, h * 0.3, q.color, t);
-  word(q.noun, x0 + w - h * 0.55);
-  if (q.one) { c.fillStyle = BEAM[q.color]; c.beginPath(); c.arc(x0 + w - h * 0.92, y - h * 0.36, h * 0.07, 0, TAU); c.fill(); }
+  word(q.obj, x0 + w - h * 0.55);
+  if (q.one) { c.fillStyle = BEAM[q.color]; c.beginPath(); c.arc(x0 + h * 0.92, y - h * 0.36, h * 0.07, 0, TAU); c.fill(); }
   c.restore();
 }
 
@@ -695,6 +695,8 @@ export class RoomView {
       const L: Look = { t: now, alpha: v.alpha, lit: lit.get(e.id), blank: this.blank, open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held, broke, ...this.ambient.look(s, e, now) };
       // the deeper world: what it has just done, and what the light and the cold are doing to it
       const a = this.acts.get(e.id); if (a && now - a.at < 3) { L.act = a.act; L.since = now - a.at; }
+      if (e.kind === "crystal") L.reads = this.wordAt.has(e.id);
+      if ((e.kind === "tablet" || e.kind === "crystal") && !e.socket && !e.sealed) L.near = this.nearness(e, now);
       const i = e.y * s.w + e.x;
       if (s.sun?.[i]) L.sun = true;
       if (v.glide) L.slide = 1;
@@ -891,6 +893,7 @@ export class RoomView {
   /** Work out what has just been said, what has just stopped being true, and whose name each beam now carries. */
   private read(now: number) {
     const { s } = this;
+    this.readWords(now);
     const live = new Set<string>(), wearing = new Set<string>();
     for (const m of s.sentences) {
       const src = s.ents.find((e) => e.id === m.src)!;
@@ -928,10 +931,32 @@ export class RoomView {
     }
     this.first = false;
   }
+  /**
+   * Which crystals have found their word (the side their point looks), and since when. The light goes that way first;
+   * only once the word is read does it run out of the flat end to look for the thing.
+   */
+  private readWords(now: number) {
+    const { s } = this, found = new Set<number>();
+    for (const m of s.sentences) if (m.obj.length) found.add(m.src);
+    // through coloured glass a sentence is only listed once both its sides are read: look at the beam's end itself
+    for (const q of s.segs) if (q.half === "base" && q.dout < 0 && q.din >= 0 && !found.has(q.src))
+      if (s.ents.some((e) => !e.dead && e.kind === "tablet" && e.x === q.x && e.y === q.y && isSign(e.word!) === TAKES_SIGN.has(q.color))) found.add(q.src);
+    for (const id of [...this.wordAt.keys()]) if (!found.has(id)) this.wordAt.delete(id);
+    for (const id of found) if (!this.wordAt.has(id)) this.wordAt.set(id, this.first ? now - 9 : now);
+  }
+  private wordAt = new Map<number, number>();
   private tipTablet(m: Sentence, noun: string): Ent | undefined {
     for (const g of this.s.segs) if (g.src === m.src && g.half === "tip" && g.din >= 0 && g.dout < 0) { const e = this.s.ents.find((q) => !q.dead && q.x === g.x && q.y === g.y && (noun === "APEX" ? q.kind === "apex" : q.kind === "tablet" && q.word === noun)); if (e) return e; }
     return undefined;
   }
+  /** How far a loose word or crystal has stirred, 0..1: it lifts off the floor a little while someone who could push it stands beside it. */
+  private nearness(e: Ent, now: number): number {
+    const v = this.vis.get(e.id)!, by = this.s.ents.some((o) => !o.dead && o !== e && has(o, Q.I) && hexDist(o.x, o.y, e.x, e.y) === 1);
+    const h = this.stir.get(e.id) ?? { k: 0, at: now }, dt = Math.min(0.1, now - h.at);
+    h.k += ((by ? 1 : 0) - h.k) * Math.min(1, dt * 9); h.at = now; this.stir.set(e.id, h);
+    return v.alpha < 1 ? 0 : h.k;
+  }
+  private stir = new Map<number, { k: number; at: number }>();
   /** Draw a rule of the room's own: dulled toward the stone, and never moving. */
   private quietCv = document.createElement("canvas");
   private quietly(c: C, e: Ent, x: number, y: number, T: number, draw: (k: C, x: number, y: number) => void) {
@@ -1036,7 +1061,7 @@ export class RoomView {
       if (q.half === "night" || quiet.has(q.src)) continue;
       const [x0, y0, xm, ym, x1, y1] = this.line(q, LM, o, o);
       const day = this.sunny(q);
-      c.strokeStyle = day ? rgba(SUN, 0.22) : rgba(BEAM_RGB[q.color], q.formed ? (q.half === "tip" ? 0.2 : 0.12) : 0.07); c.lineWidth = LM * (day ? 1.5 : q.half === "tip" ? 1.3 : 0.9);
+      c.strokeStyle = day ? rgba(SUN, 0.22) : rgba(BEAM_RGB[q.color], q.formed ? (q.half === "tip" ? 0.2 : 0.12) : q.half === "tip" && !this.wordAt.has(q.src) ? 0.012 : 0.07); c.lineWidth = LM * (day ? 1.5 : q.half === "tip" ? 1.3 : 0.9);
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(xm, ym); c.lineTo(x1, y1); c.stroke();
     }
     for (const e of s.ents) {
@@ -1135,7 +1160,15 @@ export class RoomView {
       }
       c.globalCompositeOperation = "lighter";
       const day = this.sunny(q), col = (day ? SUN : BEAM_RGB[q.color]).map((v) => Math.round(v + (255 - v) * win)) as RGB, tip = q.half === "tip", fire = q.half === "fire", plain = q.half === "plain";
-      const sput = q.formed || plain || fire ? 1 : 0.42 + 0.16 * Math.sin(now * 23 + q.src) * Math.sin(now * 7.3 + q.src * 2), a = sput * kindle;
+      // the word is looked for first: until it is read, the side toward the thing is only a faint dotted trace, there to
+      // plan by; when it is read that side runs out from the crystal, hex by hex, and the word's side burns steadily
+      const word = this.wordAt.get(q.src), aims = tip && !q.formed;
+      if (aims && (word === undefined || (now - word) * 22 < q.n)) {
+        c.strokeStyle = rgba(col, 0.3 * kindle); c.lineCap = "round"; c.lineWidth = Math.max(1, T * 0.028); c.setLineDash([0.01, T * 0.17]); path(); c.stroke(); c.setLineDash([]);
+        continue;
+      }
+      const seeks = !plain && !fire && !q.formed && (tip || word === undefined);
+      const sput = !seeks ? (q.formed || plain || fire ? 1 : 0.8) : 0.5 + 0.16 * Math.sin(now * 23 + q.src) * Math.sin(now * 7.3 + q.src * 2), a = sput * kindle;
       // the band of glow; the subject's half is wide, the object's half is thin and hard
       const band = tip ? 0.36 : fire ? 0.5 : day ? 0.46 : plain ? 0.3 : 0.16;
       if (day) { this.daylight(c, q, [x0, y0, xm, ym, x1, y1], a, now); continue; }
@@ -1147,7 +1180,7 @@ export class RoomView {
       }
       c.strokeStyle = rgba(col, 0.1 * a); c.lineWidth = T * (band + 0.2); path(); c.stroke();
       c.strokeStyle = rgba(col, (tip ? 0.24 : 0.2) * a); c.lineWidth = T * band; path(); c.stroke();
-      if (!q.formed && !plain && !fire) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = (q.half === "base" ? 1 : -1) * now * T * 0.2; }
+      if (seeks) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = (q.half === "base" ? 1 : -1) * now * T * 0.2; }
       this.texture(c, q, [x0, y0, xm, ym, x1, y1], col, a, now, tip ? 0.1 : 0.055, path);
       c.setLineDash([]);
       // motes run with the arrow: from the thing named, in at the crystal's base, and out of its point to the word

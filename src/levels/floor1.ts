@@ -4,7 +4,27 @@ import { LevelDef } from "../core/level";
 // Maps are the ones in docs/VYSE Design Document (sections 17 to 20).
 export const FLOOR1: LevelDef[] = [
   {
-    id: "2-1", name: "Gallery of Offerings", type: "lesson", first: true,
+    id: "2-n1", name: "The Porters", type: "lesson", first: true,
+    hint: "Nobody has to carry what can walk.",
+    discovery: "A gate stays open while there is weight on every plate, and you cannot be the weight and walk through. A rock that is I walks as you walk: bring it beside a plate and step it out of the light, and it stays there. The name runs on to the next rock, which is the weight for the other plate.",
+    carved: ["VYSE IS I", "STAIR IS UP"],
+    map: [
+      "################",
+      "#.......#......#",
+      "#..._...#..@.#.#",
+      "#Ic.o.o.#......#",
+      "#.._....#......#",
+      "##......#G######",
+      "#.......#....>.#",
+      "################",
+    ],
+    legend: {
+      c: "crystal red W socket",
+      I: "tablet I socket",
+    },
+  },
+  {
+    id: "2-1", name: "Gallery of Offerings", type: "lesson",
     hint: "Beetles cast no shadow.",
     discovery: "Light passes over low things and names the first tall thing it meets. A rock on the plate opens the gate but steals the stair's name (the rock becomes UP); the scarab holds the plate and the light goes over it.",
     carved: ["VYSE IS I", "SCARAB IS PUSH", "ROCK IS PUSH"],
@@ -171,7 +191,7 @@ export const FLOOR1: LevelDef[] = [
     },
   },
   {
-    id: "2-8", name: "The Cartouche", type: "exam", required: true,
+    id: "2-8", name: "The Cartouche", type: "exam", exam: true, required: true,
     hint: "Someone carved your name before you arrived.",
     discovery: "Two bodies that move as one can be separated by walls, and a closed gate is a wall too.",
     carved: ["SCARAB IS I", "STAIR IS UP"],

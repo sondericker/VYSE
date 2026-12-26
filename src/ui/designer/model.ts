@@ -468,7 +468,7 @@ export function tryBuild(d: Draft): { s: State | null; def: LevelDef; error: str
 // ---------------------------------------------------------------- the puzzle file
 
 export const FILE_FORMAT = "vyse-room";
-export const FILE_VERSION = 2;   // 2: room codes count floors from 1 (src/ids.ts); a version 1 file's codes are moved over
+export const FILE_VERSION = 3;   // the room-code numbering (src/ids.ts) the file is in: an older file's codes are moved over
 
 /** A room as a self-contained puzzle file (.vyse; .vyse.json before): see docs/puzzle-file-format.md. */
 export interface PuzzleFile {
@@ -500,9 +500,9 @@ export const isPuzzleFile = (v: any): v is PuzzleFile => !!v && typeof v === "ob
 export function fromFile(f: PuzzleFile): Draft {
   if (!isPuzzleFile(f)) throw new Error("not a VYSE room file");
   if (f.version > FILE_VERSION) throw new Error(`made by a newer designer (version ${f.version})`);
-  const old = (f.version ?? 1) < 2;
-  const d = fromDef(old ? { ...f.room, id: renumber(f.room.id ?? "") } : f.room, Math.max(0, Math.min(9, Math.round(+f.artPreview) || 0)), f.floorLaw ?? []);
-  d.origin = (old && f.source ? renumber(f.source) : f.source) ?? undefined;
+  const from = f.version ?? 1, old = from < FILE_VERSION;
+  const d = fromDef(old ? { ...f.room, id: renumber(f.room.id ?? "", from) } : f.room, Math.max(0, Math.min(9, Math.round(+f.artPreview) || 0)), f.floorLaw ?? []);
+  d.origin = (old && f.source ? renumber(f.source, from) : f.source) ?? undefined;
   d.notes = f.notes ?? "";
   d.solve = f.solve ?? undefined;
   d.created = f.created; d.modified = f.modified;

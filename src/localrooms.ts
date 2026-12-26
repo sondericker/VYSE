@@ -5,18 +5,18 @@ import type { LevelDef } from "./core/level";
 import { isDevBuild } from "./devmode";
 import { renumber } from "./ids";
 
-const KEY = "vyse.rooms.v2";   // v1 kept the old room codes (floors from 0): moved over once, on first read
+const KEY = "vyse.rooms.v3";   // v1 and v2 kept older room codes (src/ids.ts): moved over once, on first read
 const own = new Map<string, LevelDef>();   // the game's own rooms, as they were before an update
 
 function read(): Record<string, LevelDef> {
   try {
     const now = localStorage.getItem(KEY);
     if (now !== null) return JSON.parse(now);
-    const old = localStorage.getItem("vyse.rooms.v1");
+    const from = localStorage.getItem("vyse.rooms.v2") !== null ? 2 : 1, old = localStorage.getItem(`vyse.rooms.v${from}`);
     if (old === null) return {};
-    const all = Object.fromEntries(Object.entries(JSON.parse(old) as Record<string, LevelDef>).map(([k, d]) => [renumber(k), { ...d, id: renumber(k) }]));
+    const all = Object.fromEntries(Object.entries(JSON.parse(old) as Record<string, LevelDef>).map(([k, d]) => [renumber(k, from), { ...d, id: renumber(k, from) }]));
     write(all);
-    localStorage.removeItem("vyse.rooms.v1");
+    localStorage.removeItem(`vyse.rooms.v${from}`);
     return all;
   } catch { return {}; }
 }

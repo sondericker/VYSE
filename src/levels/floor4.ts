@@ -258,7 +258,7 @@ export const FLOOR4: LevelDef[] = [
     },
   },
   {
-    id: "5-10", name: "Twelve Hours of Night", type: "exam",
+    id: "5-10", name: "Twelve Hours of Night", type: "exam", exam: true,
     hint: "Even the sun can be kept waiting.",
     discovery: "The barque wakes the blue crystal for one turn each loop, and blue light turns the first tall thing on its line to stone for good: the pacing jackal, or you. Let the first sunrise come early and the jackal sets in the corridor mouth. Stand on the rail to hold the sun until the jackal reaches the end of its walk, so it sets where it shades the corridor from the Eye. Then cross the first Eye in the barque shadow and keep off the blue line when the sun comes round.",
     carved: ["VYSE IS I", "STAIR IS UP"],

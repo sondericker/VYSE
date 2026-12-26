@@ -119,7 +119,7 @@ describe("the walk planner", () => {
     expect(lawSig(end)).not.toBe(sig);
   });
   it("in real rooms, every plan keeps the law and his life until its last step", () => {
-    for (const id of ["1-1", "1-2", "1-3", "2-1", "2-2", "3-1", "6-4"]) {
+    for (const id of ["1-1", "1-2", "1-3", "1-4", "2-1", "2-2", "3-1", "6-4"]) {
       const r = ALL_LEVELS.find((q) => q.id === id);
       if (!r) continue;
       const s0 = buildState(r), sig = lawSig(s0), me = leader(s0)!;
@@ -136,7 +136,7 @@ describe("the walk planner", () => {
         if (p.reached) expect(leader(c)).toMatchObject({ x, y });
       }
     }
-  });
+  }, 60000);   // up to 40 ms of planning for every hex of eight rooms
   it("is nothing when he is already there", () => {
     const s = room(["#####", "#@..#", "#####"]);
     expect(planWalk(s, 1, 1)).toBeNull();
