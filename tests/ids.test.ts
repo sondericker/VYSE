@@ -90,11 +90,11 @@ describe("room codes", () => {
     }
   });
 
-  it("turns the developer's unlocks off once in an older save, then leaves them to the player", async () => {
-    store.set("vyse.save.v2", JSON.stringify({ slot: 0, openAll: true, devNotebook: true }));
+  it("turns the developer's switches off once in an older save, then leaves them to the player", async () => {
+    store.set("vyse.save.v2", JSON.stringify({ slot: 0, openAll: true, devNotebook: true, devMarks: true, relocked: true }));
     const s = await import("../src/save"), { gates } = await import("../src/levels");
     s.loadSave();
-    expect([s.save.openAll, s.save.devNotebook, gates.open]).toEqual([false, false, false]);
+    expect([s.save.openAll, s.save.devNotebook, s.save.devMarks, gates.open]).toEqual([false, false, false, false]);
     s.save.openAll = true; s.storeSave(); s.loadSave();
     expect([s.save.openAll, gates.open]).toEqual([true, true]);
     s.save.openAll = false; gates.open = false;

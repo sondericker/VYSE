@@ -27,8 +27,8 @@ export interface SaveData {
   scribe: boolean;                // wordless nudges when a room has gone on too long
   openAll?: boolean;              // every floor and room open, for testing (Developer menu; honoured in dev builds only)
   devNotebook?: boolean;          // the notebook shows every entry as if all were met (Developer menu; dev builds only; writes nothing)
-  relocked?: boolean;             // the two unlocks above were put back to off, once, on 26 December 2026 (saves from before may have had them on)
-  devMarks?: boolean;             // the map marks rooms that use the new rules (Developer menu; dev builds only; missing = on)
+  relocked?: boolean | number;    // the developer switches (openAll, devNotebook, devMarks) were put back to off, once for each RELOCK (true = the first)
+  devMarks?: boolean;             // the map marks rooms that use the new rules (Developer menu; dev builds only; missing = off)
   marks?: Record<string, string>; // room id -> the shape of the room when it was last loaded: a rebuilt room is unsolved again
   keys?: Record<string, string[]>; // action id -> keyboard codes, where the player has changed them (see src/input.ts)
   pad?: Record<string, string[]>;  // action id -> controller buttons, as "b0" or "b12+b14"
@@ -50,6 +50,8 @@ const PROGRESS = ["solved", "last", "stairs", "ended", "seen", "used", "rulesSho
 const MOVED = PROGRESS.filter((k) => k !== "time" && k !== "savedAt" && k !== "marks" && k !== "rulesShown" && k !== "ids");
 const slotKey = (i: number) => `vyse.slot.${i}`;
 
+/** Raise this to put every developer switch back to off once more, so each copy plays as a player's would. */
+const RELOCK = 2;
 const KEY = "vyse.save.v2"; // the square-floor game kept its progress under another name
 const fresh = (): SaveData => ({
   solved: {}, ids: IDS, last: null, stairs: [], ended: false, seen: [], used: [], rulesShown: [], names: {}, law: {}, scribe: false, openAll: false,
@@ -82,7 +84,7 @@ export function loadSave() {
     if (slot) Object.assign(save, freshProgress(), renumbered(JSON.parse(slot)));
     else if (raw && started(save)) save.savedAt ??= Date.now();
   } catch { /* private mode: play without saving */ }
-  if (!save.relocked) { save.openAll = save.devNotebook = false; save.relocked = true; }
+  if (Number(save.relocked ?? 0) < RELOCK) { save.openAll = save.devNotebook = save.devMarks = false; save.relocked = RELOCK; }
   gates.open = !!save.openAll && isDevBuild();
   forgetRebuilt();
 }

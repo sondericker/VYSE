@@ -162,8 +162,8 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
       },
     },
     {
-      label: "Mark new-rule rooms on the map", value: () => (save.devMarks !== false ? t("On") : t("Off")),
-      adjust: () => { save.devMarks = save.devMarks === false; storeSave(); audio.sfx(save.devMarks ? "on" : "off"); },
+      label: "Mark new-rule rooms on the map", value: () => (save.devMarks ? t("On") : t("Off")),
+      adjust: () => { save.devMarks = !save.devMarks; storeSave(); audio.sfx(save.devMarks ? "on" : "off"); },
     },
     { label: tk("Back"), select: devTop },
   ], index);

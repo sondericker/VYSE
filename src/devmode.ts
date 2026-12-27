@@ -24,5 +24,5 @@ function ask(): boolean {
 import { save } from "./save";
 /** Developer menu: the notebook shows every entry (read-only: nothing is written to the save). */
 export const devNotebook = () => isDevBuild() && !!save.devNotebook;
-/** Developer menu: rooms that use the new rules carry a mark on the map (on unless switched off). */
-export const devMarks = () => isDevBuild() && save.devMarks !== false;
+/** Developer menu: rooms that use the new rules carry a mark on the map (off unless switched on). */
+export const devMarks = () => isDevBuild() && !!save.devMarks;
