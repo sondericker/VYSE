@@ -6,7 +6,7 @@ import { SUN } from "./deeper";
 import { Color, NOUN_KIND, Q, Sign, TAKES_SIGN, isSign } from "../core/words";
 import { save } from "../save";
 import { Ambient, Geo } from "./ambient";
-import { art, drawNoun, drawSign, engrave, hexPath, relief } from "./pieces";
+import { art, drawNoun, drawSign, engrave, hexPath, railHex, relief } from "./pieces";
 import { drawEnt, drawWater, ownEyes, water, type Look } from "./sprites";
 import { drawMural } from "./scenes";
 import { Stone } from "./stone";
@@ -686,6 +686,7 @@ export class RoomView {
     if (this.inlays.length) this.drawInlays(c);
     this.murals.forEach((g, i) => drawMural(c, g, this.ox + T * (this.s.w * 0.5 + 0.25 + (i - (this.murals.length - 1) / 2) * 3), this.cy(0) - T * 0.13, T * 2.5, T * 0.88, now));
     if (s.rail.length) this.rail(c, s);
+    for (const e of s.ents) if (!e.dead && e.kind === "mirror" && e.rail !== undefined) this.mirrorRail(c, e);
     this.shadows(c);
     this.read(now);
 
@@ -701,6 +702,7 @@ export class RoomView {
       if (e.kind === "crystal") L.reads = this.wordAt.has(e.id);
       if ((e.kind === "tablet" || e.kind === "crystal") && !e.socket && !e.sealed) L.near = this.nearness(e, now);
       if (e.kind === "scarab" && !e.sealed) L.near = this.nearness(e, now, isPush(e) && !has(e, Q.I));
+      if (GLASS.has(e.kind)) { L.near = this.nearness(e, now, isPush(e), has(e, Q.PUSH) ? undefined : e.rail); L.track = e.rail !== undefined; }
       const i = e.y * s.w + e.x;
       if (s.sun?.[i]) L.sun = true;
       if (v.glide) L.slide = 1;
@@ -958,9 +960,10 @@ export class RoomView {
     for (const g of this.s.segs) if (g.src === m.src && g.half === "tip" && g.din >= 0 && g.dout < 0) { const e = this.s.ents.find((q) => !q.dead && q.x === g.x && q.y === g.y && (noun === "APEX" ? q.kind === "apex" : q.kind === "tablet" && q.word === noun)); if (e) return e; }
     return undefined;
   }
-  /** How far a loose word, crystal or scarab has stirred, 0..1: it lifts off the floor a little while someone who could push it stands beside it. */
-  private nearness(e: Ent, now: number, loose = true): number {
-    const v = this.vis.get(e.id)!, by = loose && this.s.ents.some((o) => !o.dead && o !== e && has(o, Q.I) && hexDist(o.x, o.y, e.x, e.y) === 1);
+  /** How far a loose word, crystal, scarab or glass has stirred, 0..1: it lifts off the floor a little while someone who could push it stands beside it (`axis`: in line with its rail). */
+  private nearness(e: Ent, now: number, loose = true, axis?: number): number {
+    const v = this.vis.get(e.id)!, by = loose && this.s.ents.some((o) => !o.dead && o !== e && has(o, Q.I) && hexDist(o.x, o.y, e.x, e.y) === 1
+      && (axis === undefined || [axis, axis + 3].some((d) => stepX(o.x, o.y, d) === e.x && stepY(o.y, d) === e.y)));
     const h = this.stir.get(e.id) ?? { k: 0, at: now }, dt = Math.min(0.1, now - h.at);
     h.k += ((by ? 1 : 0) - h.k) * Math.min(1, dt * 9); h.at = now; this.stir.set(e.id, h);
     return v.alpha < 1 ? 0 : h.k;
@@ -1015,6 +1018,13 @@ export class RoomView {
     }
   }
   /** Small signs that hang by a thing for the qualities the light has given it. The common ones show in the thing itself. */
+  /** The rail a mirror slides on, laid over the floor as far as it can run each way (to a wall, water or something held fast), with a buffer at each end. It stays put as the mirror moves. */
+  private mirrorRail(c: C, e: Ent) {
+    const { s, T } = this, dir = e.rail!, open = (x: number, y: number) => { const t = tileAt(s, x, y); return t !== WALL && t !== VOID && !s.ents.some((o) => !o.dead && (o.kind === "water" || o.socket) && o.x === x && o.y === y); };
+    const run = (d: number) => { const out: [number, number][] = []; let x = e.x, y = e.y; for (;;) { const nx = stepX(x, y, d), ny = stepY(y, d); if (!open(nx, ny)) return out; out.push([nx, ny]); x = nx; y = ny; } };
+    const line = [...run(dir + 3).reverse(), [e.x, e.y] as [number, number], ...run(dir)];
+    line.forEach(([x, y], i) => railHex(c, this.cx(x, y), this.cy(y), T, dir, [...(i === 0 ? [-1] : []), ...(i === line.length - 1 ? [1] : [])]));
+  }
   private rail(c: C, s: State) {
     const T = this.T;
     c.save(); c.lineJoin = "round";

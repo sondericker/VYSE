@@ -100,7 +100,8 @@ export interface Look {
   formed?: number;  // crystal: 1..0 after its sentence formed
   speaks?: boolean; // crystal: its sentence is in force
   reads?: boolean;  // crystal: its point has found a word (undefined: not in a room, drawn whole)
-  near?: number;    // loose tablet, crystal or scarab: 0..1, someone who could push it stands beside it
+  track?: boolean;  // mirror on a rail: the room has laid the rail on the floor, so it is drawn on its carriage alone
+  near?: number;    // loose tablet, crystal, scarab, mirror or glass: 0..1, someone who could push it stands beside it
   spin?: number;    // how far it still has to turn, in its own notches: 30 degrees for a mirror, 60 for the rest
   shore?: number;   // water: a bit for each of the six ways that is not water
   icon?: boolean;   // a small picture on a tablet, not the thing itself
@@ -1139,6 +1140,18 @@ const EYES: Partial<Record<string, [number, number]>> = {
   steam: [0, 0], torch: [0, 0.12], barque: [0, 0.2], apex: [0, 0], glass: [0, 0], plate: [0, 0], portal: [0, 0], well: [0, 0], shaft: [0, 0.1],
   prism: [0, 0.05], combiner: [0, 0.05], splitter: [0, 0.05], filter: [0, 0.05],
 };
+/** Glass that someone beside it could push: one on a rail runs to and fro a little along it, one on a pivot swings, a loose one lifts and rocks. */
+function stirred(c: C, e: Ent, x: number, y: number, T: number, L: Look, draw: (c: C, e: Ent, x: number, y: number, T: number, L: Look) => void) {
+  const n = L.icon ? 0 : L.near ?? 0; if (n < 0.01) { draw(c, e, x, y, T, L); return; }
+  c.save();
+  if (e.rail !== undefined) { const q = (e.rail * Math.PI) / 3, d = n * T * 0.035 * Math.sin(L.t * 6 + e.id); c.translate(Math.cos(q) * d, Math.sin(q) * d); }
+  else {
+    const up = e.pivot ? 0 : n * T * (0.05 + 0.012 * Math.sin(L.t * 5 + e.id));
+    if (up) shadow(c, x, y + T * 0.1, T, 0.34, 0.26 * n);
+    c.translate(x, y - up); c.rotate(n * (e.pivot ? 0.09 : 0.045) * Math.sin(L.t * 3.1 + e.id)); c.translate(-x, -y);
+  }
+  draw(c, e, x, y, T, L); c.restore();
+}
 /** The eyes of a thing that is I and has none of its own. */
 export function ownEyes(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const at = EYES[e.kind]; if (at) openEyes(c, e, x + T * at[0], y + T * at[1], T, L);
@@ -1182,8 +1195,8 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "stair": stair(c, e, x, y, T, L); break;
     case "crystal": crystal(c, e, x, y, T, L); break;
     case "tablet": tablet(c, e, x, y, T, L); break;
-    case "mirror": mirror(c, e, x, y, T, L); break;
-    case "prism": case "combiner": case "splitter": case "filter": glassware(c, e, x, y, T, L); break;
+    case "mirror": stirred(c, e, x, y, T, L, mirror); break;
+    case "prism": case "combiner": case "splitter": case "filter": stirred(c, e, x, y, T, L, glassware); break;
     case "torch": torch(c, e, x, y, T, L); break;
     case "barque": barque(c, e, x, y, T, L); break;
     case "sleeper": sleeper(c, e, x, y, T, L); break;

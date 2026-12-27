@@ -1,7 +1,7 @@
 // The pieces of the light grammar: VYSE himself, crystals, tablets, optics, lamps, and the ship's own things.
 // House rules, shared with sprites.ts: one dark outline, light from the top left, a soft shadow at the foot.
 // Most pieces are drawn in their own small space where a hex is 1 wide and (0, 0) is its centre.
-import { Ent, has } from "../core/sim";
+import { Ent, has, isPush } from "../core/sim";
 import { VX, VY, stepX, stepY } from "../core/hex";
 import { Color, GLYPH, Kind, NOUN_KIND, Q, SIGNS, Sign, TAKES_SIGN, isSign } from "../core/words";
 import { BEAM, BEAM_RGB, FONT_HIERO, rgba } from "./theme";
@@ -389,6 +389,18 @@ function verbMark(c: C, col: Color, t: number, lw: number) {
   c.stroke();
 }
 
+/** What holds a thing fast: a bronze ring let into the floor. The same under a crystal, a mirror or a glass. */
+function seat(c: C, id: number, x: number, y: number, T: number, t: number) {
+  const lw = line(T), sk = ringK();
+  unit(c, x, y, T, 1, () => {
+    // held: a bronze ring let into the floor; higher up, the builders' ring of hull metal with a seam of their light
+    shape(c, HEX(0.94), grad(c, -0.4, -0.5, 0.4, 0.5, metal("#f1cb78", "#a9b8cc", sk), metal("#a9762f", "#55657c", sk), metal("#6b4719", "#232c3b", sk)), lw * 0.8, sk > 0.5 ? "#06080d" : OUT);
+    c.fillStyle = metal("#3a2a18", "#0b1018", sk); c.fill(D(HEX(0.78))); c.strokeStyle = OUT; c.lineWidth = lw * 0.7; c.stroke(D(HEX(0.78))); c.strokeStyle = sk > 0.5 ? "rgba(214,232,246,0.5)" : "rgba(255,244,210,0.65)"; c.lineWidth = lw * 0.45; c.stroke(D("M-.44 .23V-.254L0 -.508L.44 -.254"));
+    if (sk > 0) { c.strokeStyle = rgba(SEAM, sk * (0.5 + 0.2 * Math.sin(t * 1.4 + id))); c.lineWidth = lw * 0.5; c.stroke(D(HEX(0.86))); }
+    for (let k = 0; k < 6; k++) { const q = ang(k) + Math.PI / 6, px = Math.cos(q) * 0.495, py = Math.sin(q) * 0.495; dot(c, px, py, 0.026, metal("#6b4719", "#0b0f17", sk)); dot(c, px - 0.004 * (1 - sk), py - 0.005 * (1 - sk), 0.018, sk > 0.5 ? rgba(SEAM, 0.55 + 0.35 * sk) : "#ffe3a0"); }
+  });
+}
+
 /**
  * The verb crystal. The flat end is cut square, set in a wide gold mount and shines like a window; the other
  * end runs out to a long hot point. Light slides from the flat to the point: from the thing named, at the base, toward
@@ -402,13 +414,7 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   const a = ang(e.dir + (L.spin ?? 0)), ca = Math.cos(a), sa = Math.sin(a), lx = -0.55 * ca - 0.83 * sa, ly = 0.55 * sa - 0.83 * ca; // the light, as the crystal sees it
   const hum = L.speaks ? 1 : 0, flare = L.formed ?? 0, hx = hum ? Math.sin(t * 41 + e.id) * T * 0.003 : 0;
   const ck = cutK(), tk = traceK(), hk = hullK(), sk = ringK();
-  if (e.socket) unit(c, x, y, T, 1, () => {
-    // held: a bronze ring let into the floor; higher up, the builders' ring of hull metal with a seam of their light
-    shape(c, HEX(0.94), grad(c, -0.4, -0.5, 0.4, 0.5, metal("#f1cb78", "#a9b8cc", sk), metal("#a9762f", "#55657c", sk), metal("#6b4719", "#232c3b", sk)), lw * 0.8, sk > 0.5 ? "#06080d" : OUT);
-    c.fillStyle = metal("#3a2a18", "#0b1018", sk); c.fill(D(HEX(0.78))); c.strokeStyle = OUT; c.lineWidth = lw * 0.7; c.stroke(D(HEX(0.78))); c.strokeStyle = sk > 0.5 ? "rgba(214,232,246,0.5)" : "rgba(255,244,210,0.65)"; c.lineWidth = lw * 0.45; c.stroke(D("M-.44 .23V-.254L0 -.508L.44 -.254"));
-    if (sk > 0) { c.strokeStyle = rgba(SEAM, sk * (0.5 + 0.2 * Math.sin(t * 1.4 + e.id))); c.lineWidth = lw * 0.5; c.stroke(D(HEX(0.86))); }
-    for (let k = 0; k < 6; k++) { const q = ang(k) + Math.PI / 6, px = Math.cos(q) * 0.495, py = Math.sin(q) * 0.495; dot(c, px, py, 0.026, metal("#6b4719", "#0b0f17", sk)); dot(c, px - 0.004 * (1 - sk), py - 0.005 * (1 - sk), 0.018, sk > 0.5 ? rgba(SEAM, 0.55 + 0.35 * sk) : "#ffe3a0"); }
-  });
+  if (e.socket) seat(c, e.id, x, y, T, t);
   // its colour lies on the floor about it, wide at the flat end and narrow at the point
   if (!dead) {
     const p = 0.26 + 0.05 * Math.sin(t * 1.9 + e.id) + 0.1 * hum + 0.4 * flare;
@@ -805,14 +811,37 @@ export function face(c: C, word: string, x: number, y: number, T: number, t: num
 
 // --------------------------------------------------------------------------------------- optics
 
+/** One hex of rail along the x axis, in a hex 1 wide: two bronze rails on their sleepers. */
+function railBed(c: C, k: number) {
+  c.lineCap = "butt";
+  c.fillStyle = "rgba(20,12,4,0.55)"; c.fillRect(-0.55, -0.085, 1.1, 0.17); for (let i = -3; i <= 3; i++) { c.fillStyle = metal("#5a3c1a", "#1a212d", k); c.fillRect(i * 0.17 - 0.03, -0.085, 0.05, 0.17); }
+  for (const s of [-1, 1]) { c.fillStyle = metal("#4a3010", "#0b0f17", k); c.fillRect(-0.55, s * 0.062 - 0.024, 1.1, 0.048); c.fillStyle = metal("#e0b562", "#7d8da4", k); c.fillRect(-0.55, s * 0.062 - 0.018, 1.1, 0.022); if (k > 0) { c.fillStyle = rgba(SEAM, 0.6 * k); c.fillRect(-0.55, s * 0.062 - 0.004, 1.1, 0.008); } }
+}
+/** The rail a mirror slides on, laid on the floor of one hex; `ends` stops it short with a buffer on that side (-1, 1). */
+export function railHex(c: C, x: number, y: number, T: number, dir: number, ends: number[]) {
+  unit(c, x, y, T, 1, () => {
+    const k = ringK(); c.beginPath(); hexPath(c, 0, 0, 1.01); c.clip(); c.rotate(ang(dir));
+    c.save(); c.beginPath(); c.rect(ends.includes(-1) ? -0.36 : -0.6, -0.3, (ends.includes(-1) ? 0.36 : 0.6) + (ends.includes(1) ? 0.36 : 0.6), 0.6); c.clip(); railBed(c, k); c.restore();
+    for (const s of ends) { c.fillStyle = metal("#c08a3a", "#56647a", k); c.strokeStyle = k > 0.5 ? "#06080d" : OUT; c.lineWidth = line(T) * 0.8; rr(c, s * 0.36 - 0.035, -0.12, 0.07, 0.24, 0.02); c.fill(); c.stroke(); }
+  });
+}
+
 /** A two-sided bronze mirror, standing on edge. dir is its line, in steps of 30 degrees. In its glass there are stars that aren't in the room. */
 export function mirror(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lw = line(T), a = ((e.dir + (L.spin ?? 0)) * Math.PI) / 6, ca = Math.cos(a), sa = Math.sin(a), len = 0.4, up = 0.15, k = ringK();
+  // one that cannot be pushed is held as a socketed crystal is: in a bronze ring let into the floor, its foot in two claws
+  const held = !L.icon && !isPush(e);
+  if (held) seat(c, e.id, x, y, T, L.t);
   unit(c, x, y, T, 1, () => {
-    if (e.rail !== undefined) {
-      const q = ang(e.rail); c.save(); c.beginPath(); hexPath(c, 0, 0, 1); c.clip(); c.rotate(q); c.lineCap = "butt";
-      c.fillStyle = "rgba(20,12,4,0.55)"; c.fillRect(-0.55, -0.085, 1.1, 0.17); for (let i = -3; i <= 3; i++) { c.fillStyle = metal("#5a3c1a", "#1a212d", k); c.fillRect(i * 0.17 - 0.03, -0.085, 0.05, 0.17); }
-      for (const s of [-1, 1]) { c.fillStyle = metal("#4a3010", "#0b0f17", k); c.fillRect(-0.55, s * 0.062 - 0.024, 1.1, 0.048); c.fillStyle = metal("#e0b562", "#7d8da4", k); c.fillRect(-0.55, s * 0.062 - 0.018, 1.1, 0.022); if (k > 0) { c.fillStyle = rgba(SEAM, 0.6 * k); c.fillRect(-0.55, s * 0.062 - 0.004, 1.1, 0.008); } } c.restore();
+    if (e.rail !== undefined && L.track) {
+      // its carriage: a bronze bed on four wheels, run along the rail the room has laid
+      c.save(); c.rotate(ang(e.rail));
+      c.fillStyle = "rgba(24,12,0,0.3)"; rr(c, -0.29, -0.12, 0.6, 0.3, 0.05); c.fill();
+      for (const u of [-0.19, 0.19]) for (const v of [-0.135, 0.135]) { dot(c, u, v, 0.07 + lw * 0.5, k > 0.5 ? "#06080d" : OUT); dot(c, u, v, 0.062, metal("#c08a3a", "#56647a", k)); dot(c, u, v, 0.022, metal("#4a3010", "#0b0f17", k)); }
+      c.fillStyle = grad(c, 0, -0.13, 0, 0.13, metal("#f1cb78", "#a9b8cc", k), metal("#a9762f", "#55657c", k), metal("#6b4719", "#232c3b", k)); c.strokeStyle = k > 0.5 ? "#06080d" : OUT; c.lineWidth = lw * 0.9; rr(c, -0.29, -0.115, 0.58, 0.23, 0.05); c.fill(); c.stroke();
+      c.restore();
+    } else if (e.rail !== undefined) {
+      c.save(); c.beginPath(); hexPath(c, 0, 0, 1); c.clip(); c.rotate(ang(e.rail)); railBed(c, k); c.restore();
     }
     if (e.pivot) {
       shape(c, "M.3 0A.3 .3 0 1 1 -.3 0A.3 .3 0 1 1 .3 0Z", grad(c, -0.25, -0.25, 0.25, 0.25, metal("#f1cb78", "#a9b8cc", k), metal("#a9762f", "#55657c", k), metal("#6b4719", "#232c3b", k)), lw * 0.9, k > 0.5 ? "#06080d" : OUT); dot(c, 0, 0, 0.225, metal("#5b3d18", "#0b1018", k));
@@ -832,6 +861,11 @@ export function mirror(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       const sc = (L.t * 0.3 + hash(e.id * 2.1)) % 1.6; if (sc < 1) { const q0 = P(sc * 2 - 1, -0.03), q1 = P(sc * 2 - 1, up - 0.03); c.strokeStyle = rgba(SEAM, 0.6 * k * Math.sin(sc * Math.PI)); c.lineWidth = lw * 0.7; c.beginPath(); c.moveTo(q0[0], q0[1]); c.lineTo(q1[0], q1[1]); c.stroke(); }
     }
     const sh = ((L.t * 0.16 + hash(e.id)) % 1) * 3 - 1.5, g0 = P(sh, 0.06); c.fillStyle = "rgba(255,255,255,0.55)"; c.beginPath(); c.moveTo(g0[0] - 0.03, g0[1] + 0.2); c.lineTo(g0[0] + 0.02, g0[1] + 0.2); c.lineTo(g0[0] + 0.07, g0[1] - 0.2); c.lineTo(g0[0] + 0.02, g0[1] - 0.2); c.fill(); c.restore();
+    if (held) for (const u of [-0.5, 0.5]) {
+      const [px, py] = P(u, -0.03);
+      c.fillStyle = metal("#d9a24a", "#7d8da4", k); c.strokeStyle = k > 0.5 ? "#06080d" : OUT; c.lineWidth = lw * 0.8; rr(c, px - 0.05, py - 0.075, 0.1, 0.13, 0.025); c.fill(); c.stroke();
+      dot(c, px, py + 0.012, 0.02, k > 0.5 ? rgba(SEAM, 0.9) : "#ffe9b0");
+    }
     // the line itself: what the light turns on, plain at any size
     c.strokeStyle = OUT; c.lineWidth = 0.075 + lw; c.beginPath(); c.moveTo(ax, ay - up); c.lineTo(bx, by - up); c.stroke(); c.strokeStyle = grad(c, ax, ay - up, bx, by - up, metal("#ffe9ae", "#d4e2f2", k), metal("#e0ae55", "#8e9fb6", k), metal("#a8742c", "#3a4558", k)); c.lineWidth = 0.068; c.stroke(); c.strokeStyle = rgba(mix([255, 252, 232], [170, 255, 246], k), 0.9); c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(ax, ay - up - 0.014); c.lineTo(bx, by - up - 0.014); c.stroke();
     for (const [qx, qy] of [[ax, ay - up], [bx, by - up]]) { dot(c, qx, qy, 0.056 + lw * 0.6, OUT); dot(c, qx, qy, 0.05, metal("#cf9640", "#3a4558", k)); dot(c, qx - 0.013 * (1 - k), qy - 0.015 * (1 - k), 0.021, k > 0.5 ? rgba(SEAM, 0.9) : "#fff0c0"); }
@@ -841,6 +875,7 @@ export function mirror(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 /** Loose glass: the prism forks a beam, the combiner joins, the splitter fans white into its colours, the filter keeps some of them. */
 export function glassware(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const lw = line(T), t = L.t;
+  if (e.socket && !L.icon) seat(c, e.id, x, y, T, t);
   if (e.kind === "filter") {
     // a coloured lens in a bronze ring: the same from every side, as it is to the light
     const rgb = BEAM_RGB[e.color ?? "white"]; shadow(c, x, y - T * 0.02, T, 0.33, 0.34); glow(c, x + T * 0.1, y + T * 0.2, T * 0.42, rgb, 0.4);
