@@ -14,13 +14,14 @@ export const SHORTEST: Record<string, number> = {
  * Rooms with the biggest search (minutes each). The tests replay their known solutions, below; SEARCH=1 searches them
  * in full, which is needed after changing one of them or a rule of the engine: one at a time, SEARCH=1 ROOMS=4-9.
  */
-export const SLOW = ["1-8", "2-7", "2-8", "4-9", "5-5", "5-7", "5-10", "6-1", "6-3", "9-1", "9-2", "9-3", "F-1", "3-n1", "4-n1", "6-n5"];
+export const SLOW = ["1-8", "2-7", "2-8", "3-5", "4-9", "5-5", "5-7", "5-10", "6-1", "6-3", "9-1", "9-2", "9-3", "F-1", "3-n1", "4-n1", "6-n5"];
 
 /** A shortest solution of each slow room, as the solver found it and the design document prints it. */
 export const KNOWN: Record<string, string> = {
   "1-8": "NE NE NE E SW E E E E SE SE SW NW W W W SW W NE NW W W NE W W W W",
   "2-7": "E E SE SE SE SE E NW NE W W NW SW E E E E NE E NE SE E SW SE SW NW E NE E E",
   "2-8": "E SW SW E E E SW W W W W NE NW W SE NE E E W E E E",
+  "3-5": "SE E SE E W E W SW W NW SW E SE NE E NE E NE SE E E E NE NE",
   "4-9": "E SE SE SE SW SE SW E NW NW NE E SW SE NW W SE E SW SW E SW SW SW NW E E E E E NW NE NE NE NE NE NE E",
   "5-5": "W W W NW NW W NW NW E E NE SE SE E E SE E NW NE W W W NE NW NW W W W W W W",
   "5-7": "NW NW NW NW W E NE NE W W W NW W SE SE E SW SE W W W SW",

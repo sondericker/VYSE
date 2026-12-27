@@ -59,7 +59,9 @@
       ],
       "category": "public.app-category.puzzle-games",
       "icon": "build/icon.png",
-      "artifactName": "Vyse-${version}-mac.${ext}"
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "VYSE-${version}-macos-${arch}.${ext}"
     },
     "linux": {
       "target": [
