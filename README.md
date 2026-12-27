@@ -13,14 +13,14 @@ In your browser: **https://sondericker.github.io/VYSE/** (no install; after the 
 
 ## Download
 
-Windows: get `Vyse-<version>-setup.exe` from the [Releases](../../releases) page. The installer is not
+Windows: get `VYSE-<version>-windows-setup.exe` from the [Releases](../../releases) page. The installer is not
 code-signed yet, so Windows SmartScreen may warn you first: choose *More info*, then *Run anyway*.
 
 Linux PC (x64) and Raspberry Pi (arm64, 64-bit Raspberry Pi OS): get `VYSE-<version>-linux-x64.deb` or
 `VYSE-<version>-linux-arm64.deb` and install it with `sudo apt install ./VYSE-<version>-linux-<arch>.deb`
 (or double-click it). VYSE appears under Games.
 
-Version 0.6.0 is the hex-floor game: nine floors and 91 chambers, then the Apex. The notebook's Rules pages are
+Version 0.7.0 is the hex-floor game: nine floors and 92 chambers, then the Apex. The notebook's Rules pages are
 VYSE's own notes on the colours of light, which word wins, and what he has seen happen, filled in room by room.
 
 ## The design
