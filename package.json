@@ -1,6 +1,6 @@
 {
   "name": "penumra",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "VYSE: a puzzle game where the rules are made of light",
   "private": true,
   "type": "module",

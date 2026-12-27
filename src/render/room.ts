@@ -1,13 +1,13 @@
 // Draws one chamber: hex stone, darkness, the sentences of light, the things on the floor and the small life of the place.
 import { RULES } from "../core/rules";
 import { ROW, VX, VY, hexDist, hexX, hexY, stepX, stepY } from "../core/hex";
-import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, buried, clone, has, isFlat, isTall, step, tileAt } from "../core/sim";
+import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, bodyTall, buried, clone, has, isFlat, isPush, isTall, step, tileAt } from "../core/sim";
 import { SUN } from "./deeper";
 import { Color, NOUN_KIND, Q, Sign, TAKES_SIGN, isSign } from "../core/words";
 import { save } from "../save";
 import { Ambient, Geo } from "./ambient";
 import { art, drawNoun, drawSign, engrave, hexPath, relief } from "./pieces";
-import { drawEnt, drawWater, water, type Look } from "./sprites";
+import { drawEnt, drawWater, ownEyes, water, type Look } from "./sprites";
 import { drawMural } from "./scenes";
 import { Stone } from "./stone";
 import { air, cellKey } from "./air";
@@ -20,6 +20,8 @@ type RGB = [number, number, number];
 const TAU = Math.PI * 2;
 const HEX_H = 2 / Math.sqrt(3);
 const LM = 14;   // light map pixels per hex
+/** What light goes through or turns in: drawn on top of the beams that meet in it. */
+const GLASS = new Set<Ent["kind"]>(["mirror", "prism", "combiner", "splitter", "filter"]);
 /** The Apex breaking free, in seconds after the win: it tears loose, is gone off the top, the white peaks, then dark. */
 export const LAUNCH = { lift: 2.2, gone: 5.4, white: 5.9, end: 6.7 };
 const PAD = 0.6; // stone drawn past the room's edge, in hexes
@@ -659,7 +661,7 @@ export class RoomView {
     b.setTransform(1, 0, 0, 1, pad - ox, pad - oy);
     for (const e of s.ents) if (e.kind === "water" || e.kind === "floe") {
       const [x, y, v] = pos(e); if (v.alpha < 0.02) continue;
-      b.globalAlpha = v.alpha; if (e.kind === "water") water(b, e, x, y, T, { t: now, alpha: v.alpha, croc: s.ents.some((o) => !o.dead && o.kind === "croc" && o.x === e.x && o.y === e.y), ...this.ambient.look(s, e, now) }); else drawWater(b, x, y, T, now, e.id); b.globalAlpha = 1;
+      b.globalAlpha = v.alpha; if (e.kind === "water") { const L: Look = { t: now, alpha: v.alpha, croc: s.ents.some((o) => !o.dead && o.kind === "croc" && o.x === e.x && o.y === e.y), ...this.ambient.look(s, e, now) }; water(b, e, x, y, T, L); ownEyes(b, e, x, y, T, L); } else drawWater(b, x, y, T, now, e.id); b.globalAlpha = 1;
     }
     b.setTransform(1, 0, 0, 1, 0, 0);
     this.lightMap(now, win);
@@ -698,6 +700,7 @@ export class RoomView {
       const a = this.acts.get(e.id); if (a && now - a.at < 3) { L.act = a.act; L.since = now - a.at; }
       if (e.kind === "crystal") L.reads = this.wordAt.has(e.id);
       if ((e.kind === "tablet" || e.kind === "crystal") && !e.socket && !e.sealed) L.near = this.nearness(e, now);
+      if (e.kind === "scarab" && !e.sealed) L.near = this.nearness(e, now, isPush(e) && !has(e, Q.I));
       const i = e.y * s.w + e.x;
       if (s.sun?.[i]) L.sun = true;
       if (v.glide) L.slide = 1;
@@ -781,6 +784,10 @@ export class RoomView {
     // a low creature inside a grating is drawn before the bars, so it shows between them, not on top of them
     const caged = (e: Ent) => !e.dead && !isFlat(e) && e.kind !== "croc" && e.kind !== "cat" && e.kind !== "steam" && !isTall(e) && tileAt(s, e.x, e.y) === GRILLE;
     for (const e of s.ents) if (caged(e) && !rider(e)) put(e);
+    // light passes over whatever is low (a scarab, a cat), so that is drawn before the beams too. Glass is not: it bends
+    // them; nor is a cat on a grating, which crouches on top of the bars
+    const under = (e: Ent) => tileAt(s, e.x, e.y) !== GRILLE && !isFlat(e) && e.kind !== "croc" && !bodyTall(e) && !GLASS.has(e.kind);
+    for (const e of s.ents.filter(under).sort((p, q) => p.y - q.y)) if (!rider(e)) put(e);
     this.emptyLaw(c, now);
     this.shards(c, now, T);
     if (L.t >= 0) this.cracks(c, now, L);
@@ -793,7 +800,7 @@ export class RoomView {
     if (marks) this.beamMarks(c, reach);
     this.drawHalos(c, now, false);
     const standing = s.ents.filter((e) => (!isFlat(e) && e.kind !== "croc") || e.kind === "steam").sort((p, q) => (p.kind === "steam" ? 1 : 0) - (q.kind === "steam" ? 1 : 0) || p.y - q.y);
-    for (const e of standing) if (!rider(e) && !caged(e)) put(e);
+    for (const e of standing) if (!rider(e) && !caged(e) && !under(e)) put(e);
     if (L.rising) this.liftOff(c, now, L, s.ents.filter(rider).sort((p, q) => (isFlat(q) ? 1 : 0) - (isFlat(p) ? 1 : 0) || p.y - q.y), put);
     this.drawHalos(c, now, true);
     this.drawFlashes(c, now);
@@ -951,9 +958,9 @@ export class RoomView {
     for (const g of this.s.segs) if (g.src === m.src && g.half === "tip" && g.din >= 0 && g.dout < 0) { const e = this.s.ents.find((q) => !q.dead && q.x === g.x && q.y === g.y && (noun === "APEX" ? q.kind === "apex" : q.kind === "tablet" && q.word === noun)); if (e) return e; }
     return undefined;
   }
-  /** How far a loose word or crystal has stirred, 0..1: it lifts off the floor a little while someone who could push it stands beside it. */
-  private nearness(e: Ent, now: number): number {
-    const v = this.vis.get(e.id)!, by = this.s.ents.some((o) => !o.dead && o !== e && has(o, Q.I) && hexDist(o.x, o.y, e.x, e.y) === 1);
+  /** How far a loose word, crystal or scarab has stirred, 0..1: it lifts off the floor a little while someone who could push it stands beside it. */
+  private nearness(e: Ent, now: number, loose = true): number {
+    const v = this.vis.get(e.id)!, by = loose && this.s.ents.some((o) => !o.dead && o !== e && has(o, Q.I) && hexDist(o.x, o.y, e.x, e.y) === 1);
     const h = this.stir.get(e.id) ?? { k: 0, at: now }, dt = Math.min(0.1, now - h.at);
     h.k += ((by ? 1 : 0) - h.k) * Math.min(1, dt * 9); h.at = now; this.stir.set(e.id, h);
     return v.alpha < 1 ? 0 : h.k;

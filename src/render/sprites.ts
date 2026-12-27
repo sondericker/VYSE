@@ -100,7 +100,7 @@ export interface Look {
   formed?: number;  // crystal: 1..0 after its sentence formed
   speaks?: boolean; // crystal: its sentence is in force
   reads?: boolean;  // crystal: its point has found a word (undefined: not in a room, drawn whole)
-  near?: number;    // loose tablet or crystal: 0..1, someone who could push it stands beside it
+  near?: number;    // loose tablet, crystal or scarab: 0..1, someone who could push it stands beside it
   spin?: number;    // how far it still has to turn, in its own notches: 30 degrees for a mirror, 60 for the rest
   shore?: number;   // water: a bit for each of the six ways that is not water
   icon?: boolean;   // a small picture on a tablet, not the thing itself
@@ -277,11 +277,15 @@ function scarab(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     c.fillStyle = "rgba(24,12,0,0.2)";
     c.beginPath(); c.ellipse(x + T * 0.025, y + T * 0.04, T * 0.19, T * 0.19, 0, 0, TAU); c.fill();
   }
+  // someone who could push it stands beside it: it braces, up off the floor on scrabbling legs, its shadow left below
+  const near = L.icon || m ? 0 : L.near ?? 0;
+  if (near > 0.01) y -= near * T * (0.05 + 0.012 * Math.sin(L.t * 5 + e.id));
   if (you) glow(c, x, y, T * 0.46, [90, 240, 215], 0.3 + 0.08 * Math.sin(L.t * 2.4));
   c.save();
   c.translate(x, y);
   if (tall) c.scale(1.18, 1.18);
-  c.rotate(rot + (m ? Math.sin(m * TAU * 2) * 0.07 : 0));
+  c.rotate(rot + (m ? Math.sin(m * TAU * 2) * 0.07 : near * 0.08 * Math.sin(L.t * 3.1 + e.id)));
+  if (near > 0.01) c.scale(1 + 0.05 * near, 1 + 0.05 * near);
   // the light comes from the top left of the screen whichever way the beetle points
   const lx = -0.707 * Math.cos(rot) - 0.707 * Math.sin(rot), ly = 0.707 * Math.sin(rot) - 0.707 * Math.cos(rot);
   c.lineCap = "round"; c.lineJoin = "round";
@@ -290,7 +294,7 @@ function scarab(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const ay = [-0.085, 0.01, 0.1], fx = [0.265, 0.3, 0.26], fy = [-0.2, 0.035, 0.25];
   for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
     const grp = (k + (s > 0 ? 1 : 0)) % 2;
-    const sw = m ? Math.sin(m * TAU * 2 + grp * Math.PI) * 0.06 : Math.sin(L.t * 1.3 + e.id + k * 2 + s) * 0.006;
+    const sw = m ? Math.sin(m * TAU * 2 + grp * Math.PI) * 0.06 : Math.sin(L.t * 1.3 + e.id + k * 2 + s) * 0.006 + near * Math.sin(L.t * 11 + grp * Math.PI) * 0.035;
     const ax = s * T * 0.1, ayy = T * ay[k];
     let tx = s * T * fx[k], ty = T * (fy[k] + sw);
     if (k === 0 && clean > 0) { const g = s * Math.sin(L.t * 13); tx += (s * T * (0.075 + 0.02 * g) - tx) * clean; ty += (-T * (0.285 + 0.025 * g) - ty) * clean; }
@@ -373,6 +377,7 @@ function scarab(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   // eyes
   c.fillStyle = "#061c1c";
   for (const s of [-1, 1]) { c.beginPath(); c.arc(s * T * 0.068, -T * 0.2, T * 0.015, 0, TAU); c.fill(); }
+  if (you) openEyes(c, e, 0, -T * 0.2, T, L, 0.07);
   // wet highlights
   c.fillStyle = `rgba(255,255,255,${you ? 0.8 : 0.6})`;
   for (const s of [-1, 1]) {
@@ -1123,8 +1128,31 @@ function well(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 const hashPair = (p: string) => { let h = 0; for (const ch of p) h = (h * 31 + ch.charCodeAt(0)) % 360; return (170 + h) % 360; };
 
 const FLAT = new Set(["water", "stair", "floe", "plate", "gate", "door", "well", "portal", "apex", "sand", "glass", "croc"]);
-/** Where the eyes open in a thing that has none of its own, once it is I (in hexes from its middle). */
-const EYES: Partial<Record<string, [number, number]>> = { rock: [-0.03, -0.04], wood: [0, -0.06], ice: [0, 0.16], coal: [0, 0.06], brazier: [0, 0.07], sand: [0, 0.1], stone: [0, 0.26] };
+/**
+ * Where the eyes open in a thing that has none of its own, once it is I (in hexes from its middle). Everything that can
+ * be I is here but those with a face already (VYSE, statue, sleeper, cat, crocodile, walker, Eye) and the scarab, whose
+ * eyes turn with its head (scarab(), above).
+ */
+const EYES: Partial<Record<string, [number, number]>> = {
+  rock: [-0.03, -0.04], wood: [0, -0.06], ice: [0, 0.16], coal: [0, 0.06], brazier: [0, 0.07], sand: [0, 0.1], stone: [0, 0.26],
+  stair: [0, 0.02], door: [0, -0.04], gate: [0, -0.04], mirror: [0, 0], crystal: [0, 0], tablet: [0, -0.33], water: [0, 0.02], floe: [0, 0],
+  steam: [0, 0], torch: [0, 0.12], barque: [0, 0.2], apex: [0, 0], glass: [0, 0], plate: [0, 0], portal: [0, 0], well: [0, 0], shaft: [0, 0.1],
+  prism: [0, 0.05], combiner: [0, 0.05], splitter: [0, 0.05], filter: [0, 0.05],
+};
+/** The eyes of a thing that is I and has none of its own. */
+export function ownEyes(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
+  const at = EYES[e.kind]; if (at) openEyes(c, e, x + T * at[0], y + T * at[1], T, L);
+}
+/** Two eyes open at (x, y), as far as the thing has a will of its own, and look about. */
+function openEyes(c: C, e: Ent, x: number, y: number, T: number, L: Look, apart = 0.085) {
+  const w = L.will ?? (has(e, Q.I) ? 1 : 0); if (w <= 0.05) return;
+  const bl = (L.t * 0.29 + e.id * 0.31) % 1 > 0.96 ? 0.12 : 1, gx = L.gaze ? L.gaze[0] * 0.018 : Math.sin(L.t * 0.8 + e.id) * 0.016, gy = L.gaze ? L.gaze[1] * 0.014 : 0;
+  for (const s of [-1, 1]) {
+    const ex = x + T * s * apart, h = 0.056 * w * bl;
+    kit.dot(c, ex, y, T * 0.066, OUT, T * (h + 0.014)); kit.dot(c, ex, y, T * 0.05, "#fff0bc", T * h);
+    if (bl === 1 && w > 0.4) { kit.dot(c, ex + T * gx, y + T * gy, T * 0.026, "#2a1505"); kit.dot(c, ex + T * gx - T * 0.009, y + T * gy - T * 0.011, T * 0.009, "#fff"); }
+  }
+}
 
 /** Draw one object centred on (x, y); T is the width of a hex. */
 export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
@@ -1132,7 +1160,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   const flat = FLAT.has(e.kind), I = has(e, Q.I), given = (q: number) => (e.given & q) !== 0 && has(e, q);
   GA = L.alpha * (has(e, Q.CLEAR) && !flat ? 0.55 : 1);
   c.globalAlpha = GA;
-  if (e.kind === "water") { water(c, e, x, y, T, L); c.restore(); c.globalAlpha = 1; return; }
+  if (e.kind === "water") { water(c, e, x, y, T, L); ownEyes(c, e, x, y, T, L); c.restore(); c.globalAlpha = 1; return; }
   flameLean = L.icon ? 0 : leanAt(hexX(e.x, e.y) + 0.5, hexY(e.y) + 0.577, L.t);
   const S = T * 0.96, x0 = x, y0 = y;
   // under it: heat, its own light, the gold of being I
@@ -1185,16 +1213,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   } };
   if (hot && !L.icon) heated(c, x, y, T, L.t, e.id, body); else body(c);
   if (hot && !L.icon) { heatBase(c, x0, y0, T, L.t, e.id, true); shimmer(c, x0, y0, T, L.t, e.id); }
-  const w = L.will ?? (I ? 1 : 0), at = EYES[e.kind];
-  if (at && w > 0.05) {
-    // two eyes open in it, and look about
-    const bl = (L.t * 0.29 + e.id * 0.31) % 1 > 0.96 ? 0.12 : 1, gx = L.gaze ? L.gaze[0] * 0.018 : Math.sin(L.t * 0.8 + e.id) * 0.016, gy = L.gaze ? L.gaze[1] * 0.014 : 0;
-    for (const s of [-1, 1]) {
-      const ex = x + T * (at[0] + s * 0.085), ey = y + T * at[1], h = 0.056 * w * bl;
-      kit.dot(c, ex, ey, T * 0.066, OUT, T * (h + 0.014)); kit.dot(c, ex, ey, T * 0.05, "#fff0bc", T * h);
-      if (bl === 1 && w > 0.4) { kit.dot(c, ex + T * gx, ey + T * gy, T * 0.026, "#2a1505"); kit.dot(c, ex + T * gx - T * 0.009, ey + T * gy - T * 0.011, T * 0.009, "#fff"); }
-    }
-  }
+  if (!e.sealed) ownEyes(c, e, x, y, T, L);
   if (!L.icon) for (let i = 0; i < 4; i++) {
     const p = (L.t * 0.45 + i / 4 + hash(e.id + i)) % 1;
     if (I && e.kind !== "vyse") kit.dot(c, x0 + Math.cos(i * 1.9 + L.t * 0.5) * T * 0.34, y0 + T * (0.25 - p * 0.6), T * 0.013, `rgba(255,228,140,${0.85 * Math.sin(p * Math.PI)})`);
