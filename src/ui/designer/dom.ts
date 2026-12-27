@@ -83,6 +83,8 @@ function style() {
 .vd-dim { position: fixed; inset: 0; background: rgba(4,5,10,0.55); z-index: 19; }
 .vd-size { display: grid; grid-template-columns: auto auto auto; gap: 4px 10px; align-items: center; justify-content: start; }
 .vd-search { position: fixed; z-index: 18; }
+.vd-root input[type=range] { width: 100%; accent-color: #f0d48a; cursor: pointer; }
+.vd-ends { display: flex; justify-content: space-between; font-style: italic; font-size: 14px; color: rgba(226,212,184,0.6); }
 .vd-root .vd-pf { outline: 2px solid #f0d48a !important; outline-offset: 2px; box-shadow: 0 0 14px rgba(240,212,138,0.55) !important; scroll-margin: 16px 0 64px; }
 .vd-padhint { position: sticky; bottom: -24px; margin: 14px -20px -24px; padding: 8px 16px; background: rgba(6,7,14,0.97);
   border-top: 1px solid rgba(240,212,138,0.25); font: 600 11px "Cinzel", serif; letter-spacing: 0.12em; color: rgba(206,194,166,0.85); }
@@ -235,6 +237,7 @@ export function openDetails(host: Host): { refresh: () => void } {
       check("Required to open the stair", () => !!r.required, (v) => (d().required = v || undefined)),
       check("Exam", () => !!r.exam, (v) => (d().exam = v || undefined)),
       check("Map room (white sentences left standing hold on the whole floor)", () => !!r.mapRoom, (v) => (d().mapRoom = v || undefined)),
+      check("Place for the floor's law (under the room, empty while no law stands)", () => !!r.lawSlot, (v) => (d().lawSlot = v || undefined)),
     );
     body.append(el("div", { class: "vd-sub" }, "Words for the player"),
       text("Hint", () => r.hint, (v) => (d().hint = v), "hint", 2));
@@ -300,6 +303,31 @@ export function openDetails(host: Host): { refresh: () => void } {
   };
   render();
   return { refresh: () => { if (root.isConnected && !root.contains(document.activeElement)) render(); } };
+}
+
+/** What Populate was last asked for: the sliders in hundredths. */
+export interface PopulateChoice { level: number; space: number; density: number }
+/** A drawer on the right that fills the room with a simple puzzle; it stays open, so that another can be tried at once. */
+export function openPopulate(start: PopulateChoice, on: { go: (c: PopulateChoice) => void; stop: () => void; undo: () => void; done: () => void }): { say: (text: string, busy: boolean) => void } {
+  const root = el("div", { class: "vd-root vd-panel vd-scroll", style: "right: 10px; top: 10px; width: min(340px, 46vw); max-height: calc(100vh - 20px); padding: 18px 18px 20px;" });
+  const close = mount(root, () => { on.stop(); on.done(); }, false);
+  const level = el("select", {}, ...TIERS.map((t) => el("option", { value: String(t.n), selected: t.n === start.level }, `${t.n === 9 ? "Apex" : "Floor " + floorNo(t.n)} · ${t.name}`)));
+  const slider = (value: number) => el("input", { type: "range", min: 0, max: 100, step: 5, value });
+  const space = slider(start.space), density = slider(start.density);
+  const row = (label: string, f: HTMLElement) => el("div", {}, el("div", { class: "vd-sub", style: "margin: 12px 0 4px" }, label), f);
+  const ends = (a: string, b: string) => el("div", { class: "vd-ends" }, el("span", {}, a), el("span", {}, b));
+  const says = el("div", { class: "vd-note", style: "min-height: 44px; margin-top: 12px" });
+  let busy = false;
+  const run = button("Populate", () => { if (busy) on.stop(); else on.go({ level: +level.value, space: +space.value, density: +density.value }); }, "main");
+  const undo = button("Undo", () => on.undo());
+  root.append(el("div", { class: "vd-h" }, "Populate the room"), button("Close", () => close(), "small vd-x"),
+    el("div", { class: "vd-note", style: "margin: 6px 0 12px" }, "Fills the room with a simple puzzle that can be finished: a start to work from, not a finished design. It replaces everything in the room; Undo puts it back."),
+    row("Level", level),
+    row("Empty space", space), ends("more stone", "open floor"),
+    row("Density", density), ends("bare", "full of things"),
+    says, el("div", { class: "vd-row", style: "justify-content: flex-end" }, undo, run));
+  run.focus();
+  return { say: (text, b) => { busy = b; says.textContent = text; run.textContent = b ? "Stop" : "Populate again"; undo.disabled = b; } };
 }
 
 /** One carving as three choices and a place; null deletes it. */
@@ -614,8 +642,8 @@ export function sheetPad(b: string): boolean {
     s.scrollBy({ top: (b === "RB" ? 1 : -1) * s.clientHeight * 0.7 });
     return true;
   }
-  if ((b === "left" || b === "right") && tag === "INPUT" && type === "number") {
-    const n = e as HTMLInputElement, v = (parseInt(n.value) || 0) + (b === "right" ? 1 : -1);
+  if ((b === "left" || b === "right") && tag === "INPUT" && (type === "number" || type === "range")) {
+    const n = e as HTMLInputElement, v = (parseInt(n.value) || 0) + (b === "right" ? 1 : -1) * (type === "range" ? parseInt(n.step) || 1 : 1);
     const lo = n.min !== "" ? +n.min : -Infinity, hi = n.max !== "" ? +n.max : Infinity;
     n.value = String(Math.max(lo, Math.min(hi, v)));
     n.dispatchEvent(new Event("input", { bubbles: true }));

@@ -44,6 +44,10 @@ export interface Draft {
   required?: boolean;
   exam?: boolean;
   mapRoom?: boolean;
+  /** The map room's law has a place of its own under this room (Floor 9). */
+  lawSlot?: boolean;
+  /** The deeper-world rules it is built on, marked on the map in dev builds: carried along, not edited here. */
+  newRules?: string[];
   mural: string[];
   carved: string[];
   rail: [number, number][];
@@ -149,7 +153,7 @@ export function fromDef(def: LevelDef, floor: number, law: string[] = []): Draft
   const rail = (def.rail ?? "").split(/\s+/).filter(Boolean).map((p) => p.split(",").map(Number) as [number, number]);
   return {
     id: def.id, name: def.name, floor, type: def.type, hint: def.hint ?? "", discovery: def.discovery ?? "",
-    first: def.first, required: def.required, exam: def.exam, mapRoom: def.mapRoom,
+    first: def.first, required: def.required, exam: def.exam, mapRoom: def.mapRoom, lawSlot: def.lawSlot, newRules: def.newRules && [...def.newRules],
     mural: [...(def.mural ?? [])], carved: [...(def.carved ?? [])], rail, every: def.every, law: [...law],
     w, h, cells, legendOrig: { ...(def.legend ?? {}) }, origin: def.id,
   };
@@ -246,6 +250,8 @@ export function toDef(d: Draft): LevelDef {
   if (d.rail.length) def.rail = d.rail.map(([x, y]) => `${x},${y}`).join(" ");
   if (d.every !== undefined) def.every = d.every;
   if (d.mapRoom) def.mapRoom = true;
+  if (d.lawSlot) def.lawSlot = true;
+  if (d.newRules?.length) def.newRules = [...d.newRules];
   return def;
 }
 
@@ -272,6 +278,8 @@ export function toTS(def: LevelDef, indent = "  "): string {
   if (def.every !== undefined) tail.push(`every: ${def.every}`);
   if (tail.length) out.push(`${i2}${tail.join(", ")},`);
   if (def.mapRoom) out.push(`${i2}mapRoom: true,`);
+  if (def.lawSlot) out.push(`${i2}lawSlot: true,`);
+  if (def.newRules?.length) out.push(`${i2}newRules: [${def.newRules.map(q).join(", ")}],`);
   out.push(`${i1}},`);
   return out.join("\n");
 }

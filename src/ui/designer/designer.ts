@@ -20,13 +20,14 @@ import { behaviorFor } from "./behaviors";
 import { ALL_LEVELS } from "../../levels";
 import { markRoom, setSolved } from "../../save";
 import { isUpdated, updateRoom } from "../../localrooms";
-import { Host, closeSheet, downloadText, openAbout, openChoice, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPrompt, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
+import { Host, closeSheet, downloadText, openAbout, openChoice, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPopulate, openPrompt, PopulateChoice, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
 import { drawPiece, drawTile, iconOf } from "./icons";
 import {
   Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
   parseRooms, problems, resize, toDef, toFile, toTS, tryBuild,
 } from "./model";
 import { Entry, FieldId, GROUPS, PALETTE, colorsFor, fieldsFor, kindLabel } from "./palette";
+import type { PopulateSays } from "./populate.worker";
 import type { SolveSays } from "./solve.worker";
 import { PadBtn, PadReader, padName } from "./pad";
 
@@ -132,7 +133,10 @@ export class DesignerScene implements Scene, Host {
   private toastMsg: { text: string; at: number; long?: boolean } | null = null;
   private savedPath = "";
   private solving: Solving | null = null;
-  private result: (SolveRecord & { moveInputs: Input[] }) | null = null;
+  /** `found`: a way Populate came upon, not known to be the shortest. */
+  private result: (SolveRecord & { moveInputs: Input[]; found?: boolean }) | null = null;
+  private populating: Worker | null = null;
+  private popChoice: PopulateChoice | null = null;
   private replay: Replay | null = null;
   /** The last solution's replay, kept while the room is unchanged so it can be opened again. */
   private kept: Replay | null = null;
@@ -698,13 +702,46 @@ export class DesignerScene implements Scene, Host {
     worker.onerror = (e) => { if (this.solving?.worker === worker) { this.solving = null; this.toast("The solver failed: " + e.message); } };
     worker.postMessage({ def, law, max });
   }
+  /** Fill the room with a simple puzzle that can be finished (populate.ts), in one step of undo. */
+  private openPopulateSheet() {
+    if (this.replay) this.closeReplay();
+    this.stopSolve(false);
+    const stop = () => { if (!this.populating) return; this.populating.terminate(); this.populating = null; ui.say("Stopped. The room is as it was.", false); };
+    const go = (choice: PopulateChoice) => {
+      this.popChoice = choice;
+      let worker: Worker;
+      try { worker = new Worker(new URL("./populate.worker.ts", import.meta.url), { type: "module" }); }
+      catch (e) { ui.say("It could not start: " + (e as Error).message, false); return; }
+      this.populating = worker;
+      const end = (text: string) => { worker.terminate(); if (this.populating === worker) this.populating = null; ui.say(text, false); };
+      const { w, h } = this.d;
+      this.toastMsg = null;
+      ui.say("Building…", true);
+      worker.onmessage = (e: MessageEvent<PopulateSays>) => {
+        const m = e.data;
+        if (this.populating !== worker) return;
+        if (m.t === "progress") { ui.say(`Building… ${m.tried} tried${m.found ? `, ${m.found} can be finished` : ""}`, true); return; }
+        if (m.t === "error") { end("It stopped: " + m.message); return; }
+        if (this.d.w !== w || this.d.h !== h) { end("The room's size changed meanwhile. Populate it again."); return; }
+        this.fhex = null; this.focusItem = -1; this.sel = null;
+        this.edit((d) => { d.cells = m.draft.cells; d.carved = m.draft.carved; d.rail = []; d.law = []; d.every = undefined; d.legendOrig = undefined; });
+        const def = this.playDef();
+        this.finishSolve(def, [], true, m.moves, 0, false, !m.shortest);
+        this.closeReplay();   // the answer is kept, not shown: Step through it opens it
+        end(m.shortest ? `Done. It can be finished in ${m.moves.length} moves.` : `Done. It can be finished: a way in ${m.moves.length} moves was found, perhaps not the shortest.`);
+      };
+      worker.onerror = (e) => { if (this.populating === worker) end("It failed: " + e.message); };
+      worker.postMessage({ w, h, level: choice.level, space: choice.space / 100, density: choice.density / 100, seed: Math.floor(Math.random() * 2 ** 32) });
+    };
+    const ui = openPopulate(this.popChoice ?? { level: this.d.floor, space: 70, density: 40 }, { go, stop, undo: () => this.undo(), done: () => this.sheetClosed() });
+  }
   private stopSolve(say = true) {
     if (!this.solving) return;
     this.solving.worker.terminate();
     this.solving = null;
     if (say) this.toast("Search cancelled.");
   }
-  private finishSolve(def: LevelDef, law: string[], solved: boolean, moves: Input[], states: number, capped: boolean) {
+  private finishSolve(def: LevelDef, law: string[], solved: boolean, moves: Input[], states: number, capped: boolean, found = false) {
     let richness: number | null = null;
     if (solved) {
       // every step's state, kept: stepping back shows exactly what was, light and all
@@ -716,10 +753,10 @@ export class DesignerScene implements Scene, Host {
     }
     this.result = {
       solvable: solved ? true : capped ? null : false, moves: solved ? moves.length : null, moveList: moves.map(moveName),
-      states, richness, capped, at: new Date().toISOString(), moveInputs: moves,
+      states, richness, capped, at: new Date().toISOString(), moveInputs: moves, found,
     };
-    const { moveInputs: _drop, ...rec } = this.result;
-    this.d.solve = rec;
+    const { moveInputs: _drop, found: _way, ...rec } = this.result;
+    if (!found) this.d.solve = rec;   // the file keeps only a shortest way
     this.dirty = true;
     this.persistSoon();
     audio.sfx(solved ? "win" : "back");
@@ -908,6 +945,7 @@ export class DesignerScene implements Scene, Host {
       case "KeyP": case "KeyN": this.play(); break;
       case "KeyS": case "Examine": this.solve(); break;
       case "KeyD": if (!pad) this.openDetailsSheet(); break;
+      case "KeyG": if (!pad) this.openPopulateSheet(); break;
       case "KeyH": case "F1": this.help = true; break;
       case "Slash": if (shift) this.help = true; else this.searchUi?.input.focus(); break;
       case "BracketLeft": case "PageUp": this.cyclePalette(-1); break;
@@ -1059,7 +1097,7 @@ export class DesignerScene implements Scene, Host {
     d.cells[this.newH - 2][2].items.push({ kind: "vyse", dir: 0 });
     d.cells[1][this.newW - 3].items.push({ kind: "stair", dir: 0 });
     this.load(d, null);
-    this.toast(this.padOn ? `A new room. ${padName("A")} paints, ${padName("X")} erases, ${padName("LB")} ${padName("RB")} choose the brush; ${padName("MENU")} → Help shows every button.` : "A new room. Paint with the left button, erase with the right; H shows every key.");
+    this.toast(this.padOn ? `A new room. ${padName("MENU")} → Populate fills it for you. ${padName("A")} paints, ${padName("X")} erases, ${padName("LB")} ${padName("RB")} choose the brush; ${padName("MENU")} → Help shows every button.` : "A new room. Paint with the left button, erase with the right, or press G to have it populated. H shows every key.");
   }
 
   // ------------------------------------------------------------ drawing helpers
@@ -1374,6 +1412,7 @@ export class DesignerScene implements Scene, Host {
     add("Save", () => this.save(false), { gap: true, note: this.file ? this.file.split(/[\\/]/).pop() : "a new puzzle file" });
     add("Save as…", () => this.save(true));
     add("Details…", () => this.openDetailsSheet(), { note: "name, hint, carvings, size" });
+    add("Populate…", () => this.openPopulateSheet(), { note: "fill the room with a simple puzzle" });
     add("What it does…", () => this.aboutHere(), { note: "the brush and the hex in focus" });
     add("What every piece does…", () => this.aboutAll(), { note: "every piece, tile, sign and tool" });
     add("Undo", () => this.undo(), { gap: true, dim: !this.undoStack.length, note: padName("VIEW") });
@@ -1759,8 +1798,8 @@ export class DesignerScene implements Scene, Host {
     const u = app.u, r = this.result!, bw = Math.min(room.w - u * 20, u * 640), bh = u * 92, x = room.x + (room.w - bw) / 2, y = room.y + room.h - bh - u * 6;
     panel(c, x, y, bw, bh, u);
     if (r.solvable) {
-      this.label(c, `SOLVED IN ${r.moves} MOVES`, x + u * 24, y + u * 28, rgba(GOLD, 0.98), 13);
-      this.text(c, `${fmt(r.states)} positions searched  ·  richness ${r.richness}${(r.moves ?? 0) < 12 ? "  ·  under 12 moves: likely too easy" : ""}`, x + u * 24, y + u * 60, 16, (r.moves ?? 0) < 12 ? "#f6dca8" : undefined);
+      this.label(c, r.found ? `A WAY THROUGH IN ${r.moves} MOVES` : `SOLVED IN ${r.moves} MOVES`, x + u * 24, y + u * 28, rgba(GOLD, 0.98), 13);
+      this.text(c, `${r.found ? "Perhaps not the shortest: Solve looks for that" : r.states ? `${fmt(r.states)} positions searched` : "The shortest way"}  ·  richness ${r.richness}${(r.moves ?? 0) < 12 ? "  ·  under 12 moves: likely too easy" : ""}`, x + u * 24, y + u * 60, 16, (r.moves ?? 0) < 12 ? "#f6dca8" : undefined);
       if (this.kept) this.btn(c, "STEP THROUGH IT", x + bw - u * 300, y + u * 14, () => this.openReplay(), { tip: "Back to the solution, move by move" });
     } else if (r.solvable === false) {
       this.label(c, "NO SOLUTION EXISTS", x + u * 24, y + u * 28, "#ff9a80", 13);
@@ -1849,6 +1888,7 @@ export class DesignerScene implements Scene, Host {
     right("SAVE AS", () => this.save(true), { tip: "Save to a new puzzle file (Ctrl+Shift+S)" });
     right("SAVE", () => this.save(false), { tip: (this.file ? `Save to ${this.file}` : "Save as a new puzzle file") + " (Ctrl+S)" });
     right("OPEN", () => this.openFile(), { tip: "Open a puzzle file (Ctrl+O)" });
+    right("POPULATE", () => this.openPopulateSheet(), { tip: "Fill the room with a simple puzzle for a floor you choose (G)" });
     right("DETAILS", () => this.openDetailsSheet(), { tip: "Name, hint, notes, carvings, flags, size, the sun boat's pace (D)" });
     right("ROOMS", () => this.backToRooms(), { tip: "New room, open a room, your drafts (Esc)" });
     c.font = `italic 500 ${u * 15}px ${FONT_TEXT}`; c.fillStyle = "rgba(127,217,204,0.9)"; c.textAlign = "left"; c.textBaseline = "middle";
@@ -2239,7 +2279,7 @@ export class DesignerScene implements Scene, Host {
       ["Choosing hexes", [["B  ·  V", "Paint tool  ·  select tool (drag a box)"], ["Ctrl+C  ·  Ctrl+X", "Copy  ·  cut the box"], ["Ctrl+V", "Paste: click where its corner goes"], ["F", "Fill the box with the brush"], ["Delete", "Clear the box, or the chosen piece"], ["Ctrl+A", "Choose the whole room"]]],
       ["Moving things", [["Drag a piece", "Carry it to another hex"], ["Drag from the palette", "Put it down where you let go"], ["Rules under the room", "Click them to edit the carvings (D)"], ["Faint hexes", "Spare stone the game trims away"]]],
     ], [
-      ["The room", [["Arrows, Enter", "Move the cursor, paint there"], ["Q  ·  E", "Art preview: the floor below / above"], ["D", "Details: name, hint, notes, carvings, size"], ["Ctrl+Z  ·  Ctrl+Y", "Undo  ·  redo"], ["Ctrl+S", "Save the puzzle file (Shift: save as)"], ["Ctrl+O", "Open a puzzle file (or drop one on the window)"], ["Ctrl+E", "Copy as TypeScript"], ["Esc", "Back to the list of rooms"]]],
+      ["The room", [["Arrows, Enter", "Move the cursor, paint there"], ["Q  ·  E", "Art preview: the floor below / above"], ["D", "Details: name, hint, notes, carvings, size"], ["G", "Populate: fill it with a simple puzzle"], ["Ctrl+Z  ·  Ctrl+Y", "Undo  ·  redo"], ["Ctrl+S", "Save the puzzle file (Shift: save as)"], ["Ctrl+O", "Open a puzzle file (or drop one on the window)"], ["Ctrl+E", "Copy as TypeScript"], ["Esc", "Back to the list of rooms"]]],
       ["Testing", [["P", "Play the room (Esc there, then Back to the designer)"], ["S  ·  Ctrl+Enter", "Solve: find the shortest way"], ["◀ ▶  ·  LB RB", "Step back and on through the solution"], ["Space  ·  A", "Play / pause the solution"], ["Home  ·  End", "Start / end of the solution"], ["Controller", "Open this help from a controller for its page"]]],
     ]];
     cols.forEach((col, ci) => {
