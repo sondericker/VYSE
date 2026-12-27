@@ -50,7 +50,7 @@ export function drawTile(c: CanvasRenderingContext2D, tile: Tile, x: number, y: 
 /** A piece, centred on (x, y), a hex T across. */
 export function drawPiece(c: CanvasRenderingContext2D, p: Piece, x: number, y: number, T: number, now = 0, alpha = 1) {
   c.save();
-  drawEnt(c, entOf(p), x, y, T, { t: now, alpha, open: 0, still: 0, icon: false, shore: p.kind === "water" ? 0 : undefined });
+  drawEnt(c, entOf(p), x, y, T, { t: now, alpha, open: p.kind === "stair" ? 1 : 0, still: 0, icon: false, shore: p.kind === "water" ? 0 : undefined });
   c.restore();
 }
 

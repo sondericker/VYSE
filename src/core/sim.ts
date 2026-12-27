@@ -136,6 +136,8 @@ export function bodyTall(e: Ent): boolean {
 export function isTall(e: Ent): boolean {
   return e.kind === "tablet" || (bodyTall(e) && !has(e, Q.CLEAR));
 }
+/** Built in or held fast: being I does not make it walk (nor, on screen, open its eyes). */
+export const isRooted = (e: Ent) => !!e.socket || e.kind === "gate" || e.kind === "door" || e.kind === "eye" || e.kind === "apex";
 export function isSolid(e: Ent): boolean {
   return has(e, Q.STOP) || !!e.closed;
 }
@@ -762,7 +764,7 @@ function act(s: State, input: Dir, ev: Event[], moved: Map<Ent, Dir>): void {
   for (const e of movers) {
     if (e.dead) continue;
     if (e.kind === "sleeper" && !sleeperMoves(s, e)) continue;   // the sleepers are slow
-    if (e.socket || e.kind === "gate" || e.kind === "door" || e.kind === "eye" || e.kind === "apex") continue;   // built in or held fast: a name cannot walk it out
+    if (isRooted(e)) continue;   // a name cannot walk it out
     // standing in turning light, he comes out of it one notch round from the way he meant to go
     const dir = turn(input, (has(e, Q.TURN) ? 1 : 0) - (has(e, Q.UNTURN) ? 1 : 0));
     if (faces(e)) e.dir = dir;

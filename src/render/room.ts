@@ -228,6 +228,11 @@ export function paintedInlay(q: Clause, T: number, blank: boolean): HTMLCanvasEl
 }
 
 
+/** The eye takes green for far brighter than red at the same strength, so green light is drawn with less of it. */
+const gain = (color: string) => (color === "green" ? 0.55 : 1);
+/** Whether the way is clear: a door or gate not shut, a stair that is UP (no chain across it). */
+const isOpen = (e: Ent) => (e.kind === "stair" ? has(e, Q.UP) : !e.closed);
+
 export class RoomView {
   T = 64; ox = 0; oy = 0;
   /** The view has moved in: only part of the room shows. */
@@ -289,7 +294,7 @@ export class RoomView {
     this.pal = palette(alien);
     this.seed = hashText(id);
     this.ambient = new Ambient(s, this.seed, alien);
-    for (const e of s.ents) this.vis.set(e.id, { x: hexX(e.x, e.y), y: hexY(e.y), vx: 0, vy: 0, alpha: 1, open: e.closed ? 0 : 1, bump: 0, bdir: 0 });
+    for (const e of s.ents) this.vis.set(e.id, { x: hexX(e.x, e.y), y: hexY(e.y), vx: 0, vy: 0, alpha: 1, open: isOpen(e) ? 1 : 0, bump: 0, bdir: 0 });
   }
 
   setState(s: State) { this.s = s; }
@@ -645,7 +650,7 @@ export class RoomView {
       if (Math.abs(tx - v.x) < 0.003 && Math.abs(v.vx) < 0.05) { v.x = tx; v.vx = 0; }
       if (Math.abs(ty - v.y) < 0.003 && Math.abs(v.vy) < 0.05) { v.y = ty; v.vy = 0; }
       v.alpha += ((e.dead ? 0 : 1) - v.alpha) * Math.min(1, dt * 9);
-      v.open += ((e.closed ? 0 : 1) - v.open) * Math.min(1, dt * 8);
+      v.open += ((isOpen(e) ? 1 : 0) - v.open) * Math.min(1, dt * 8);
       v.bump = Math.max(0, v.bump - dt * 7);
     }
     const pos = (e: Ent): [number, number, Vis] => {
@@ -692,7 +697,7 @@ export class RoomView {
 
     // ---- low things, light, then what stands in the light
     const lit = this.tabletsLit();
-    const look = (e: Ent, v: Vis) => {
+    const look = (e: Ent, v: Vis): Look => {
       const d = Math.hypot(hexX(e.x, e.y) - v.x, hexY(e.y) - v.y);
       const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && !isFlat(o));
       const broke = e.kind === "stair" && this.winAt >= 0 && e.x === this.winX && e.y === this.winY ? now - this.winAt : undefined;
@@ -700,6 +705,10 @@ export class RoomView {
       // the deeper world: what it has just done, and what the light and the cold are doing to it
       const a = this.acts.get(e.id); if (a && now - a.at < 3) { L.act = a.act; L.since = now - a.at; }
       if (e.kind === "crystal") L.reads = this.wordAt.has(e.id);
+      if (e.kind === "ice" && d < 0.5) {
+        const o = s.ents.find((q) => !q.dead && q.x === e.x && q.y === e.y && (q.kind === "plate" || q.kind === "portal" || q.kind === "stair" || q.kind === "door" || q.kind === "gate"));
+        if (o) L.through = [o, look(o, this.vis.get(o.id)!)];
+      }
       if ((e.kind === "tablet" || e.kind === "crystal") && !e.socket && !e.sealed) L.near = this.nearness(e, now);
       if (e.kind === "scarab" && !e.sealed) L.near = this.nearness(e, now, isPush(e) && !has(e, Q.I));
       if (GLASS.has(e.kind)) { L.near = this.nearness(e, now, isPush(e), has(e, Q.PUSH) ? undefined : e.rail); L.track = e.rail !== undefined; }
@@ -782,7 +791,9 @@ export class RoomView {
     const put = (e: Ent) => { const [x, y, v] = pos(e); if (e.sealed && !this.isLaw(e)) { this.quietly(c, e, x, y, T, (k, qx, qy) => drawEnt(k, e, qx, qy, T, { ...look(e, v), t: 0, lit: undefined })); return; } if (v.alpha > 0.02) { if (isFlat(e) || e.kind === "croc" || !(ride(e, x, y, v.alpha) || wade(e, x, y, v.alpha))) drawEnt(c, e, x, y, T, look(e, v)); this.streaks(c, e, x, y, v, now); } };
     // the Apex breaking free: once it rises, the flower and whoever stands on it are drawn last, lifted
     const L = this.launch(now), rider = (e: Ent) => L.rising && (e.kind === "apex" || art.apex.has(e.x + "," + e.y));
-    for (const e of s.ents) if ((isFlat(e) || e.kind === "croc") && e.kind !== "water" && e.kind !== "steam" && !rider(e)) put(e);
+    // (a door or gate last: shut, it lies over whatever shares its hex)
+    const across = (e: Ent) => e.kind === "door" || e.kind === "gate";
+    for (const over of [false, true]) for (const e of s.ents) if (across(e) === over && (isFlat(e) || e.kind === "croc") && e.kind !== "water" && e.kind !== "steam" && !rider(e)) put(e);
     // a low creature inside a grating is drawn before the bars, so it shows between them, not on top of them
     const caged = (e: Ent) => !e.dead && !isFlat(e) && e.kind !== "croc" && e.kind !== "cat" && e.kind !== "steam" && !isTall(e) && tileAt(s, e.x, e.y) === GRILLE;
     for (const e of s.ents) if (caged(e) && !rider(e)) put(e);
@@ -1004,7 +1015,7 @@ export class RoomView {
       if (this.s.ents.some((e) => e.id === m.src && e.sealed)) continue;   // the room's own rules wear no ring
       const [hx, hy] = this.haloAt(h, now), x = this.ox + (hx + 0.5) * T, y = this.oy + (hy + HEX_H / 2) * T + T * 0.24;
       const a = m.formed ? 1 : 0.32, p = 0.8 + 0.2 * Math.sin(now * 3.4), rgb = BEAM_RGB[m.color];
-      for (const [w, al] of [[0.14, 0.25], [0.05, 0.95]]) { c.strokeStyle = rgba(rgb.map((v) => Math.min(255, v + 60)) as RGB, al * a * p); c.lineWidth = T * w; c.beginPath(); c.ellipse(x, y, T * 0.42, T * 0.17, 0, front ? 0 : Math.PI, front ? Math.PI : TAU); c.stroke(); }
+      for (const [w, al] of [[0.14, 0.25], [0.05, 0.95]]) { c.strokeStyle = rgba(rgb.map((v) => Math.min(255, v + 60 * gain(m.color))) as RGB, al * a * p * (0.4 + 0.6 * gain(m.color))); c.lineWidth = T * w; c.beginPath(); c.ellipse(x, y, T * 0.42, T * 0.17, 0, front ? 0 : Math.PI, front ? Math.PI : TAU); c.stroke(); }
       if (front) for (let k = 0; k < 3; k++) { const q = now * 1.6 + (k * TAU) / 3; if (Math.sin(q) < 0) continue; c.fillStyle = `rgba(255,255,255,${0.9 * a})`; c.beginPath(); c.arc(x + Math.cos(q) * T * 0.42, y + Math.sin(q) * T * 0.17, T * 0.025, 0, TAU); c.fill(); }
     }
     c.restore();
@@ -1080,7 +1091,7 @@ export class RoomView {
       if (q.half === "night" || quiet.has(q.src)) continue;
       const [x0, y0, xm, ym, x1, y1] = this.line(q, LM, o, o);
       const day = this.sunny(q);
-      c.strokeStyle = day ? rgba(SUN, 0.22) : rgba(BEAM_RGB[q.color], q.formed ? (q.half === "tip" ? 0.2 : 0.12) : q.half === "tip" && !this.wordAt.has(q.src) ? 0.012 : 0.07); c.lineWidth = LM * (day ? 1.5 : q.half === "tip" ? 1.3 : 0.9);
+      c.strokeStyle = day ? rgba(SUN, 0.22) : rgba(BEAM_RGB[q.color], gain(q.color) * (q.formed ? (q.half === "tip" ? 0.2 : 0.12) : q.half === "tip" && !this.wordAt.has(q.src) ? 0.012 : 0.07)); c.lineWidth = LM * (day ? 1.5 : q.half === "tip" ? 1.3 : 0.9);
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(xm, ym); c.lineTo(x1, y1); c.stroke();
     }
     for (const e of s.ents) {
@@ -1146,7 +1157,7 @@ export class RoomView {
       // and the light splashes on the face it hits
       const col = q.half === "fire" ? [255, 150, 60] as RGB : this.sunny(q) ? SUN : q.half === "plain" ? [255, 236, 190] as RGB : BEAM_RGB[q.color];
       const fx = cx - dx * T * 0.28, fy = cy - dy * T * 0.28, r = T * (0.3 + 0.03 * Math.sin(now * 9 + q.src));
-      const hg = c.createRadialGradient(fx, fy, 0, fx, fy, r); hg.addColorStop(0, rgba(col, 0.55 * kindle)); hg.addColorStop(1, rgba(col, 0));
+      const hg = c.createRadialGradient(fx, fy, 0, fx, fy, r); hg.addColorStop(0, rgba(col, 0.55 * kindle * gain(q.color))); hg.addColorStop(1, rgba(col, 0));
       c.globalCompositeOperation = "lighter"; c.fillStyle = hg; c.beginPath(); c.arc(fx, fy, r, 0, TAU); c.fill();
       c.restore();
     }
@@ -1211,8 +1222,9 @@ export class RoomView {
         c.globalCompositeOperation = "source-over"; c.strokeStyle = rgba(col, 0.2 * a * Math.min(1, (this.alien - 0.6) * 8)); c.lineWidth = T * band * 0.85; path(); c.stroke();
         c.globalCompositeOperation = "lighter";
       }
-      c.strokeStyle = rgba(col, 0.1 * a); c.lineWidth = T * (band + 0.2); path(); c.stroke();
-      c.strokeStyle = rgba(col, (tip ? 0.24 : 0.2) * a); c.lineWidth = T * band; path(); c.stroke();
+      const g = plain || fire ? 1 : gain(q.color);
+      c.strokeStyle = rgba(col, 0.1 * a * g); c.lineWidth = T * (band + 0.2); path(); c.stroke();
+      c.strokeStyle = rgba(col, (tip ? 0.24 : 0.2) * a * g); c.lineWidth = T * band; path(); c.stroke();
       if (seeks) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = (q.half === "base" ? 1 : -1) * now * T * 0.2; }
       this.texture(c, q, [x0, y0, xm, ym, x1, y1], col, a, now, tip ? 0.1 : 0.055, path);
       c.setLineDash([]);
@@ -1223,7 +1235,7 @@ export class RoomView {
         for (let m = 0; m < 2 && tot > 1; m++) {
           let u = (now * 0.8 + m * 0.5 + q.src * 0.3) % 1; if (q.half === "tip") u = 1 - u;
           const d = u * tot, w = d < len[0] ? [x0 + ((xm - x0) * d) / (len[0] || 1), y0 + ((ym - y0) * d) / (len[0] || 1)] : [xm + ((x1 - xm) * (d - len[0])) / (len[1] || 1), ym + ((y1 - ym) * (d - len[0])) / (len[1] || 1)];
-          c.fillStyle = `rgba(255,255,255,${0.85 * a})`; c.beginPath(); c.arc(w[0], w[1], T * (q.formed ? 0.032 : 0.02), 0, TAU); c.fill();
+          c.fillStyle = `rgba(255,255,255,${0.85 * a * g})`; c.beginPath(); c.arc(w[0], w[1], T * (q.formed ? 0.032 : 0.02), 0, TAU); c.fill();
         }
       }
     }
@@ -1314,11 +1326,17 @@ export class RoomView {
   /** The core line, in its colour's own texture, so that no two verbs need telling apart by hue. */
   private texture(c: C, q: Seg, p: number[], col: RGB, a: number, now: number, w: number, path: () => void) {
     const T = this.T, on = q.formed;
+    if (q.color === "green" && q.half !== "plain" && q.half !== "fire") {
+      // laid on, not added: added over a lit floor green burns out to a yellowish white
+      c.globalCompositeOperation = "source-over"; c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 14)) as RGB, 0.82 * a); c.lineWidth = T * w * 0.9;
+      if (on) for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; for (let d = T * 0.0625; d < L; d += T * 0.125) { c.beginPath(); c.arc(ax + ((bx - ax) * d) / L, ay + ((by - ay) * d) / L, T * w * 0.75, 0, TAU); c.fill(); } }
+      else { path(); c.stroke(); }
+      c.globalCompositeOperation = "lighter"; return;
+    }
     c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 50)) as RGB, 0.95 * a); c.lineWidth = T * w;
     const along = (step: number, f: (x: number, y: number, ux: number, uy: number) => void) => { for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; for (let d = step / 2; d < L; d += step) f(ax + ux * d, ay + uy * d, ux, uy); } };
     if (!on || q.half === "plain" || q.color === "red" || q.color === "fire" || q.color === "clear") { path(); c.stroke(); if (on) { c.strokeStyle = `rgba(255,255,255,${0.7 * a})`; c.lineWidth = Math.max(1, T * w * 0.3); path(); c.stroke(); } return; }
-    if (q.color === "green") along(T * 0.125, (x, y) => { c.beginPath(); c.arc(x, y, T * w * 0.75, 0, TAU); c.fill(); });
-    else if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "base" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
+    if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "base" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
     else if (q.color === "magenta") { c.lineWidth = T * w * 1.7; path(); c.stroke(); c.globalCompositeOperation = "source-over"; c.strokeStyle = "rgba(40,6,34,0.85)"; c.lineWidth = T * w * 0.75; path(); c.stroke(); c.globalCompositeOperation = "lighter"; }
     else if (q.color === "yellow") { c.setLineDash([T * 0.166, T * 0.0835]); path(); c.stroke(); c.setLineDash([]); }
     else if (q.color === "cyan") { c.lineWidth = T * w * 0.7; for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; c.beginPath(); for (let k = 0; k <= 10; k++) { const d = (k / 10) * L, o = Math.sin((k / 10) * TAU) * T * w * 0.9; c[k ? "lineTo" : "moveTo"](ax + ux * d - uy * o, ay + uy * d + ux * o); } c.stroke(); } }

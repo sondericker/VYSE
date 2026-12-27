@@ -287,9 +287,31 @@ export function spark(c: C, x: number, y: number, T: number, k: number, seed: nu
 
 // ---------------------------------------------------------------------------------------- stair
 
-/** A flight of steps cut through the floor and going up, away from us, into light when it is UP. */
+/** What closes a stair that is not UP, in a hex 1 wide: a bronze chain hung across the steps with a round "closed" sign
+ *  on it. `open` 0 across the way .. 1 let go and fallen. */
+function stairChain(c: C, open: number, T: number, t: number) {
+  const lw = line(T), k = ringK(), edge = k > 0.5 ? "#06080d" : OUT, n = 15, X = 0.385, sag = (u: number) => 0.075 - 0.13 * u * u, S = 0.3;
+  c.save(); c.globalAlpha *= 1 - open; c.translate(0, open * 0.3);
+  // links seen flat and edge on by turns, between two rings on the kerb
+  for (const pass of [0, 1]) for (let i = 0; i < n; i++) {
+    const u = (i / (n - 1)) * 2 - 1;
+    c.save(); c.translate(u * X, sag(u)); c.rotate(Math.atan2(-0.26 * u, X));
+    c.strokeStyle = pass ? metal("#f1cb78", "#c3d0e0", k) : edge; c.lineWidth = pass ? 0.019 : 0.045;
+    c.beginPath(); if (i % 2) { c.moveTo(-0.026, 0); c.lineTo(0.026, 0); } else c.ellipse(0, 0, 0.031, 0.021, 0, 0, TAU); c.stroke(); c.restore();
+  }
+  for (const u of [-1, 1]) { dot(c, u * X, sag(1), 0.04, edge); dot(c, u * X, sag(1), 0.027, metal("#f1cb78", "#c3d0e0", k)); }
+  // the sign hangs clear of the steps, over the plain side of the flight, and stirs a little: red, with the pale bar of a way that is closed
+  c.translate(S * X, sag(S)); c.rotate(0.05 * Math.sin(t * 1.3)); c.translate(0, 0.14); c.scale(0.92, 0.92);
+  dot(c, 0.014, 0.022, 0.158, "rgba(10,5,0,0.5)"); dot(c, 0, 0, 0.155 + lw * 0.2, edge);
+  c.fillStyle = grad(c, 0, -0.14, 0, 0.14, "#d85a3c", "#ab3624", "#7a2416"); c.beginPath(); c.arc(0, 0, 0.138, 0, TAU); c.fill();
+  c.strokeStyle = "rgba(246,226,186,0.85)"; c.lineWidth = 0.013; c.beginPath(); c.arc(0, 0, 0.119, 0, TAU); c.stroke();
+  c.fillStyle = "#f6e8c8"; rr(c, -0.084, -0.027, 0.168, 0.054, 0.009); c.fill();
+  c.restore();
+}
+
+/** A flight of steps in a shaft in the floor, climbing to the right: into light when it is UP, closed by a chain when it is not. */
 export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const up = has(e, Q.UP), lw = line(T), pu = 0.5 + 0.5 * Math.sin(L.t * 1.7), n = 5;
+  const up = has(e, Q.UP), lw = line(T), pu = 0.5 + 0.5 * Math.sin(L.t * 1.7), n = 4;
   if (up) glow(c, x, y - T * 0.1, T * 0.85, [255, 216, 120], 0.34 + 0.08 * pu);
   unit(c, x, y, T, 1, () => {
     // a kerb of dressed stone, then the dark of the shaft
@@ -298,27 +320,34 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     if (k > 0) { c.strokeStyle = rgba(SEAM, k * (up ? 0.7 + 0.2 * pu : 0.45)); c.lineWidth = lw * 0.55; c.stroke(D(HEX(0.85))); }
     const well = D(HEX(0.76)); c.fillStyle = "#130b05"; c.fill(well);
     c.save(); c.clip(well);
-    if (up) { c.fillStyle = grad(c, 0, -0.46, 0, 0.1, "#fffbe6", "#ffdc86", "#a8641e"); c.fillRect(-0.5, -0.5, 1, 0.6); }
-    for (let i = n - 1; i >= 0; i--) {
-      // from the far step to the near one, each lower, wider and further from the light
-      const k = i / (n - 1), w = lerp(0.42, 0.25, k), ty = lerp(0.3, -0.27, k), h = lerp(0.155, 0.1, k), tr = lerp(0.07, 0.04, k), b = up ? 0.3 + 0.7 * k : 0.55 - 0.22 * k;
-      const tone = (v: number) => rgba((up ? [255, 214, 132] : [196, 176, 138]).map((q) => Math.round(Math.min(255, q * v))) as RGB, 1);
-      c.fillStyle = tone(b * 0.5); c.fillRect(-w, ty, w * 2, h + 0.02);
-      c.fillStyle = tone(b * 1.02 + 0.06); c.beginPath(); c.moveTo(-w, ty + 0.004); c.lineTo(-w + 0.03, ty - tr); c.lineTo(w - 0.03, ty - tr); c.lineTo(w, ty + 0.004); c.fill();
-      c.fillStyle = up ? "rgba(255,252,230,0.85)" : "rgba(255,244,214,0.38)"; c.fillRect(-w, ty - 0.004, w * 2, Math.max(1 / T, 0.013));
+    if (up) { const g = c.createRadialGradient(0.2, -0.36, 0.02, 0.2, -0.36, 0.75); g.addColorStop(0, "#fffbe6"); g.addColorStop(0.3, "#ffe49a"); g.addColorStop(0.62, "#b87526"); g.addColorStop(1, "#3a1e06"); c.fillStyle = g; c.fillRect(-0.5, -0.6, 1, 1.2); }
+    // seen from the side and a little above: each step has its lit tread, its riser, and its end in the cut side of the flight
+    const W = 0.165, H = 0.128, X0 = -0.27, Y0 = 0.31, bx = -0.1, by = -0.105, out = k > 0.5 ? "#06080d" : OUT;
+    const tone = (v: number) => rgba((up ? [255, 214, 132] : k > 0.5 ? [150, 166, 190] : [206, 186, 148]).map((q) => Math.round(Math.min(255, q * v))) as RGB, 1);
+    const face = (pts: number[], fill: string) => { c.beginPath(); for (let i = 0; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.fillStyle = fill; c.fill(); c.stroke(); };
+    c.strokeStyle = out; c.lineWidth = lw * 0.6; c.lineJoin = "round";
+    for (let i = 0; i < n; i++) {
+      const a = X0 + i * W, z = i === n - 1 ? 0.6 : a + W, y1 = Y0 - i * H, y0 = y1 - H, hi = i / (n - 1);
+      face([a, y1, a, y0, a + bx, y0 + by, a + bx, y1 + by], tone(up ? 0.6 + 0.15 * hi : 0.6));
+      face([a, y0, z, y0, z + bx, y0 + by, a + bx, y0 + by], tone(up ? 1.05 + 0.2 * hi : 1.14));
       // worn in the middle by a great many feet, none of them his
-      c.fillStyle = "rgba(20,10,0,0.16)"; c.beginPath(); c.ellipse(0.01, ty + 0.004, w * 0.4, 0.014, 0, 0, Math.PI); c.fill();
+      c.fillStyle = "rgba(20,10,0,0.13)"; c.beginPath(); c.ellipse(a + W / 2 + bx / 2, y0 + by / 2, W * 0.36, 0.02, 0, 0, TAU); c.fill();
     }
-    // the side walls keep the edges dark
-    c.fillStyle = grad(c, -0.4, 0, 0.4, 0, "rgba(10,5,0,0.72)", "rgba(10,5,0,0)", "rgba(10,5,0,0)", "rgba(10,5,0,0)", "rgba(10,5,0,0.55)"); c.fillRect(-0.5, -0.5, 1, 1.1);
+    c.beginPath(); c.moveTo(X0, 0.7); for (let i = 0; i < n; i++) { c.lineTo(X0 + i * W, Y0 - i * H - H); c.lineTo(i === n - 1 ? 0.6 : X0 + i * W + W, Y0 - i * H - H); } c.lineTo(0.6, 0.7); c.closePath();
+    c.fillStyle = grad(c, 0.2, -0.2, 0, 0.42, tone(up ? 0.46 : 0.36), tone(0.2)); c.fill(); c.lineWidth = lw * 0.8; c.stroke();
+    // the edge of every tread catches the light
+    c.strokeStyle = up ? "rgba(255,252,230,0.9)" : "rgba(255,246,220,0.5)"; c.lineWidth = Math.max(1 / T, 0.013);
+    for (let i = 0; i < n; i++) { const a = X0 + i * W, q = Y0 - i * H - H + 0.008; c.beginPath(); c.moveTo(a + 0.012, q); c.lineTo(i === n - 1 ? 0.5 : a + W - 0.004, q); c.stroke(); }
     if (up) {
       // light comes down the steps in bars
       c.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 3; i++) { const a = 0.13 + 0.09 * Math.sin(L.t * (0.7 + i * 0.23) + i * 2), o = (i - 1) * 0.16 + Math.sin(L.t * 0.3 + i) * 0.03; c.fillStyle = grad(c, 0, -0.42, 0, 0.36, `rgba(255,236,170,${a * 2})`, "rgba(255,220,130,0)"); c.beginPath(); c.moveTo(o * 0.5 - 0.03, -0.45); c.lineTo(o * 0.5 + 0.04, -0.45); c.lineTo(o * 1.6 + 0.12, 0.42); c.lineTo(o * 1.6 - 0.07, 0.42); c.fill(); }
+      for (let i = 0; i < 3; i++) { const a = 0.1 + 0.07 * Math.sin(L.t * (0.7 + i * 0.23) + i * 2), o = i * 0.14 + Math.sin(L.t * 0.3 + i) * 0.03; c.fillStyle = grad(c, 0.3, -0.42, -0.25, 0.3, `rgba(255,236,170,${a * 2})`, "rgba(255,220,130,0)"); c.beginPath(); c.moveTo(0.16 + o * 0.4, -0.5); c.lineTo(0.22 + o * 0.4, -0.5); c.lineTo(-0.28 + o * 1.7, 0.42); c.lineTo(-0.42 + o * 1.7, 0.42); c.fill(); }
       c.globalCompositeOperation = "source-over";
     }
     c.restore();
     c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(well); c.strokeStyle = "rgba(255,250,226,0.6)"; c.lineWidth = lw * 0.5; c.stroke(D("M-.445 .23V-.256L0 -.514L.445 -.256"));
+    const open = Math.max(0, Math.min(1, L.open ?? (up ? 1 : 0)));
+    if (open < 0.99 && !has(e, Q.STOP)) stairChain(c, open, T, L.t);
     if (has(e, Q.STOP)) {
       // told to stop, the way is barred: the steps stay in plain sight, in shadow, behind a hexagonal plaque of red ochre
       // with a raised hand on it, the old sign for "go no further"; if the stair is still UP, its light leaks round it
@@ -329,10 +358,10 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       c.restore();
       if (q <= 1.1) {
         c.save();
-        c.translate(0, -0.02);
+        c.translate(0.1, 0.17);
         if (br !== undefined && q <= 0) c.translate(Math.sin(br * 90) * 0.012, 0);   // the push: it shudders on its pegs
         if (q > 0) { c.globalAlpha *= Math.max(0, 1 - Math.max(0, q - 0.5) / 0.6); c.translate(0.15 * q, -0.5 * q + 3 * q * q); c.rotate(2.2 * q); }
-        const R = 0.3, hex = new Path2D();
+        const R = 0.21, hex = new Path2D();
         for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; hex[i ? "lineTo" : "moveTo"](Math.cos(a) * R, Math.sin(a) * R); }
         hex.closePath();
         c.fillStyle = "rgba(10,5,0,0.5)"; c.save(); c.translate(0.02, 0.035); c.fill(hex); c.restore();
@@ -654,7 +683,7 @@ export function drawNoun(c: C, noun: string, x: number, y: number, size: number,
   const kind = NOUN_KIND[noun] ?? (noun.toLowerCase() as Kind);
   const e: Ent = { id: 7, kind, x: 0, y: 0, dir: kind === "mirror" ? 1 : 0, color: kind === "crystal" ? "red" : kind === "torch" ? "white" : undefined, word: undefined, props: kind === "vyse" ? Q.I : kind === "stair" ? Q.UP : kind === "coal" ? Q.HOT : 0, neg: 0, given: 0, closed: kind === "door", burning: kind === "brazier" };
   if (kind === "tablet") { face(c, "I", x, y, size * 1.05, t, { flat: true }); return; }
-  c.save(); drawer?.(c, e, x, y, size, { t, alpha: c.globalAlpha, open: 0, still: 0, icon: true }); c.restore();
+  c.save(); drawer?.(c, e, x, y, size, { t, alpha: c.globalAlpha, open: kind === "stair" ? 1 : 0, still: 0, icon: true }); c.restore();
 }
 
 /**

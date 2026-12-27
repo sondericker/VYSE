@@ -163,7 +163,7 @@ function plain(e: Ent): Ent {
 }
 /** Draw one of his things, as it looks in the world. */
 function drawItem(c: C, e: Ent, x: number, y: number, T: number, now: number, icon: boolean) {
-  c.save(); drawEnt(c, plain(e), x, y, T, { t: now, alpha: c.globalAlpha, open: 0, still: 0, icon, dry: true, shore: e.kind === "water" ? 0 : undefined }); c.restore();
+  c.save(); drawEnt(c, plain(e), x, y, T, { t: now, alpha: c.globalAlpha, open: e.kind === "stair" ? 1 : 0, still: 0, icon, dry: true, shore: e.kind === "water" ? 0 : undefined }); c.restore();
 }
 
 export class Notebook {

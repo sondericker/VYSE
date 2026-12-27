@@ -87,7 +87,7 @@ function lookOf(e: Ent, s: State, t: number, blank: boolean): Look {
   for (const g of s.segs) if (g.formed && g.din >= 0 && g.dout < 0 && g.x === e.x && g.y === e.y) lit = g.color;
   const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y);
   // a crocodile in the hand is drawn out of its water, basking
-  return { t, alpha: 1, blank, lit, open: e.closed ? 0 : 1, held, will: has(e, Q.I) ? 1 : 0, still: 10, dry: e.kind === "croc" };
+  return { t, alpha: 1, blank, lit, open: e.closed || (e.kind === "stair" && !has(e, Q.UP)) ? 0 : 1, held, will: has(e, Q.I) ? 1 : 0, still: 10, dry: e.kind === "croc" };
 }
 
 /**

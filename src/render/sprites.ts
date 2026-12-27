@@ -1,6 +1,6 @@
 // Every object is drawn with code: no image files, so the art stays crisp at any size.
 // House rules: dark brown outline (OUT) of one weight, light from the top left, soft contact shadows.
-import { Ent, has } from "../core/sim";
+import { Ent, has, isRooted } from "../core/sim";
 import { Color, Q } from "../core/words";
 import { apex, barque, crystal, eye, glassware, hexPath, kit, mirror, plinth as facing, setDrawer, sleeper, spark, stair, stoneBlock, tablet, torch, vyse, walker } from "./pieces";
 import { FONT_MONO, rgba } from "./theme";
@@ -79,7 +79,8 @@ export interface Look {
   alpha: number;
   lit?: Color;      // tablet: the colour of the sentence reading it
   blank?: boolean;  // tablet: the VYSE cartouche before he has worked out his own name
-  open?: number;    // door: 0 shut .. 1 open
+  open?: number;    // door, stair: 0 shut .. 1 open
+  through?: [Ent, Look];   // ice: what it stands on (a plate, a ring, a stair), seen through it
   moving?: number;  // 0..1 how far through a step, for the little hop
   held?: boolean;   // plate: something rests on it
   broke?: number;   // stair: seconds since it was won on, its stop plaque falling away
@@ -909,6 +910,13 @@ function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       c.restore();
     }
   });
+  if (L.through && !L.icon) {
+    // ice hides nothing: what it stands on shows in it, a little small and pale
+    const was = GA;
+    c.save(); c.beginPath(); for (const [px, py] of [[0, -0.5], [0.4, -0.29], [0.4, 0.225], [0, 0.455], [-0.4, 0.225], [-0.4, -0.29]]) c.lineTo(x + px * T, y + py * T); c.closePath(); c.clip();
+    drawEnt(c, L.through[0], x, y + T * 0.02, T * 0.7, { ...L.through[1], alpha: L.alpha * 0.58, through: undefined });
+    c.restore(); GA = was; c.globalAlpha = GA;
+  }
   const tw = Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6); glint(c, x - T * 0.26, y - T * 0.3, T * 0.12 * tw, 0.95 * tw);
   // its breath: cold air is heavy, so it spills off the block and creeps out over the floor at its foot, thinning as
   // it goes (never further than its own hex)
@@ -1136,8 +1144,8 @@ const FLAT = new Set(["water", "stair", "floe", "plate", "gate", "door", "well",
  */
 const EYES: Partial<Record<string, [number, number]>> = {
   rock: [-0.03, -0.04], wood: [0, -0.06], ice: [0, 0.16], coal: [0, 0.06], brazier: [0, 0.07], sand: [0, 0.1], stone: [0, 0.26],
-  stair: [0, 0.02], door: [0, -0.04], gate: [0, -0.04], mirror: [0, 0], crystal: [0, 0], tablet: [0, -0.33], water: [0, 0.02], floe: [0, 0],
-  steam: [0, 0], torch: [0, 0.12], barque: [0, 0.2], apex: [0, 0], glass: [0, 0], plate: [0, 0], portal: [0, 0], well: [0, 0], shaft: [0, 0.1],
+  stair: [0.12, 0.0], mirror: [0, 0], crystal: [0, 0], tablet: [0, -0.33], water: [0, 0.02], floe: [0, 0],
+  steam: [0, 0], torch: [0, 0.12], barque: [0, 0.2], glass: [0, 0], plate: [0, 0], portal: [0, 0], well: [0, 0], shaft: [0, 0.1],
   prism: [0, 0.05], combiner: [0, 0.05], splitter: [0, 0.05], filter: [0, 0.05],
 };
 /** Glass that someone beside it could push: one on a rail runs to and fro a little along it, one on a pivot swings, a loose one lifts and rocks. */
@@ -1158,6 +1166,7 @@ export function ownEyes(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
 }
 /** Two eyes open at (x, y), as far as the thing has a will of its own, and look about. */
 function openEyes(c: C, e: Ent, x: number, y: number, T: number, L: Look, apart = 0.085) {
+  if (isRooted(e)) return;   // what can never walk has no eyes to look where it is going
   const w = L.will ?? (has(e, Q.I) ? 1 : 0); if (w <= 0.05) return;
   const bl = (L.t * 0.29 + e.id * 0.31) % 1 > 0.96 ? 0.12 : 1, gx = L.gaze ? L.gaze[0] * 0.018 : Math.sin(L.t * 0.8 + e.id) * 0.016, gy = L.gaze ? L.gaze[1] * 0.014 : 0;
   for (const s of [-1, 1]) {
