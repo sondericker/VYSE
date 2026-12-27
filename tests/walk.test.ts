@@ -2,7 +2,8 @@
 import { describe, expect, test as it } from "vitest";
 import { LevelDef, buildState } from "../src/core/level";
 import { hexX, hexY, ROW } from "../src/core/hex";
-import { State, clone, stateKey, step } from "../src/core/sim";
+import { State, clone, has, stateKey, step, tileAt } from "../src/core/sim";
+import { Q } from "../src/core/words";
 import { ALL_LEVELS } from "../src/levels";
 import { hexAtPoint, lawSig, leader, planWalk, wayTo } from "../src/ui/walk";
 
@@ -137,6 +138,34 @@ describe("the walk planner", () => {
       }
     }
   }, 60000);   // up to 40 ms of planning for every hex of eight rooms
+  it("sends VYSE, not the stair, when both are I (the stair comes first in the room), and the stair walks along", () => {
+    const s = room(["###########", "#.>.#.....#", "#...#.....#", "#...#@....#", "###########"], ["STAIR IS I"]);
+    const at = (q: State, k: string) => q.ents.find((e) => e.kind === k)!, st = at(s, "stair"), was = [st.x, st.y];
+    expect(s.ents.indexOf(st)).toBeLessThan(s.ents.indexOf(at(s, "vyse")));
+    expect(leader(s)!.kind).toBe("vyse");
+    let moved = false;
+    for (let y = 1; y <= 3; y++) for (let x = 5; x <= 9; x++) {
+      if (x === 5 && y === 3) continue;
+      const p = planWalk(s, x, y)!;
+      expect(p.reached).toBe(true);
+      const end = play(clone(s), p.steps);
+      expect(at(end, "vyse")).toMatchObject({ x, y });
+      if (at(end, "stair").x !== was[0] || at(end, "stair").y !== was[1]) moved = true;
+    }
+    expect(moved).toBe(true);
+  });
+  it("in The High Landing, once the stair is I, a click still takes VYSE to any hex he can walk to", () => {
+    const s = real("1-7"), w = s.ents.find((e) => e.kind === "tablet" && e.word === "STAIR")!;
+    w.x = 4; w.y = 1; step(s, "wait");   // the word in the I light, as in the video that showed the fault
+    const v = s.ents.find((e) => e.kind === "vyse")!, st = s.ents.find((e) => e.kind === "stair")!;
+    expect(has(st, Q.I)).toBe(true);
+    for (let y = 2; y <= 6; y++) for (let x = 1; x <= 5; x++) {
+      if (tileAt(s, x, y) !== 1 || (x === v.x && y === v.y)) continue;
+      const p = planWalk(s, x, y);
+      expect([x, y, p?.reached]).toEqual([x, y, true]);
+      expect(play(clone(s), p!.steps).ents.find((e) => e.kind === "vyse")).toMatchObject({ x, y });
+    }
+  });
   it("is nothing when he is already there", () => {
     const s = room(["#####", "#@..#", "#####"]);
     expect(planWalk(s, 1, 1)).toBeNull();

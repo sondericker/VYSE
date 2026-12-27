@@ -167,7 +167,7 @@ export class PlayScene implements Scene {
   private askLater = 0;
 
   focus(): [number, number] | null {
-    const i = this.s.ents.find((e) => !e.dead && has(e, Q.I));
+    const i = leader(this.s);
     return i && this.view.T > 1 ? [this.view.cx(i.x, i.y), this.view.cy(i.y)] : null;
   }
   enter() {
@@ -270,7 +270,7 @@ export class PlayScene implements Scene {
   typing(e: KeyboardEvent) { return this.book instanceof Notebook && this.book.typing(e); }
   /** Examine the hex he is facing. */
   private examineAhead() {
-    const i = this.s.ents.find((e) => !e.dead && has(e, Q.I));
+    const i = leader(this.s);
     if (!i) return;
     this.examineAt(stepX(i.x, i.y, this.facing), stepY(i.y, this.facing));
   }
@@ -363,7 +363,7 @@ export class PlayScene implements Scene {
   /** No hex lies straight above another, so up and down zigzag: the slants alternate row by row and he keeps to one column.
    *  If the slant in turn is walled, he takes the other. */
   private lean(right: Dir, left: Dir): Dir {
-    const i = this.s.ents.find((e) => !e.dead && has(e, Q.I)), odd = !!i && (i.y & 1) === 1, a = odd ? left : right, b = odd ? right : left;
+    const i = leader(this.s), odd = !!i && (i.y & 1) === 1, a = odd ? left : right, b = odd ? right : left;
     const open = (d: Dir) => !!i && tileAt(this.s, stepX(i.x, i.y, d), stepY(i.y, d)) === 1;
     return !open(a) && open(b) ? b : a;
   }
@@ -509,7 +509,7 @@ export class PlayScene implements Scene {
     if (this.glassUp) this.glass.draw(c, fresh ? "KeyN" : undefined, now);
     if (fresh && !touch) { const b = this.buttons[3]; c.fillStyle = "#ff8a5a"; c.beginPath(); c.arc(b.x + b.r * 0.75, b.y - b.r * 0.75, u * (5 + Math.sin(now * 4)), 0, 6.283); c.fill(); }
     // ---- the scribe, if he has been asked for: after ten minutes, a ring on the hex to try next
-    const me = s.ents.find((e) => !e.dead && has(e, Q.I));
+    const me = leader(s);
     if (save.scribe && !s.won && me && this.nudge !== undefined && this.nudge !== "wait" && now - this.startAt > 600) {
       c.strokeStyle = rgba(GOLD, 0.35 + 0.25 * Math.sin(now * 2)); c.lineWidth = u * 2.5; c.beginPath();
       c.arc(this.view.cx(stepX(me.x, me.y, this.nudge), stepY(me.y, this.nudge)), this.view.cy(stepY(me.y, this.nudge)), this.view.T * 0.36, 0, 6.283); c.stroke();

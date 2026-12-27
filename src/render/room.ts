@@ -1,7 +1,7 @@
 // Draws one chamber: hex stone, darkness, the sentences of light, the things on the floor and the small life of the place.
 import { RULES } from "../core/rules";
 import { ROW, VX, VY, hexDist, hexX, hexY, stepX, stepY } from "../core/hex";
-import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, bodyTall, buried, clone, has, isFlat, isPush, isTall, step, tileAt } from "../core/sim";
+import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, bodyTall, buried, clone, has, isFlat, isPush, isTall, leader, step, tileAt } from "../core/sim";
 import { SUN } from "./deeper";
 import { Color, NOUN_KIND, Q, Sign, TAKES_SIGN, isSign } from "../core/words";
 import { save } from "../save";
@@ -447,7 +447,7 @@ export class RoomView {
     this.close = this.T < least;
     if (!this.close) { this.cam = null; return; }
     this.T = Math.round(least);
-    const me = this.s.ents.find((e) => !e.dead && has(e, Q.I)), W = cols * this.T, H = rows * this.T;
+    const me = leader(this.s), W = cols * this.T, H = rows * this.T;
     const aim = (size: number, box: number, at: number) => (size <= box ? (box - size) / 2 : Math.max(box - size, Math.min(0, box / 2 - at)));
     const tx = x + aim(W, w, me ? (hexX(me.x, me.y) + 0.5) * this.T : W / 2), ty = y + aim(H, h, me ? (hexY(me.y) + 0.58) * this.T : H / 2);
     const k = this.cam ? Math.min(1, dt * 6) : 1, [px, py] = this.cam ?? [tx, ty];

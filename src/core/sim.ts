@@ -138,6 +138,12 @@ export function isTall(e: Ent): boolean {
 }
 /** Built in or held fast: being I does not make it walk (nor, on screen, open its eyes). */
 export const isRooted = (e: Ent) => !!e.socket || e.kind === "gate" || e.kind === "door" || e.kind === "eye" || e.kind === "apex";
+/** Whom a click sends, the W and S keys lean by and the view follows: VYSE while he is I, else the first thing that is I and can walk. Everything else that is I
+ *  takes the same steps along with him, as it does with the keys. */
+export function leader(s: State): Ent | undefined {
+  const all = s.ents.filter((e) => !e.dead && has(e, Q.I));
+  return all.find((e) => e.kind === "vyse") ?? all.find((e) => !isRooted(e)) ?? all[0];
+}
 export function isSolid(e: Ent): boolean {
   return has(e, Q.STOP) || !!e.closed;
 }

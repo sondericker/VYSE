@@ -1,15 +1,14 @@
 // Click or tap a hex to walk there: the route is found by playing the room forward on copies, one real beat at a time,
 // so doors that open and shut, walkers, crocodiles and the barque are all where the engine says they will be.
 import { Dir, ROW, hexDist } from "../core/hex";
-import { Ent, Event, Input, State, clone, has, stateKey, step } from "../core/sim";
+import { Ent, Event, Input, State, clone, has, leader, stateKey, step } from "../core/sim";
 import { Q } from "../core/words";
 
 /** One beat of a walk: what to press, and how the room must stand after it. */
 export interface WalkStep { input: Input; key: string }
 export interface WalkPlan { steps: WalkStep[]; reached: boolean }
 
-/** What leads: the first thing that is I (the one the camera follows). */
-export const leader = (s: State): Ent | undefined => s.ents.find((e) => !e.dead && has(e, Q.I));
+export { leader };
 
 /** The sentences in force, as one string: if it changes, the law changed. */
 export function lawSig(s: State): string {
@@ -21,7 +20,7 @@ export function lawSig(s: State): string {
 const pushed = (ev: Event[]) => ev.some((e) => e.t === "move" && e.pushed);
 
 /** Is the step from `s` with `input` a quiet walking beat for the thing `id`? Returns the new state, or null.
- *  It must not push, must not kill or unname him, and must not change the law or win, unless `last` (the step onto
+ *  It must not push, must not kill or unname him, must not kill anything else that is I and walks along, and must not change the law or win, unless `last` (the step onto
  *  the hex asked for), where a change of law or a win is allowed. A move that bumps (no turn passes) is null too. */
 export function walkBeat(s: State, input: Input, id: number, tx: number, ty: number, sig: string): { s: State; at: boolean } | null {
   const c = clone(s), k0 = input === "wait" ? "" : stateKey(s);
@@ -29,6 +28,7 @@ export function walkBeat(s: State, input: Input, id: number, tx: number, ty: num
   if (input !== "wait" && stateKey(c) === k0 && !c.won) return null;
   const m = c.ents.find((e) => e.id === id), was = s.ents.find((e) => e.id === id);
   if (!m || m.dead || !has(m, Q.I) || pushed(ev)) return null;
+  if (s.ents.some((e, i) => !e.dead && has(e, Q.I) && c.ents[i]?.id === e.id && c.ents[i].dead)) return null;
   // a step into something shut that only passes a turn is a wait, and is planned as one
   if (input !== "wait" && was && m.x === was.x && m.y === was.y) return null;
   const at = m.x === tx && m.y === ty;
