@@ -421,7 +421,6 @@ export class Menu {
   private boxes: { y0: number; y1: number }[] = [];
   private glow: number[] = [];
   private markY = NaN;
-  private markW = 0;
   private pressed = -1;
   private pressAt = -9;
   private clock = 0;

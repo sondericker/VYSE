@@ -25,7 +25,7 @@ export const TIERS: Tier[] = [
   { n: 1, name: "The Antechamber", blurb: "Painted halls, offering tables, statues", alien: 0.1, need: 6, rooms: FLOOR1 },
   { n: 2, name: "Hall of Bronze Mirrors", blurb: "Polished bronze, endless reflections", alien: 0.15, need: 7, rooms: FLOOR2 },
   { n: 3, name: "The Nile Galleries", blurb: "Indoor river channels, papyrus, reed boats", alien: 0.25, need: 7, rooms: FLOOR3 },
-  { n: 4, name: "The Barque of Ra", blurb: "Night-sky ceilings, the sun's boat on a rail", alien: 0.4, need: 11, rooms: FLOOR4 },
+  { n: 4, name: "The Barque of Ra", blurb: "Night-sky ceilings, the sun's boat on a rail", alien: 0.4, need: 7, rooms: FLOOR4 },
   { n: 5, name: "The Crystal Sanctum", blurb: "Quartz pillars, hieroglyphs turning into circuit traces", alien: 0.55, need: 5, rooms: FLOOR5 },
   { n: 6, name: "Hall of the Sleepers", blurb: "Sarcophagi, linen, a cold blue haze", alien: 0.7, need: 5, rooms: FLOOR6 },
   { n: 7, name: "The Shadow Engine", blurb: "Cracked veneer over machinery that is breathing", alien: 0.85, need: 6, rooms: FLOOR7 },
@@ -58,12 +58,14 @@ export function tierOpen(n: number, solved: Solved): boolean {
  * light gives names (1-4, 1-5, 1-n2, 1-6), and a player stuck on one can go on with the other.
  */
 const AFTER: Record<string, string[]> = {
-  "1-n1": ["1-2"], "1-3": ["1-n1"], "1-4": ["1-2"], "1-5": ["1-4"], "1-n2": ["1-5"], "1-6": ["1-n2"], "1-7": ["1-5"],
+  "1-n1": ["1-2"], "1-3": ["1-n1"], "1-4": ["1-2"], "1-5": ["1-4"], "1-n2": ["1-5"], "1-6": ["1-n2"], "1-7": ["1-5"], "1-8": ["1-7"],
   "2-2": ["2-1"], "2-3": ["2-1"], "2-4": ["2-2"], "2-5": ["2-3"], "2-6": ["2-5"], "2-7": ["2-2"],
   "3-5": ["3-4"], "3-6": ["3-4"], "3-8": ["3-4"],
 };
 /** Exams that wait for a number of their floor's rooms. */
 const EXAM_AFTER: Record<string, number> = { "1-8": 5, "2-8": 5 };
+/** From Floor 4 up a hall opens in the order its doors stand in, which is the order its ideas are met in: this many unsolved doors at a time. */
+const DOORS = 3, IN_ORDER = (n: number) => n >= 3;
 export function roomOpen(id: string, solved: Solved): boolean {
   if (id in solved || gates.open) return true;
   const t = tierOf(id);
@@ -71,6 +73,7 @@ export function roomOpen(id: string, solved: Solved): boolean {
   const first = t.rooms.find((r) => r.first);
   // (a floor already begun stays begun: 2-n1 was put in front of 2-1 later, and must not shut a player out)
   if (first && first.id !== id && !t.rooms.some((r) => r.id in solved)) return false;
+  if (IN_ORDER(t.n)) return t.rooms.filter((r) => !(r.id in solved)).slice(0, DOORS).some((r) => r.id === id);
   if (t.rooms.filter((r) => r.id in solved).length < (EXAM_AFTER[id] ?? 0)) return false;
   return (AFTER[id] ?? []).every((q) => q in solved);
 }

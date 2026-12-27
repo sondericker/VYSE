@@ -485,6 +485,8 @@ const table: Table = {
   "Your name is not where you are.": "君の名は、君のいる場所にはない。",
   "The Envoy": "使者",
   "It always turns the shorter way.": "それは常に近い方へ回る。",
+  "The Dyer": "染め物師",
+  "Ask it again in another light.": "別の光で、もう一度尋ねよ。",
   "The Loom": "機織り",
   "Light has more to say than you hear.": "光は、聞こえる以上のことを語っている。",
   "The Crystal Heart": "水晶の心臓",

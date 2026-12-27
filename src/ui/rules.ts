@@ -10,7 +10,7 @@ import { FONT_DISPLAY, FONT_TEXT } from "../render/theme";
 import { save } from "../save";
 import { C, wrapLines } from "./common";
 import { t, tk, upper, lang } from "../i18n";
-import { BECOMES_NOTE, CLASHES, COLOURS, EFFECTS, HOW_A_BEAM_READS, ORDER_HEAD, RuleRow, SENTENCES, STACK, STEP, STEP_HEAD } from "./rules-data";
+import { BECOMES_NOTE, CLASHES, COLOURS, EFFECTS, HOW_A_BEAM_READS, ORDER_HEAD, RuleRow, SENTENCES, STACK, STEP } from "./rules-data";
 import { devNotebook, isDevBuild } from "../devmode";
 
 const INK = "#33210d", inkA = (a: number) => `rgba(60,38,14,${a})`;
@@ -62,7 +62,6 @@ function noteLines(c: C, u: number, text: string, w: number, lead = 0): string[]
   return wrapLines(c, text, w, w - lead);
 }
 const ICON = 30, SEP = 13;
-const iconsWidth = (icons: string[]) => icons.reduce((a, s) => a + (s === "+" || s === "=" ? SEP + 6 : ICON + 2), 0) + (icons.length > 1 && !icons.includes("+") ? (icons.length - 1) * SEP : 0);
 /** The column a row's pictures take (the same for every row of a style, so the notes line up). */
 const COL: Record<string, number> = { colour: 46, sentence: 112, effect: 132, clash: 0 };
 function verbLead(r: RuleRow) { return r.color ? upper(t(VERB[r.color])) : r.title ? t(r.title) : ""; }

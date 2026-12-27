@@ -767,11 +767,11 @@ export class Stone {
       const k = 6 + Math.floor(R() * 4);
       c.lineCap = "round"; c.strokeStyle = css(teal, 0.45 * q); c.lineWidth = Math.max(1, T * 0.014); c.beginPath(); sign(c, k, cx, uy, T * 0.1); c.stroke();
       this.feats.push({ k: "inlay", x: cx / T, y: uy / T, w: 0.1, h: 1, ph: R(), g: k });
-    } else if (pick < 0.62 + 0.2 * smooth(0.5, 0.9, a)) {
+    } else if (pick < 0.62 + 0.26 * smooth(0.5, 0.85, a)) {
       // a seam that opens like an eye, now and then
-      c.strokeStyle = "#070a10"; c.lineWidth = T * 0.03; c.lineCap = "round"; c.beginPath(); c.moveTo(cx - T * 0.2, uy); c.quadraticCurveTo(cx, uy + T * 0.04, cx + T * 0.2, uy); c.stroke();
-      this.feats.push({ k: "lid", x: cx / T, y: uy / T, w: 0.2, h: 0, ph: R() });
-    } else if (pick < 0.62 + 0.36 * smooth(0.65, 0.95, a)) {
+      c.strokeStyle = "#070a10"; c.lineWidth = T * 0.03; c.lineCap = "round"; c.beginPath(); c.moveTo(cx - T * 0.27, uy); c.quadraticCurveTo(cx, uy + T * 0.04, cx + T * 0.27, uy); c.stroke();
+      this.feats.push({ k: "lid", x: cx / T, y: uy / T, w: 0.27, h: 0, ph: R() });
+    } else if (pick < 0.62 + 0.38 * smooth(0.65, 0.95, a)) {
       // a skin over something that breathes
       this.feats.push({ k: "breath", x: cx / T, y: uy / T, w: 0.3, h: 0, ph: R() });
     } else if (a > 0.9 && R() < 0.5) for (let k = 0; k < 5; k++) { const b = R() * TAU, r = Math.sqrt(R()) * T * 0.3; this.feats.push({ k: "star", x: (cx + Math.cos(b) * r) / T, y: (uy + Math.sin(b) * r * 0.8) / T, w: 0.014 + R() * 0.014, h: 1, ph: R(), g: 1 }); }
@@ -949,7 +949,7 @@ export class Stone {
   }
 
   /** Drawn over the lit stone every frame: nothing here is large, and nothing draws the eye for long. */
-  life(c: C, ox: number, oy: number, T: number, now: number, dt: number, dim: number) {
+  life(c: C, ox: number, oy: number, T: number, now: number, dt: number, dim: number, him?: [number, number]) {
     const a = this.alien, glow = this.glow, teal = hex(TEAL), wet = this.wet;
     const feats = wet ? this.feats.filter((f) => { if (f.side || f.top) return true; const y = Math.round((f.y - HALF) / ROW); return !wet(Math.round(f.x - 0.5 - (y & 1 ? 0.5 : 0)), y); }) : this.feats;
     c.save(); c.lineCap = "round"; c.lineJoin = "round";
@@ -1091,14 +1091,21 @@ export class Stone {
     for (const f of feats) {
       const X = ox + f.x * T, Y = oy + f.y * T;
       if (f.k === "lid") {
-        // the seam opens, something looks left and right, and it is a seam again
-        const u = (now * 0.055 + f.ph) % 1, o = u < 0.2 ? smooth(0, 0.03, u) * (1 - smooth(0.17, 0.2, u)) * (Math.abs(u - 0.09) < 0.004 ? 0.1 : 1) : 0; if (o < 0.02) continue;
-        const w = f.w * T, h = T * 0.11 * o, look = Math.sin(u * 60) > 0.2 ? 0.35 : Math.sin(u * 60) < -0.4 ? -0.35 : 0;
+        // the seam opens, something watches VYSE go by, and it is a seam again. Come too near and it shuts
+        const u = (now * 0.05 + f.ph) % 1, far = him ? Math.hypot(him[0] - f.x, him[1] - f.y) : 9;
+        const awake = u < 0.55 ? smooth(0, 0.03, u) * (1 - smooth(0.51, 0.55, u)) : 0, bl = (now * 0.31 + f.ph * 7) % 1 < 0.035 ? 0.08 : 1;
+        const o = awake * bl * smooth(0.95, 1.5, far); if (o < 0.02) continue;
+        const w = f.w * T, h = T * 0.12 * o, slow = Math.sin(now * 0.7 + f.ph * 30) * 0.12;
+        const gx = him ? ((him[0] - f.x) / Math.max(1.2, far)) * 0.42 : slow * 3, gy = him ? ((him[1] - f.y) / Math.max(1.2, far)) * 0.04 * T * o : 0;
+        const amber = f.ph > 0.8, iris = amber ? ["#fff3c8", "#f0a63c", "rgba(120,60,10,0)"] : ["#d8fff8", "#43e0cd", "rgba(20,90,90,0)"];
         const eye = () => { c.beginPath(); c.moveTo(X - w, Y); c.quadraticCurveTo(X, Y - h * 1.7, X + w, Y); c.quadraticCurveTo(X, Y + h * 1.7, X - w, Y); };
         c.save(); eye(); c.fillStyle = "#04161a"; c.fill(); c.clip();
-        const ix = X + look * w, g = c.createRadialGradient(ix, Y, 0, ix, Y, T * 0.1); g.addColorStop(0, "#d8fff8"); g.addColorStop(0.35, "#43e0cd"); g.addColorStop(1, "rgba(20,90,90,0)");
-        c.fillStyle = g; c.beginPath(); c.arc(ix, Y, T * 0.1, 0, TAU); c.fill(); c.fillStyle = "#04161a"; c.beginPath(); c.ellipse(ix, Y, T * 0.014, T * 0.055, 0, 0, TAU); c.fill(); c.restore();
-        c.strokeStyle = `rgba(120,245,228,${0.7 * o})`; c.lineWidth = Math.max(1, T * 0.012); eye(); c.stroke();
+        const ix = X + (gx + slow * 0.3) * w, iy = Y + gy, r = T * 0.125, g = c.createRadialGradient(ix, iy, 0, ix, iy, r); g.addColorStop(0, iris[0]); g.addColorStop(0.38, iris[1]); g.addColorStop(1, iris[2]);
+        c.fillStyle = g; c.beginPath(); c.arc(ix, iy, r, 0, TAU); c.fill();
+        // the slit widens as he comes closer
+        c.fillStyle = "#04161a"; c.beginPath(); c.ellipse(ix, iy, T * (0.012 + 0.022 * (1 - smooth(1.5, 5, far))), T * 0.07, 0, 0, TAU); c.fill();
+        c.fillStyle = "rgba(255,255,255,0.8)"; c.beginPath(); c.arc(ix - T * 0.03, iy - T * 0.035, T * 0.011, 0, TAU); c.fill(); c.restore();
+        c.strokeStyle = amber ? `rgba(255,196,110,${0.75 * o})` : `rgba(120,245,228,${0.75 * o})`; c.lineWidth = Math.max(1, T * 0.014); eye(); c.stroke();
       } else if (f.k === "gear") {
         // under the floor: a wheel that turns, slowly, in the breath of the machine
         const b = Stone.breath(now - f.x * 0.06), p = f.pts!, r = f.w * T, n = 10, rot = now * 0.25 * (f.g ?? 1) + f.ph * TAU;

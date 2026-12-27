@@ -6,7 +6,7 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { TIERS } from "../levels";
 import { BEAM, FONT_DISPLAY, FONT_TEXT, rgba, rng } from "../render/theme";
-import { C, Scene, clamp01, ease, easeOut, fillFit, fit, goldFill, makeCanvas, spaced, vignette } from "./common";
+import { C, Scene, clamp01, ease, easeOut, fit, goldFill, makeCanvas, spaced, vignette } from "./common";
 import { t as tl, upper } from "../i18n";
 import { PlayScene } from "./play";
 import { crystal, face, spark } from "../render/pieces";

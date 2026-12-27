@@ -11,7 +11,7 @@ import { wedgeArt } from "./mapart";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, mixHex, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
 import { arrows, first } from "../input";
-import { C, Menu, Scene, menuSpot, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, spacedLeft, vignette } from "./common";
+import { C, Menu, Scene, menuSpot, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, spaced, spacedLeft, vignette } from "./common";
 import { andList, t, tk, upper } from "../i18n";
 import { Notebook, bookParam } from "./notebook";
 import { PlayScene } from "./play";
@@ -279,7 +279,24 @@ export class MapScene implements Scene {
   }
 
   hover(x: number, y: number) { this.menu?.hover(x, y); }
-  wheel(dy: number) { this.menu?.wheel(dy); }
+  wheel(dy: number) {
+    if (this.menu) { this.menu.wheel(dy); return; }
+    if (this.book || !dy) return;
+    // one floor for each push of the wheel, not one for each notch
+    if (app.now - this.wheelAt < 0.28) return;
+    this.wheelAt = app.now; this.key(dy > 0 ? "ArrowDown" : "ArrowUp");
+  }
+  private wheelAt = 0;
+  /** To another floor, chosen with the pointer. */
+  private toFloor(n: number) {
+    if (n === this.t) return;
+    if (!TIERS[n]?.rooms.length || !this.open(n)) { audio.sfx("locked"); return; }
+    this.t = n; this.r = this.landing(n); audio.sfx("select");
+  }
+  /** What the pointer can choose a floor by: the halls in view, the little pyramid's slices and the arrows beside it. */
+  private halls: { t: number; x0: number; x1: number; y0: number; y1: number }[] = [];
+  private slices: { t: number; x0: number; x1: number; y0: number; y1: number }[] = [];
+  private arrows: { d: 1 | -1; x: number; y: number; r: number }[] = [];
   click(x: number, y: number) {
     if (this.menu) { this.menu.click(x, y, app.w); return; }
     if (this.book) { this.book.click(x, y); return; }
@@ -291,6 +308,10 @@ export class MapScene implements Scene {
         return;
       }
     }
+    for (const a of this.arrows) if (Math.hypot(x - a.x, y - a.y) <= a.r) { this.key(a.d > 0 ? "ArrowUp" : "ArrowDown"); return; }
+    const inside = (q: { x0: number; x1: number; y0: number; y1: number }) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1;
+    const at = this.slices.find(inside) ?? this.halls.find(inside);
+    if (at) this.toFloor(at.t);
   }
 
   /** The way on foot from where the Seeker is to the chosen door, by the stairs. */
@@ -347,9 +368,13 @@ export class MapScene implements Scene {
     const room = h - ui * 200 - app.safe.b - app.safe.t, far = Math.min(near, room / (TOTAL + 40), w / (2 * TOTAL * SLOPE + 120));
     this.back += ((this.wide && !this.book ? 1 : 0) - this.back) * Math.min(1, dt * 7);
     if (Math.abs(this.back - (this.wide ? 1 : 0)) < 0.002) this.back = this.wide ? 1 : 0;
-    const k = ease(this.back), u = near * Math.pow(far / near, k);
-    this.paintU = this.back === 1 ? far : near;
     this.walk(dt);
+    // at the Apex the view draws back a little: the whole capstone and the doors of the floor below, both in sight
+    const top = TIERS.length - 1, up = clamp01((floorY(top - 1) - this.seek.y) / BH);
+    const both = Math.min(near, (h - ui * 134 - app.safe.b - app.safe.t) / (floorY(top - 1) + 18));
+    const close = near * Math.pow(both / near, ease(up));
+    const k = ease(this.back), u = close * Math.pow(far / close, k);
+    this.paintU = this.back === 1 ? far : near;
     const selKey = `${this.t}/${this.r}`;
     if (selKey !== this.selKey) { this.selKey = selKey; if (!this.first) this.selAt = now; }
 
@@ -357,13 +382,8 @@ export class MapScene implements Scene {
     // the view follows the Seeker up and down the stairs
     // ... but never so low that bare ground fills the screen: the base of the pyramid rests just above the foot band
     let target = Math.min(this.seek.y - FLOOR + BH / 2, TOTAL - (h * 0.54 - ui * 176) / near);
-    // ... and at the top it rises to show the capstone, as far as it can without the Apex's floor going under the
-    // panels at the foot of the screen
-    {
-      const top = TIERS.length - 1, k = clamp01((floorY(top - 1) - this.seek.y) / BH);
-      const apex = Math.max(floorY(top) - (h * 0.54 - ui * 172) / near, Math.min(floorY(top) - FLOOR + BH / 2, (h * 0.46 - ui * 96) / near));
-      target += (apex - target) * k;
-    }
+    // ... and at the top it rises to show the capstone, down to the doors of the floor below it
+    target += (floorY(top - 1) + 8 - (h * 0.54 - ui * 126 - app.safe.b) / close - target) * up;
     if (this.first) this.camY = target;
     this.camY += (target - this.camY) * Math.min(1, dt * 4.5);
     // a narrow screen shows part of a hall, and slides along it with him
@@ -387,7 +407,7 @@ export class MapScene implements Scene {
     pat.setTransform(new DOMMatrix([u / near, 0, 0, u / near, Math.round(cx), Math.round(Y(0))]));
     c.fillStyle = pat; c.fillRect(0, Math.max(0, Y(0)), w, h);
     const mg = c.createLinearGradient(0, Y(0), 0, Y(TOTAL));
-    mg.addColorStop(0, "rgba(255,206,140,0.14)"); mg.addColorStop(0.3, "rgba(60,40,20,0.02)"); mg.addColorStop(1, "rgba(4,3,8,0.42)");
+    mg.addColorStop(0, "rgba(255,206,140,0.14)"); mg.addColorStop(0.3, "rgba(60,40,20,0.02)"); mg.addColorStop(1, "rgba(4,3,8,0.24)");
     c.fillStyle = mg; c.fillRect(0, Math.max(0, Y(0)), w, h);
     // the casing stones along both faces catch the night
     c.strokeStyle = "rgba(170,190,255,0.16)"; c.lineWidth = u * 14;
@@ -423,10 +443,14 @@ export class MapScene implements Scene {
     this.capstone(c, cx, Y, u, now);
 
     // ---- the floors
-    this.doors = []; this.numerals = [];
+    this.doors = []; this.numerals = []; this.halls = []; this.slices = []; this.arrows = [];
+    const foot = h - ui * 112 - app.safe.b;   // the panels at the foot of the screen cover what is below
     for (const tier of TIERS) {
       const y0 = Y(bandTop(tier.n) + CEIL), yF = Y(floorY(tier.n));
       if (yF < -u * 80 || y0 > h + u * 80) continue;
+      // the stone between him and the hall below leads down too: from the Apex, that hall is all behind the panels
+      const yt = tier.n === this.t - 1 ? Y(floorY(this.t)) + u * 10 : y0;
+      if (yt < foot) this.halls.push({ t: tier.n, x0: X(-floorHalf(tier.n)), x1: X(floorHalf(tier.n)), y0: yt, y1: Math.min(yF + u * 10, foot) });
       if (!tier.rooms.length) this.buried(c, tier, X, Y, u);
       else if (!this.open(tier.n)) this.sealed(c, tier, X, Y, u, now);
       else this.hall(c, tier, X, Y, u, now);
@@ -461,7 +485,7 @@ export class MapScene implements Scene {
     }
     this.first = false;
 
-    vignette(c, w, h, 0.5);
+    vignette(c, w, h, 0.3);
     this.hud(c, w, h, ui, now);
   }
 
@@ -663,7 +687,7 @@ export class MapScene implements Scene {
         gap: gap / u, stair: st ? st.xBot : 0, wall: pal.wall, mortar: pal.mortar, door: doorK(tier.n), wide: lean ? bh : undefined,
       }, this.paintU);
       const mx = Math.round(lean ? bx0 : x0), my = Math.round(frieze);
-      c.globalAlpha = here ? 0.92 : 0.8;
+      c.globalAlpha = here ? 1 : 0.92;
       this.paint(c, m.base, mx, my, u);
       c.globalAlpha = 1;
       if (m.glow) {
@@ -679,7 +703,7 @@ export class MapScene implements Scene {
         c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
       }
       // where the walls lean out, the wedges of wall past the painting have paintings of their own (src/ui/mapart.ts)
-      if (lean) wedgeArt(c, { n: tier.n, alien: A, half, wide: bh, stair: st0 && inward(tier.n) ? st0.xBot : 0, wall: pal.wall }, X(0), my, u, this.paintU, now, here ? 0.92 : 0.8);
+      if (lean) wedgeArt(c, { n: tier.n, alien: A, half, wide: bh, stair: st0 && inward(tier.n) ? st0.xBot : 0, wall: pal.wall }, X(0), my, u, this.paintU, now, here ? 1 : 0.92);
     }
 
     // the lintel band over the painted frieze
@@ -696,6 +720,8 @@ export class MapScene implements Scene {
       if (tier.n > 0 && Math.abs(far - near) > u * 230) torches.push(far);
     }
     const ty = y0 + u * 66;
+    // the air of the hall holds some of the torchlight, so the walls between the torches read too
+    c.globalCompositeOperation = "soft-light"; c.fillStyle = A >= 0.65 ? "rgba(205,245,245,0.34)" : "rgba(255,232,196,0.34)"; c.fillRect(bx0, y0, bx1 - bx0, yF - y0 + u * 10);
     c.globalCompositeOperation = "lighter";
     torches.forEach((tx, i) => {
       const f = 0.82 + 0.1 * Math.sin(now * 9.1 + i * 2.1) + 0.08 * Math.sin(now * 15.7 + i * 5);
@@ -880,11 +906,11 @@ export class MapScene implements Scene {
 
     // shade under the ceiling and at both ends
     const ag = c.createLinearGradient(0, y0, 0, y0 + u * 16);
-    ag.addColorStop(0, "rgba(0,0,0,0.55)"); ag.addColorStop(1, "rgba(0,0,0,0)");
+    ag.addColorStop(0, "rgba(0,0,0,0.38)"); ag.addColorStop(1, "rgba(0,0,0,0)");
     c.fillStyle = ag; c.fillRect(x0, y0, x1 - x0, u * 16);
     for (const s of [0, 1]) {
       const sg = c.createLinearGradient(s ? x1 : x0, 0, s ? x1 - u * 70 : x0 + u * 70, 0);
-      sg.addColorStop(0, "rgba(0,0,0,0.5)"); sg.addColorStop(1, "rgba(0,0,0,0)");
+      sg.addColorStop(0, "rgba(0,0,0,0.28)"); sg.addColorStop(1, "rgba(0,0,0,0)");
       c.fillStyle = sg; c.fillRect(s ? x1 - u * 70 : x0, y0, u * 70, yF - y0);
     }
 
@@ -1225,6 +1251,7 @@ export class MapScene implements Scene {
       for (const tr of TIERS) {
         const ya = capB + (n - 1 - tr.n) * sh + u * 0.7, yb = ya + sh - u * 1.4;
         const open = this.open(tr.n), cur = tr.n === this.t;
+        this.slices.push({ t: tr.n, x0: pcx - hw - u * 4, x1: pcx + hw + u * 4, y0: ya - u * 0.7, y1: yb + u * 0.7 });
         const slice = () => { c.beginPath(); c.moveTo(pcx - wAt(ya), ya); c.lineTo(pcx + wAt(ya), ya); c.lineTo(pcx + wAt(yb), yb); c.lineTo(pcx - wAt(yb), yb); c.closePath(); };
         slice();
         c.fillStyle = open ? rgba(GOLD, cur ? 0.28 : 0.16) : tr.rooms.length ? "rgba(214,200,172,0.16)" : "rgba(214,200,172,0.08)";
@@ -1245,6 +1272,15 @@ export class MapScene implements Scene {
           c.fillStyle = "#fff1c4";
           c.beginPath(); c.moveTo(mx + u * 5, my); c.lineTo(mx, my - u * 3.6); c.lineTo(mx, my + u * 3.6); c.closePath(); c.fill();
         }
+      }
+      // up and down a floor, for the pointer: beside the point of the little pyramid
+      for (const d of [1, -1] as const) {
+        const ax = pcx + u * 52, ay = top + u * (d > 0 ? 1 : 28), r = u * 12, can = d > 0 ? tier.n < n - 1 && this.open(tier.n + 1) : tier.n > 0;
+        c.beginPath(); c.arc(ax, ay, r, 0, 6.283); c.fillStyle = "rgba(20,18,24,0.7)"; c.fill();
+        c.strokeStyle = rgba(GOLD, can ? 0.6 : 0.18); c.lineWidth = Math.max(1, u); c.stroke();
+        c.strokeStyle = rgba(GOLD, can ? 0.95 : 0.25); c.lineWidth = Math.max(1.2, u * 1.6); c.lineCap = "round"; c.lineJoin = "round";
+        c.beginPath(); c.moveTo(ax - u * 4, ay + d * u * 2); c.lineTo(ax, ay - d * u * 2.4); c.lineTo(ax + u * 4, ay + d * u * 2); c.stroke();
+        this.arrows.push({ d, x: ax, y: ay, r: r * 1.15 });
       }
       c.textAlign = "center";
       c.font = `600 ${u * 9}px ${FONT_DISPLAY}`; c.fillStyle = rgba(GOLD, 0.8);

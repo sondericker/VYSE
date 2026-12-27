@@ -61,6 +61,8 @@ export interface State {
   carved: Carving[];
   /** The room's rules as built in sealed alcoves under it (RULES.sealed): what they say, for the words on screen. */
   sealed?: Carving[];
+  /** Where the floor's law stands among them, and whether one is in force (rooms with a lawSlot). Only drawn: no rule reads it. */
+  law?: { x: number; y: number; on: boolean };
   rail: [number, number][];
   every: number;          // the barque moves once in this many turns
   turn: number;

@@ -457,6 +457,8 @@ const table: Table = {
   "Your name is not where you are.": "Il tuo nome non è dove sei tu.",
   "The Envoy": "L’Inviato",
   "It always turns the shorter way.": "Gira sempre dalla parte più breve.",
+  "The Dyer": "Il Tintore",
+  "Ask it again in another light.": "Chiediglielo di nuovo sotto un’altra luce.",
   "The Loom": "Il Telaio",
   "Light has more to say than you hear.": "La luce ha più da dire di quanto senti.",
   "The Crystal Heart": "Il Cuore di cristallo",

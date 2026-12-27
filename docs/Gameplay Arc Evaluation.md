@@ -1,24 +1,28 @@
 # Gameplay Arc Evaluation
 
-26 December 2026. The game as built on that date: 10 floors, 92 rooms.
+26 December 2026. 10 floors: 92 rooms in version 0.6.0, and 93 since.
 
-This document follows what a player discovers on each floor, in order. It says where the method holds together, where the discovery loop breaks, and what to change first. Floors and rooms are numbered as the game shows them. It gives away solutions.
+This document follows what a player discovers on each floor, in order. It says where the method holds together, where the discovery loop breaks, and what to change first. Floors are numbered as the game shows them. Room codes such as 5-3 are the designers' own and don't always match a room's place in its hall. This document gives away solutions.
+
+**The evaluation describes version 0.6.0.** The first repairs were made the same day and are listed under [Repairs made](#repairs-made). The tables and room codes before that section are from 0.6.0.
 
 ## Summary
 
 **Floors 1, 2 and 4 are the game at its best.** Each has one question that every room asks again in a new way. Floor 8 is close behind.
 
-**The loop weakens from floor 4 upward, and breaks most clearly on floors 5, 6 and 9.** Many rooms there are good. The trouble is mostly the arc around them:
+**The loop weakens on the upper floors, and breaks most clearly on floors 5, 6 and 9.** Many rooms there are good. The trouble is mostly the arc around them:
 
 1. **The order stops being protected.** Floors 1 to 3 hold some doors shut until the player has met the idea behind them. On floors 4 to 9, solving the first room opens every other door, the exam included.
 2. **Too much arrives at once, and too little comes back.** The clearest case is The Choir (6-1), which brings five new things in one room. Six ideas are built, taught and then used in only one room.
 3. **Floor 9's big idea is hidden.** Three rooms cannot be solved unless the right sentence was left standing in the Chart Room, and the game shows only that something is wrong, never what.
 
-**The three changes to make first** are small, and none needs a new room:
+**The first repairs are done:**
 
-1. Hold doors shut on floors 4 to 9 the way floors 1 to 3 already do.
-2. Lower floor 5's stair from all 11 rooms to 7.
-3. Show in the room when floor 9's law matters.
+1. Floors 4 to 9 are reordered so that each idea is offered before the rooms that lean on it, and their doors open in that order. Three rooms moved to floors where they fit better.
+2. Floor 5's stair now needs 7 rooms, not all 11.
+3. Floor 9's law has a visible place in the rooms it reaches, empty when no law stands.
+4. Floor 6 opens with a new, simple room about one clear crystal, The Dyer.
+5. The Threshold, floor 1's exam, waits for the room that teaches it.
 
 ## How this was judged
 
@@ -304,61 +308,70 @@ The first room to use an idea should be mostly about that idea. These aren't:
 
 On the lower floors, signs are painted on a wall before the player can use them, so the first use feels like "I was right". Six rooms do this, the last of them 4-5. The ship's own signs, such as ECHO and COLD, and the new colours would gain the most from it.
 
-## What to change, in order
+## Repairs made
 
-### First: small changes, no new rooms
+All on 26 December 2026, after version 0.6.0. They haven't been playtested.
+
+### Rooms that changed floor
+
+| Room | From | To | Why |
+|---|---|---|---|
+| Star Wells | 5 | 6 | A well and a ring both send you out the other side |
+| Bastet | 8 | 5 | Cat and sunlight, just before The Mooring asks for both |
+| The Natron Pool | 9 | 8 | It is built on SHADOW IS COLD |
+
+Their codes changed with them: 5-6 is now 6-n2, 8-n3 is 5-n2, and 9-n8 is 8-n1. Saved games carry over.
+
+### The new order
+
+| Floor | Order in the hall | Why |
+|---|---|---|
+| 4 | Riverbank, Still Water, The Ford, The Ember, The Storeroom, Hot Spring, The Lumber Wharf, Porter's Beat, The Kiln, Inundation | Water, then fire, then heat as a word. The Storeroom now comes before Hot Spring, and Porter's Beat before The Kiln, which needs walking statues. |
+| 5 | Torchbearer, Kindling, Dawn Patrol, The Vigil, Eye of Ra, Blue Hour, The Quarry, The Jackal's Hour, Bastet, The Mooring, Twelve Hours of Night | First what wakes a crystal, then the Eye, then blue light, then the jackal, then cats and sunlight. Blue light now arrives without the Eye. |
+| 6 | The Dyer (new), The Loom, The Winter Ford, The Choir, The Watchman, Star Wells, The Far Shore, The Ice House, The Scriptorium, The Slow Match, The Envoy, The Crystal Heart | The Dyer opens the floor: the colour of the light chooses what a clear crystal says. The Loom does it with three colours at once. The Winter Ford adds ice and cold. The Choir then has only GIVES and mixing left to teach. Star Wells leads into the rings. |
+| 7 | The Night Watch, The Long Gallery, The Mourner, Night Crossing, The Ferryman, The Guest, The Night Porters, The Far Bank, The Sentinel, The Hunting Gallery, The Long Night | Echo, then yellow light, then sleepers. The Guest comes once both are familiar, and the three river crossings are spread out. |
+| 8 | Silhouette, The Lent Name, The Ferry Hour, The Escapement, The Natron Pool, Lantern Court, The Aten's Hands, The Shadow Ford, The Sluice, The Cataract Steps, The Engine Breathes | Shadow and TAKES are taught in turn, then joined. The two ice rides are no longer neighbours. |
+| 9 | The Chart Room, The Reed Bank, The Procession, The Potter's Court, The Silt Gallery, The Beetle's Kiln, The Orrery, The Low Water Rite | The Procession comes before The Silt Gallery. The shortest Chart Room win leaves the law The Procession needs, so the player meets a law that helps before one that must be changed. |
+
+### A new room: The Dyer (6-n4)
+
+The Loom was built as a ninth room. It takes 26 moves, brings in the splitting prism, and one early push changes its rocks for good. That is too much for a floor's first room, so a simpler one now stands in front of it.
+
+One clear crystal stands between DOOR and SHUT, with a red lamp on it. DOOR IS SHUT is also carved under the room, so taking the red light away opens nothing. Bring the green lamp into the row instead, and the same crystal says DOOR IS NOT SHUT. The shortest solution is 15 moves. Only the clear crystal and the coloured lamps are new, and each explains the other.
+
+### How the doors open
+
+The Threshold (1-8) now waits for The High Landing (1-7) as well as for five rooms.
+
+On floors 4 to 9 the first room opens the floor. After that, the first three unsolved doors in the hall are open. The exam is the last door on each of these floors.
+
+- A room's ideas are always offered earlier in the same hall, or on a lower floor. A player can still leave a lesson unsolved and go on, but its door will have been open to them first.
+- Being stuck on one or two rooms doesn't keep a stair shut, apart from each floor's first room and The Orrery. Being stuck on three at once does.
+
+### Floor 9's law
+
+Every room on the floor except the Chart Room now has a place under it for the law. While a law stands, it shines white among the room's dull carvings. While none stands, there are two empty sockets and a silent white crystal. No words explain it.
+
+One gap remains. If the wrong law stands, the player sees a law shining, but nothing says it is the wrong one.
+
+## What to change next
+
+### First: teach the upper colours properly
 
 | # | Change | Why |
 |---|---|---|
-| 1 | Hold doors on floors 4 to 9 until their idea has been met (list below) | Restores the order everywhere at once |
-| 2 | Floor 5's stair: 7 rooms, not 11 | Removes the one place where a single room can end the game |
-| 3 | Floor 9: mark the law clearly in every room it touches, with an empty place where a missing law would stand | Turns a dead end into a clue |
-| 4 | The Threshold (1-8) also waits for 1-7 | The exam then follows its lesson |
+| 1 | A simple blue room before Blue Hour | BECOMES is permanent and startling, and deserves a room of its own |
+| 2 | One room where something other than VYSE gives, or something other than ice receives | Makes GIVES a verb |
 
-A starting list for change 1. It was checked against changes 1 and 2 together: every room can still be reached, and no single room a player is stuck on can keep a stair shut, apart from each floor's first room and The Orrery (9-6), which already do. On floor 7, The Night Porters (7-n2) becomes the first meeting with the sleepers.
-
-| Floor | Room | Waits for |
-|---|---|---|
-| 4 | 4-6 and 4-7 | 4-5 |
-| 4 | 4-8 | 4-3 |
-| 4 | 4-9, exam | 4-8 |
-| 5 | 5-5 | 5-3 |
-| 5 | 5-8 | 5-5 |
-| 5 | 5-n1 | 5-4 |
-| 5 | 5-10, exam | 5-4, 5-5 and 5-9 |
-| 6 | 6-7, exam | 6-3 |
-| 7 | 7-4 and 7-n1 | 7-2 |
-| 7 | 7-3 | 7-n2 and 7-n10 |
-| 7 | 7-5 | 7-4 |
-| 7 | 7-n4 | 7-2 and 7-n10 |
-| 7 | 7-n5 | 7-n2 |
-| 7 | 7-6, exam | 7-5 |
-| 8 | 8-3, 8-4 and 8-6 | 8-2 |
-| 8 | 8-n4 | 8-n2 |
-| 8 | 8-n5 | 8-n4 |
-| 8 | 8-7, exam | 8-6 |
-| 9 | 9-5, exam | 9-2 and 9-4 |
-
-Players who have already opened a floor should keep every door they have. The game already does this for rooms they have solved.
-
-### Second: teach the upper colours properly
+### Second: close the loops
 
 | # | Change | Why |
 |---|---|---|
-| 5 | A new first room for floor 6: one clear crystal, and lamps of different colours to push into its light. No ice, no GIVES. | Splits The Choir's five lessons, and teaches the floor's real subject first |
-| 6 | A simple blue room before The Quarry | BECOMES is permanent and startling, and deserves a room of its own |
-| 7 | Move The Guest (7-3) later on the map too, after The Night Porters and The Mourner | Its joke needs a player who knows what should happen |
-| 8 | One room where something other than VYSE gives, or something other than ice receives | Makes GIVES a verb |
-
-### Third: close the loops
-
-| # | Change | Why |
-|---|---|---|
-| 9 | An exam for floor 3 that needs mirrors and green light together | The only floor before the finale without one |
-| 10 | Bring back TALL, GLOW and CLEAR in rooms on floors 5 to 8, in place of a new rule | Pays the player back for learning them |
-| 11 | Star-wells and the crocodile: give each a second room, or cut them | One appearance isn't enough |
-| 12 | Rework or drop one of 7-4 and 7-5, and one of 8-n4 and 8-n5 | Removes the repeats |
-| 13 | Give the Apex a use for shadow or darkness | The last room should sum up the climb |
+| 3 | An exam for floor 3 that needs mirrors and green light together | The only floor before the finale without one |
+| 4 | Bring back TALL, GLOW and CLEAR in rooms on floors 5 to 8, in place of a new rule | Pays the player back for learning them |
+| 5 | Star-wells and the crocodile: give each a second room, or cut them | One appearance isn't enough |
+| 6 | Rework or drop one of 7-4 and 7-5, and one of 8-n4 and 8-n5 | Removes the repeats |
+| 7 | Give the Apex a use for shadow or darkness | The last room should sum up the climb |
 
 ### What to leave alone
 
@@ -372,4 +385,5 @@ These are the questions this review can't answer.
 2. In The Choir, what does the player think went wrong the first time the ice moves?
 3. On floor 9, how long does it take to suspect the Chart Room? Does anyone go back unprompted?
 4. When a player skips a room, is it because it was hard, or because they couldn't tell what it wanted?
-5. On floor 7, do 7-4, 7-5 and 7-6 feel like progress or like repetition?
+5. In The Dyer, does the player try taking the red light away first, and do they see why it changes nothing?
+6. On floor 7, do 7-4, 7-5 and 7-6 feel like progress or like repetition?

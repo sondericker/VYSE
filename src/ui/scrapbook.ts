@@ -13,7 +13,6 @@ import imgSarcophagus from "../images/scrapbook/sarcophagus.jpg";
 import imgSphinx from "../images/scrapbook/sphinx.jpg";
 import imgShip from "../images/scrapbook/ship.jpg";
 
-const INK = "#33210d", inkA = (a: number) => `rgba(60,38,14,${a})`;
 /** His pen: a browner, wetter ink than the printed cuttings. */
 const PEN = "#3d2410";
 

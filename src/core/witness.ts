@@ -145,7 +145,6 @@ function detect(before: State, after: State, ev: Event[], input: Input): Set<str
   const hotNow = (x: number, y: number) => [before, after].some((st) => st.ents.some((h) => !h.dead && !madeNow.has(h.id) && has(h, Q.HOT) && hexDist(h.x, h.y, x, y) <= 1));
   const fireAt = (x: number, y: number) => after.segs.some((g) => g.half === "fire" && g.n > 0 && g.x === x && g.y === y);
   const blueTo = (k: string) => [...before.sentences, ...after.sentences].some((m) => m.formed && m.color === "blue" && NOUN_KIND[m.obj[0]?.noun ?? ""] === k);
-  let matter = false;
   for (const x of ev) {
     if (x.t === "smash") f.add("turn.grilleBurst");
     if (x.t === "die") {
@@ -162,11 +161,11 @@ function detect(before: State, after: State, ev: Event[], input: Input): Set<str
       }
       if (x.cause === "peel") f.add("turn.peel");
       if (x.cause === "quench") {
-        f.add("matter.quench"); matter = true;
+        f.add("matter.quench");
         const w = before.ents.find((o) => o.kind === "water" && o.x === x.x && o.y === x.y);
         if (w && has(w, Q.DEVOURS)) f.add("matter.boilFirst");
       }
-      if (x.cause === "freeze") { f.add("matter.iceFloe"); matter = true; }
+      if (x.cause === "freeze") f.add("matter.iceFloe");
     }
     if (x.t === "change") {
       if (blueTo(x.to) && !(x.from === "brazier" && x.to === "brazier")) {
@@ -174,7 +173,6 @@ function detect(before: State, after: State, ev: Event[], input: Input): Set<str
         if (x.to === "torch") f.add("turn.becomesTorch");
         continue;
       }
-      matter = true;
       const k = `${x.from}>${x.to}`;
       if (k === "water>steam") {
         f.add("matter.boil");

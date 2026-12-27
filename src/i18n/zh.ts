@@ -498,6 +498,8 @@ const table: Table = {
   "Your name is not where you are.": "你的名字不在你所在之处。",
   "The Envoy": "使者",
   "It always turns the shorter way.": "它总是转向较近的一边。",
+  "The Dyer": "染匠",
+  "Ask it again in another light.": "换一种光，再问一次。",
   "The Loom": "织机",
   "Light has more to say than you hear.": "光要说的，比你听到的多。",
   "The Crystal Heart": "晶石之心",

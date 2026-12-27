@@ -29,6 +29,7 @@ export interface LevelDef {
   mural?: string[];       // signs painted on this room's wall before they can be used
   mapRoom?: boolean;      // white sentences left standing here hold on the whole floor
   exam?: boolean;
+  lawSlot?: boolean;      // the map room's law has a place of its own under this room, empty while no law stands
   discovery?: string;     // what the player finds out; for designers
   newRules?: string[];    // the deeper-world rules this room is built on (src/core/rules.ts): marked on the map in dev builds
 }
@@ -74,20 +75,21 @@ export function trimMap(map0: string[]): { map: string[]; dx: number; dy: number
   return { map: rows.slice(y0, y1 + 1).map((r) => r.slice(x0, x1 + 1)), dx: x0, dy: y0 };
 }
 
-export function sealMap(def: LevelDef, law: Carving[]): { map: string[]; legend: Record<string, string>; sealed: Carving[]; dx: number; dy: number } {
+export function sealMap(def: LevelDef, law: Carving[]): { map: string[]; legend: Record<string, string>; sealed: Carving[]; dx: number; dy: number; law?: { x: number; y: number; on: boolean } } {
   const sealed = [...(def.carved ?? []).map(parseCarving).filter((c) => !c.at), ...law.filter((c) => !c.at)];
+  const on = law.length > 0, empty = !!def.lawSlot && !on, places: (Carving | null)[] = empty ? [...sealed, null] : sealed;
   if (!RULES.sealed) return { map: def.map, legend: def.legend ?? {}, sealed: [], dx: 0, dy: 0 };
   const { map: room, dx, dy } = trimMap(def.map);
-  if (!sealed.length) return { map: room, legend: def.legend ?? {}, sealed: [], dx, dy };
+  if (!places.length) return { map: room, legend: def.legend ?? {}, sealed: [], dx, dy };
   const w0 = Math.max(...room.map((r) => r.length));
   // as many to a row as the room is wide (each takes four hexes, with one more for the last wall); one column more
   // is worth adding when it saves a row
   const fit = (w: number) => Math.max(1, Math.floor((w - 1) / 4));
-  const nrows = (w: number) => Math.ceil(sealed.length / fit(w));
+  const nrows = (w: number) => Math.ceil(places.length / fit(w));
   const wide = nrows(w0 + 1) < nrows(w0) ? w0 + 1 : w0;
-  const per = Math.ceil(sealed.length / nrows(wide));
-  const rows: Carving[][] = [];
-  for (let i = 0; i < sealed.length; i += per) rows.push(sealed.slice(i, i + per));
+  const per = Math.ceil(places.length / nrows(wide));
+  const rows: (Carving | null)[][] = [];
+  for (let i = 0; i < places.length; i += per) rows.push(places.slice(i, i + per));
   const bandW = Math.max(...rows.map((r) => r.length)) * 4 + 1;
   const w = Math.max(wide, bandW);
   // a room widened for its rules is widened in stone: its outer wall grows one hex thicker
@@ -101,13 +103,16 @@ export function sealMap(def: LevelDef, law: Carving[]): { map: string[]; legend:
   const last = map[map.length - 1];
   // the room's own bottom wall is the stone between it and the alcoves, if it runs the whole way along them
   if (![...last].every((c) => c === "#" || c === " ")) map.push(wallRow());
+  let lawAt: { x: number; y: number; on: boolean } | undefined;
   rows.forEach((row) => {
-    const cells = row.map((c) => ch(`tablet ${c.noun} socket sealed`) + ch(`crystal ${c.color} E socket sealed`) + ch(`tablet ${c.obj} socket sealed`));
+    // (an empty place is wall like the rest: only its picture differs)
+    const cells = row.map((c) => !c ? "###" : ch(`tablet ${c.noun} socket sealed`) + ch(`crystal ${c.color} E socket sealed`) + ch(`tablet ${c.obj} socket sealed`));
     const band = "#" + cells.join("#") + "#", at = Math.floor((w - band.length) / 2);
+    if (def.lawSlot && row === rows[rows.length - 1]) lawAt = { x: at + 1 + (row.length - 1) * 4, y: map.length, on };
     map.push("#".repeat(at) + band + "#".repeat(w - at - band.length));
   });
   map.push(wallRow());
-  return { map, legend, sealed, dx, dy };
+  return { map, legend, sealed, dx, dy, law: lawAt };
 }
 
 export function buildState(def0: LevelDef, floorLaw: string[] = []): State {
@@ -149,7 +154,7 @@ export function buildState(def0: LevelDef, floorLaw: string[] = []): State {
   for (const e of ents) if (e.kind === "barque") e.step = Math.max(0, rail.findIndex(([x, y]) => x === e.x && y === e.y));
   const words = [...ents.map((e) => e.word), ...carved.map((c) => c.noun)];
   const s: State = {
-    w, h, tiles, ents, carved, sealed: built.sealed, rail, every: def.every ?? 1, turn: 0, won: false, segs: [], sentences: [],
+    w, h, tiles, ents, carved, sealed: built.sealed, law: built.law, rail, every: def.every ?? 1, turn: 0, won: false, segs: [], sentences: [],
     dark: new Uint8Array(w * h), shade: new Int16Array(w * h), shadeQ: 0, start: [], paradox: false,
     uses: {
       shadow: words.includes("SHADOW"),

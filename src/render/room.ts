@@ -677,7 +677,8 @@ export class RoomView {
       gr.addColorStop(0, `rgba(255,190,110,${a})`); gr.addColorStop(0.3, `rgba(255,150,70,${a * 0.5})`); gr.addColorStop(1, "rgba(255,120,50,0)");
       c.save(); c.globalCompositeOperation = "lighter"; c.fillStyle = gr; c.fillRect(hx - R, hy - R, R * 2, R * 2); c.restore();
     }
-    if (this.stone) this.stone.life(c, ox, oy, T, now, dt, 1 - 0.45 * this.gloom);
+    const him = s.ents.find((e) => !e.dead && e.kind === "vyse"), hp = him && pos(him);   // whom the eyes in the walls follow
+    if (this.stone) this.stone.life(c, ox, oy, T, now, dt, 1 - 0.45 * this.gloom, hp && [(hp[0] - ox) / T, (hp[1] - oy) / T]);
     this.ambient.drawFloor(c, geo, now);
     if (this.strip) this.drawStrip(c);
     if (this.inlays.length) this.drawInlays(c);
@@ -773,13 +774,14 @@ export class RoomView {
       c.stroke(); c.restore();
       return true;
     };
-    const put = (e: Ent) => { const [x, y, v] = pos(e); if (e.sealed) { this.quietly(c, e, x, y, T, (k, qx, qy) => drawEnt(k, e, qx, qy, T, { ...look(e, v), t: 0, lit: undefined })); return; } if (v.alpha > 0.02) { if (isFlat(e) || e.kind === "croc" || !(ride(e, x, y, v.alpha) || wade(e, x, y, v.alpha))) drawEnt(c, e, x, y, T, look(e, v)); this.streaks(c, e, x, y, v, now); } };
+    const put = (e: Ent) => { const [x, y, v] = pos(e); if (e.sealed && !this.isLaw(e)) { this.quietly(c, e, x, y, T, (k, qx, qy) => drawEnt(k, e, qx, qy, T, { ...look(e, v), t: 0, lit: undefined })); return; } if (v.alpha > 0.02) { if (isFlat(e) || e.kind === "croc" || !(ride(e, x, y, v.alpha) || wade(e, x, y, v.alpha))) drawEnt(c, e, x, y, T, look(e, v)); this.streaks(c, e, x, y, v, now); } };
     // the Apex breaking free: once it rises, the flower and whoever stands on it are drawn last, lifted
     const L = this.launch(now), rider = (e: Ent) => L.rising && (e.kind === "apex" || art.apex.has(e.x + "," + e.y));
     for (const e of s.ents) if ((isFlat(e) || e.kind === "croc") && e.kind !== "water" && e.kind !== "steam" && !rider(e)) put(e);
     // a low creature inside a grating is drawn before the bars, so it shows between them, not on top of them
     const caged = (e: Ent) => !e.dead && !isFlat(e) && e.kind !== "croc" && e.kind !== "cat" && e.kind !== "steam" && !isTall(e) && tileAt(s, e.x, e.y) === GRILLE;
     for (const e of s.ents) if (caged(e) && !rider(e)) put(e);
+    this.emptyLaw(c, now);
     this.shards(c, now, T);
     if (L.t >= 0) this.cracks(c, now, L);
     if (this.hover && tileAt(s, this.hover.x, this.hover.y) === FLOOR) { c.strokeStyle = "rgba(255,240,200,0.35)"; c.lineWidth = Math.max(1, T * 0.025); c.beginPath(); hexPath(c, this.cx(this.hover.x, this.hover.y), this.cy(this.hover.y), T * 0.92); c.stroke(); }
@@ -1134,7 +1136,21 @@ export class RoomView {
   }
 
   /** The crystals of the room's own rules, built in the alcoves under it: drawn muted and still. */
-  private sealedSrc(): Set<number> { return new Set(this.s.ents.filter((e) => e.sealed).map((e) => e.id)); }
+  /** The rules built under the room, but for the floor's law: that one is alive, and shines. */
+  private sealedSrc(): Set<number> { return new Set(this.s.ents.filter((e) => e.sealed && !this.isLaw(e)).map((e) => e.id)); }
+  private isLaw(e: Ent) { const l = this.s.law; return !!l?.on && !!e.sealed && e.y === l.y && e.x >= l.x && e.x < l.x + 3; }
+  /** The place of the floor's law while no law stands: two empty sockets, and a white crystal with nothing to say. */
+  private emptyLaw(c: C, now: number) {
+    const l = this.s.law, { T } = this; if (!l || l.on) return;
+    const y = this.cy(l.y), a = 0.34 + 0.12 * Math.sin(now * 1.3);
+    for (const x of [this.cx(l.x, l.y), this.cx(l.x + 2, l.y)]) {
+      const r = T * 0.4, g = c.createLinearGradient(0, y - r, 0, y + r); g.addColorStop(0, "rgba(2,3,9,0.92)"); g.addColorStop(1, "rgba(20,24,38,0.85)");
+      c.fillStyle = g; c.beginPath(); c.roundRect(x - r, y - r, r * 2, r * 2, r * 0.32); c.fill();
+      c.strokeStyle = `rgba(232,240,255,${a})`; c.lineWidth = Math.max(1, T * 0.035); c.stroke();
+    }
+    const gem = { id: -7, kind: "crystal", color: "white", x: l.x + 1, y: l.y, dir: 0, props: 0, neg: 0, given: 0, socket: true, sealed: true } as Ent;
+    c.save(); c.globalAlpha = 0.6; this.quietly(c, gem, this.cx(l.x + 1, l.y), y, T, (k, x, yy) => drawEnt(k, gem, x, yy, T, { alpha: 1, t: 0 } as Look)); c.restore();
+  }
 
   private beams(c: C, now: number, win: number, reach: number) {
     const { s, T } = this;

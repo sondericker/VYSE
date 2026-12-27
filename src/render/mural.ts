@@ -546,15 +546,6 @@ function column(g: G, x: number, top: number, bot: number, wd: number, seed: num
   }
 }
 
-/** A short caption of signs over a figure's head, written in a row. */
-function caption(g: G, x0: number, x1: number, y: number, h: number, seed: number) {
-  const R = rng(seed), P = g.P, n = Math.max(1, Math.floor((x1 - x0) / (h * 0.9)));
-  for (let i = 0; i < n; i++) {
-    const alien = R() < sm(0.25, 1, g.w) * 0.8, set = alien ? ALIEN_SIGNS : SIGNS;
-    sign(g, x0 + (i + 0.5) * (x1 - x0) / n, y, h * 0.8, (R() * set.length) | 0, [P.blue, P.green, P.red][(R() * 3) | 0], alien);
-  }
-}
-
 /** A cartouche: a king's name in a loop of rope. */
 function cartouche(g: G, x: number, y0: number, y1: number, wd: number, seed: number) {
   const c = g.c, P = g.P;

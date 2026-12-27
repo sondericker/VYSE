@@ -533,6 +533,8 @@ const table: Table = {
   "Your name is not where you are.": "Твоё имя не там, где ты.",
   "The Envoy": "Посланник",
   "It always turns the shorter way.": "Он всегда поворачивает кратчайшим путём.",
+  "The Dyer": "Красильщик",
+  "Ask it again in another light.": "Спроси ещё раз при другом свете.",
   "The Loom": "Ткацкий станок",
   "Light has more to say than you hear.": "Свету есть что сказать сверх того, что ты слышишь.",
   "The Crystal Heart": "Кристальное сердце",

@@ -3,7 +3,7 @@
 import { Ent, has } from "../core/sim";
 import { Color, Q } from "../core/words";
 import { apex, barque, crystal, eye, glassware, hexPath, kit, mirror, plinth as facing, setDrawer, sleeper, spark, stair, stoneBlock, tablet, torch, vyse, walker } from "./pieces";
-import { BEAM, BEAM_RGB, FONT_MONO, rgba } from "./theme";
+import { FONT_MONO, rgba } from "./theme";
 import { cat, cinder, croc, glassSlab, shaft } from "./deeper";
 import { hexX, hexY } from "../core/hex";
 import { leanAt, stillAbove } from "./air";

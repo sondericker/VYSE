@@ -127,7 +127,6 @@ export class Ecology {
   private view = new View();
   private last = -1;
   private antPal: Pal | null = null;
-  private flyPal: Pal | null = null;
   private now = 0;
 
   constructor(private col: Colony, spot: { x: number; y: number }, private hidden: (k: Kind) => boolean) { SPOT_REF = spot; this.view.e = this; }
@@ -144,7 +143,6 @@ export class Ecology {
   /** Busy with something of ours (so not to be interrupted by idle acts). */
   busy(b: Bug) { const s = this.st.get(b); return !!s && s.do !== Do.None; }
   private seen(b: Bug) { return !this.gone.has(b) && !this.hidden(b.kind) && b.alpha > 0.5 && (!b.gap || b.gap.st === GS.Toward); }
-  private both(a: Kind, b: Kind) { return !this.hidden(a) && !this.hidden(b); }
 
   /** The habitat as b sees it. */
   see(h: Habitat, b: Bug): Habitat { this.view.h = h; this.view.b = b; return this.view; }
@@ -174,7 +172,7 @@ export class Ecology {
   pre(b: Bug, h: Habitat, now: number, dt: number): boolean {
     if (this.gone.has(b)) { b.v = 0; return true; }
     if (b.gap && b.gap.st !== GS.Toward) return false;   // in its gap: life.ts brings it out first
-    const s = this.s(b), R = this.col.R, sp = this.col.spec(b.kind), d = h.danger(b.x, b.y);
+    const s = this.s(b), sp = this.col.spec(b.kind), d = h.danger(b.x, b.y);
     s.cool -= dt; s.chew = Math.max(0, s.chew - dt);
     if (s.do !== Do.None) {
       // him close: drop it all and run (but a beetle on its back can't, and a dead drone doesn't care)
@@ -553,17 +551,6 @@ export class Ecology {
     for (let k = 1; k < n; k++) if (!h.free(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, layer, false)) return false;
     return true;
   }
-  /** A newest-first look along a larva's trail for a lit point within r of (x, y) (older than `after`, if given). */
-  private trailPick(q: Bug, x: number, y: number, r: number, after = -1): number {
-    const T = q.trail!; let best = -1, bd = r;
-    for (let k = Math.max(0, after + 1); k < q.tn; k++) {
-      const age = K.now - T[k * 3 + 2]; if (age < 0.5 || age > 8) continue;
-      if (Math.hypot(T[k * 3] - q.x, T[k * 3 + 1] - q.y) < q.sz * 0.9) continue;
-      const d = Math.hypot(T[k * 3] - x, T[k * 3 + 1] - y); if (d < bd) { bd = d; best = k; }
-    }
-    return best;
-  }
-
   /** A rival scarab comes for the ball. */
   private rival(o: Bug, s: St, h: Habitat) {
     const R = this.col.R; s.cool = 160 + R() * 220;

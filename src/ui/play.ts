@@ -7,7 +7,7 @@ import { Input, State, VOID, WALL, clone, has, isFlat, stateKey, step, tileAt } 
 import { Color, Q, isSign } from "../core/words";
 import { TIERS, Tier, tierOf, floorNo } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
-import { BEAM, FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
+import { FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
 import { C, Menu, MenuItem, Scene, menuSpot, body, drawSky, fillFit, fit, ornament, spaced, spacedWidth, vignette, wrapLines } from "./common";
 import { t, t as tl, tk, upper } from "../i18n";
@@ -486,8 +486,6 @@ export class PlayScene implements Scene {
       }
     }
     c.globalAlpha = 1;
-
-    // ---- carved law, on cartouches under the room
 
     // ---- corner notes
     c.font = `500 ${u * 12}px ${FONT_DISPLAY}`;

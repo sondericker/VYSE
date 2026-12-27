@@ -17,7 +17,6 @@ const line: typeof kit.line = (...a: Parameters<typeof kit.line>) => (kit.line a
 const grad: typeof kit.grad = (...a: Parameters<typeof kit.grad>) => (kit.grad as (...b: unknown[]) => any)(...a);
 const dot: typeof kit.dot = (...a: Parameters<typeof kit.dot>) => (kit.dot as (...b: unknown[]) => any)(...a);
 const shape: typeof kit.shape = (...a: Parameters<typeof kit.shape>) => (kit.shape as (...b: unknown[]) => any)(...a);
-const HEX: typeof kit.HEX = (...a: Parameters<typeof kit.HEX>) => (kit.HEX as (...b: unknown[]) => any)(...a);
 const mix: typeof kit.mix = (...a: Parameters<typeof kit.mix>) => (kit.mix as (...b: unknown[]) => any)(...a);
 const parse: typeof kit.parse = (...a: Parameters<typeof kit.parse>) => (kit.parse as (...b: unknown[]) => any)(...a);
 /** Daylight: warm, pale, a little gold. Torchlight is redder and smaller. */

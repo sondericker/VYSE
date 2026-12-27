@@ -1,16 +1,14 @@
 // The title: the pyramid at dusk, and before it one red crystal, saying a man's name and the sign for I.
 import { app } from "../app";
 import { audio } from "../audio/audio";
-import { TIERS } from "../levels";
-import { FONT_DISPLAY, FONT_TEXT, GOLD, TEAL, rgba, rng } from "../render/theme";
+import { FONT_DISPLAY, GOLD, TEAL, rgba, rng } from "../render/theme";
 import { SlotInfo, eraseSlot, save, slots, useSlot } from "../save";
 import { SlotsPage } from "./slots";
-import { first } from "../input";
-import { C, Menu, Scene, fitStep, body, clamp01, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, panel, spaced, vignette } from "./common";
+import { C, Menu, Scene, fitStep, body, clamp01, drawSky, ease, easeOut, fillFit, fit, goldFill, makeCanvas, ornament, panel, spaced, vignette } from "./common";
 import { t as tl, tk, upper } from "../i18n";
 import { IntroScene } from "./intro";
 import { MapScene } from "./map";
-import { PlayScene, settingsMenu } from "./play";
+import { settingsMenu } from "./play";
 import { crystal, face } from "../render/pieces";
 import { desertLife } from "../render/critters/scenes";
 import type { Look } from "../render/sprites";

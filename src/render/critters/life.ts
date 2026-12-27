@@ -7,7 +7,7 @@ import { Act, Bug, C, K, Kind, Layer, Pal, Spine, TAU, flickOf, pal } from "./ki
 import { acts, born, drawKin, kinMarks, own } from "./kin";
 import { save } from "../../save";
 import { Ecology } from "./ecology";
-import { FEELERS, GK, GS, Gap, LONG, back, clipGap, deepIn, deepOut, depth, drawMouth, front, homeGap, inside, nestClip, roadPoint, RQ, tailed, underGap } from "./gap";
+import { FEELERS, GK, GS, LONG, back, clipGap, deepIn, deepOut, depth, drawMouth, front, homeGap, inside, nestClip, roadPoint, RQ, tailed, underGap } from "./gap";
 
 /** What the "No bugs" setting keeps out of sight: everything with six legs or more, or that crawls like it does. */
 const BUGS = new Set<Kind>(["scarab", "ants", "centipede", "scorpion", "spider", "cricket", "fly", "skitter", "triskel", "eelpede", "larva", "blinker", "nanites",
@@ -157,7 +157,6 @@ const byY = (p: Bug, q: Bug) => p.y - q.y;
 /** How far into the nest (world units) an ant goes before it turns and comes out again. */
 export const NEST = 0.08;
 const enum M { Rest = 0, Walk = 1, Flee = 2, Hidden = 3, Dangle = 4, /** in its gap's hands: going in, or coming out (gap.ts) */ Slip = 5 }
-const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const wrap = (a: number) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
 
 export class Colony {
@@ -252,7 +251,6 @@ export class Colony {
 
   private live(b: Bug, h: Habitat, now: number, dt: number, quake: boolean) {
     const sp = S[b.kind], R = this.R, d = h.danger(b.x, b.y), near = d < sp.scared || quake;
-    const shy = sp.shy && b.kind !== "drone";
     // what it feels: fear rises fast and fades slow
     b.fear += ((near ? 1 : 0) - b.fear) * Math.min(1, dt * (near ? 6 : 0.8));
     b.glow += (h.beam(b.x, b.y) - b.glow) * Math.min(1, dt * 3);

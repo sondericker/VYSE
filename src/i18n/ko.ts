@@ -487,6 +487,8 @@ const table: Table = {
   "Your name is not where you are.": "그대의 이름은 그대가 있는 곳에 없다.",
   "The Envoy": "사절",
   "It always turns the shorter way.": "그것은 언제나 짧은 쪽으로 돈다.",
+  "The Dyer": "염색공",
+  "Ask it again in another light.": "다른 빛으로 다시 물어라.",
   "The Loom": "베틀",
   "Light has more to say than you hear.": "빛은 들리는 것보다 많은 말을 한다.",
   "The Crystal Heart": "수정의 심장",
