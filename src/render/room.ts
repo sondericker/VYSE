@@ -32,7 +32,8 @@ interface Glide { t0: number; pts: [number, number][]; dur: number }
 /** mote: a speck of the room's own dust, which takes the colour of any beam it drifts into (tint 0..1, of rgb). */
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; glow: boolean; grav?: number; mote?: boolean; tint?: number; rgb?: RGB }
 interface Halo { x: number; y: number; fx: number; fy: number; at: number; id: number; a: number }
-interface Said { text: string; noun: string; color: Color; obj: string; src: number; x: number; y: number; born: number; /** where it is written, from its crystal, in hexes */ at?: [number, number] }
+/** A sentence in force: the crystal that says it, and where that stands. */
+interface Said { src: number; x: number; y: number }
 interface Flash { id: number; x: number; y: number; at: number }
 
 /** One clause of a sentence, as the player reads it: a picture, a bar of coloured light, a sign or picture. */
@@ -297,6 +298,9 @@ export class RoomView {
     for (const e of s.ents) this.vis.set(e.id, { x: hexX(e.x, e.y), y: hexY(e.y), vx: 0, vy: 0, alpha: 1, open: isOpen(e) ? 1 : 0, bump: 0, bdir: 0 });
   }
 
+  /** When the room's own sentences last showed what they do (the first steps in the first room): they flare and settle. */
+  told = -100;
+  private flare = 0;
   setState(s: State) { this.s = s; }
   settle() { this.born = -100; }
   /** 0..1 while the pyramid settles on itself. */
@@ -607,7 +611,7 @@ export class RoomView {
   // ------------------------------------------------------------ frame
 
   private dtLast = 0;
-  draw(c: C, now: number, dt: number, inspect: boolean) {
+  draw(c: C, now: number, dt: number) {
     this.dtLast = dt;
     const { s, T } = this, marks = aid();
     if (this.born === -1) this.born = now;
@@ -791,7 +795,7 @@ export class RoomView {
       c.stroke(); c.restore();
       return true;
     };
-    const put = (e: Ent) => { const [x, y, v] = pos(e); if (e.sealed && !this.isLaw(e)) { this.quietly(c, e, x, y, T, (k, qx, qy) => drawEnt(k, e, qx, qy, T, { ...look(e, v), t: 0, lit: undefined })); return; } if (v.alpha > 0.02) { if (isFlat(e) || e.kind === "croc" || !(ride(e, x, y, v.alpha) || wade(e, x, y, v.alpha))) drawEnt(c, e, x, y, T, look(e, v)); this.streaks(c, e, x, y, v, now); } };
+    const put = (e: Ent) => { const [x, y, v] = pos(e); if (e.sealed && !this.isLaw(e)) { drawEnt(c, e, x, y, T, { ...look(e, v), t: 0 }); return; } if (v.alpha > 0.02) { if (isFlat(e) || e.kind === "croc" || !(ride(e, x, y, v.alpha) || wade(e, x, y, v.alpha))) drawEnt(c, e, x, y, T, look(e, v)); this.streaks(c, e, x, y, v, now); } };
     // the Apex breaking free: once it rises, the flower and whoever stands on it are drawn last, lifted
     const L = this.launch(now), rider = (e: Ent) => L.rising && (e.kind === "apex" || art.apex.has(e.x + "," + e.y));
     // (a door or gate last: shut, it lies over whatever shares its hex)
@@ -804,7 +808,7 @@ export class RoomView {
     // them; nor is a cat on a grating, which crouches on top of the bars
     const under = (e: Ent) => tileAt(s, e.x, e.y) !== GRILLE && !isFlat(e) && e.kind !== "croc" && !bodyTall(e) && !GLASS.has(e.kind);
     for (const e of s.ents.filter(under).sort((p, q) => p.y - q.y)) if (!rider(e)) put(e);
-    this.emptyLaw(c, now);
+    this.lawPlace(c, now);
     this.shards(c, now, T);
     if (L.t >= 0) this.cracks(c, now, L);
     if (this.hover && tileAt(s, this.hover.x, this.hover.y) === FLOOR) { c.strokeStyle = "rgba(255,240,200,0.35)"; c.lineWidth = Math.max(1, T * 0.025); c.beginPath(); hexPath(c, this.cx(this.hover.x, this.hover.y), this.cy(this.hover.y), T * 0.92); c.stroke(); }
@@ -819,10 +823,10 @@ export class RoomView {
     for (const e of standing) if (!rider(e) && !caged(e) && !under(e)) put(e);
     if (L.rising) this.liftOff(c, now, L, s.ents.filter(rider).sort((p, q) => (isFlat(q) ? 1 : 0) - (isFlat(p) ? 1 : 0) || p.y - q.y), put);
     this.drawHalos(c, now, true);
+    this.flareUp(c, now);
     this.drawFlashes(c, now);
     this.ambient.drawAir(c, geo, now);
     this.particles(c, now, dt);
-    this.banners(c, now, inspect);
 
     if (this.rewind > 0.01) {
       c.save(); c.globalCompositeOperation = "lighter"; c.fillStyle = `rgba(110,150,255,${0.13 * this.rewind})`;
@@ -927,7 +931,7 @@ export class RoomView {
         live.add(key);
         const p = this.said.get(key);
         if (!p) {
-          this.said.set(key, { ...q, text: key, src: m.src, x: src.x, y: src.y, born: this.first ? now - 0.3 : now });
+          this.said.set(key, { src: m.src, x: src.x, y: src.y });
           if (!this.first) { this.formed.push(m.color); this.burst(src.x, src.y, 14, rgba(BEAM_RGB[m.color], 0.9), 1.3, { glow: true }); }
         } else { p.x = src.x; p.y = src.y; }
       }
@@ -983,18 +987,18 @@ export class RoomView {
     return v.alpha < 1 ? 0 : h.k;
   }
   private stir = new Map<number, { k: number; at: number }>();
-  /** Draw a rule of the room's own: dulled toward the stone, and never moving. */
+  /** The crystal in the floor's law while it has nothing to say: dulled toward the stone, and never moving. */
   private quietCv = document.createElement("canvas");
-  private quietly(c: C, e: Ent, x: number, y: number, T: number, draw: (k: C, x: number, y: number) => void) {
-    // drawn apart, dulled, then washed with the room's own floor colour; a crystal keeps more of its colour
+  private quietly(c: C, gem: Ent, x: number, y: number, T: number) {
+    // drawn apart, dulled, then washed with the room's own floor colour
     const cv = this.quietCv, W = Math.ceil(T * 2.2), H = Math.ceil(T * 2.6), ax = W / 2, ay = H * 0.62;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    const k = cv.getContext("2d")!, gem = e.kind === "crystal";
+    const k = cv.getContext("2d")!;
     k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, W, H);
-    k.filter = gem ? "saturate(0.85) brightness(0.9)" : "saturate(0.6) brightness(0.86)";
-    draw(k, ax, ay);
+    k.filter = "saturate(0.85) brightness(0.9)";
+    drawEnt(k, gem, ax, ay, T, { alpha: 1, t: 0 } as Look);
     k.filter = "none"; k.globalCompositeOperation = "source-atop";
-    k.fillStyle = rgba(hexRGB(this.pal.floorA), gem ? 0.16 : 0.34); k.fillRect(0, 0, W, H);
+    k.fillStyle = rgba(hexRGB(this.pal.floorA), 0.16); k.fillRect(0, 0, W, H);
     k.globalCompositeOperation = "source-over";
     c.drawImage(cv, x - ax, y - ay);
   }
@@ -1166,13 +1170,21 @@ export class RoomView {
     }
   }
 
-  /** The crystals of the room's own rules, built in the alcoves under it: drawn muted and still. */
-  /** The rules built under the room, but for the floor's law: that one is alive, and shines. */
+  /** The rules built under the room, but for the floor's law: these burn at full strength and never move, and that one is alive. */
   private sealedSrc(): Set<number> { return new Set(this.s.ents.filter((e) => e.sealed && !this.isLaw(e)).map((e) => e.id)); }
   private isLaw(e: Ent) { const l = this.s.law; return !!l?.on && !!e.sealed && e.y === l.y && e.x >= l.x && e.x < l.x + 3; }
-  /** The place of the floor's law while no law stands: two empty sockets, and a white crystal with nothing to say. */
-  private emptyLaw(c: C, now: number) {
-    const l = this.s.law, { T } = this; if (!l || l.on) return;
+  /** The place of the floor's law. While no law stands: two empty sockets, and a white crystal with nothing to say. While
+   *  one does: the same places, with a white light breathing round its stones, since it was white light that wrote it. */
+  private lawPlace(c: C, now: number) {
+    const l = this.s.law, { T } = this; if (!l) return;
+    if (l.on) {
+      const y = this.cy(l.y), k = 0.75 + 0.25 * Math.sin(now * 1.3);
+      c.save(); c.globalCompositeOperation = "lighter"; c.lineJoin = "round";
+      for (const x of [this.cx(l.x, l.y), this.cx(l.x + 2, l.y)]) for (const [r, w, a] of [[0.53, 0.16, 0.13], [0.5, 0.09, 0.28], [0.485, 0.035, 0.85]]) {
+        c.strokeStyle = `rgba(232,240,255,${a * k})`; c.lineWidth = Math.max(1, T * w); c.beginPath(); c.roundRect(x - r * T, y - r * T, r * T * 2, r * T * 2, r * T * 0.4); c.stroke();
+      }
+      c.restore(); return;
+    }
     const y = this.cy(l.y), a = 0.34 + 0.12 * Math.sin(now * 1.3);
     for (const x of [this.cx(l.x, l.y), this.cx(l.x + 2, l.y)]) {
       const r = T * 0.4, g = c.createLinearGradient(0, y - r, 0, y + r); g.addColorStop(0, "rgba(2,3,9,0.92)"); g.addColorStop(1, "rgba(20,24,38,0.85)");
@@ -1180,7 +1192,27 @@ export class RoomView {
       c.strokeStyle = `rgba(232,240,255,${a})`; c.lineWidth = Math.max(1, T * 0.035); c.stroke();
     }
     const gem = { id: -7, kind: "crystal", color: "white", x: l.x + 1, y: l.y, dir: 0, props: 0, neg: 0, given: 0, socket: true, sealed: true } as Ent;
-    c.save(); c.globalAlpha = 0.6; this.quietly(c, gem, this.cx(l.x + 1, l.y), y, T, (k, x, yy) => drawEnt(k, gem, x, yy, T, { alpha: 1, t: 0 } as Look)); c.restore();
+    c.save(); c.globalAlpha = 0.6; this.quietly(c, gem, this.cx(l.x + 1, l.y), y, T); c.restore();
+  }
+
+  /** After `told`: the light of the room's own sentences swells over their stones, and a spark runs from the thing named,
+   *  through the crystal, to the word. Steps in quick succession keep it up instead of making it blink. */
+  private flareUp(c: C, now: number) {
+    const { T } = this, since = now - this.told;
+    this.flare += ((since < 0.3 ? 1 : 0) - this.flare) * Math.min(1, this.dtLast * (since < 0.3 ? 16 : 3.5));
+    if (this.flare < 0.01) return;
+    c.save(); c.globalCompositeOperation = "lighter";
+    const soft = (x: number, y: number, rx: number, ry: number, col: RGB, a: number) => {
+      c.save(); c.translate(x, y); c.scale(rx, ry);
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, rgba(col, a)); g.addColorStop(0.55, rgba(col, a * 0.55)); g.addColorStop(1, rgba(col, 0));
+      c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
+    };
+    for (const e of this.s.ents) if (e.kind === "crystal" && e.sealed && !e.dead) {
+      const x = this.cx(e.x, e.y), y = this.cy(e.y), col = BEAM_RGB[e.color ?? "red"];
+      soft(x, y, T * 2.5, T * 1.15, col, 0.42 * this.flare);
+      const u = since / 0.55; if (u < 1) soft(x + (2 * u - 1) * T * 1.1, y, T * 0.5, T * 0.32, [255, 236, 214], 0.7 * Math.sin(u * Math.PI));
+    }
+    c.restore();
   }
 
   private beams(c: C, now: number, win: number, reach: number) {
@@ -1188,11 +1220,11 @@ export class RoomView {
     const quiet = this.sealedSrc();
     c.save();
     for (const q of s.segs) if (quiet.has(q.src) && q.half !== "night") {
-      // a rule of the room: a thin, dull, unmoving line, there to be read but not to catch the eye
+      // a rule of the room: a steady line at full strength with a small glow round it, as true as any light in the room
       const [x0, y0, xm, ym, x1, y1] = this.line(q, T, this.ox, this.oy);
       c.globalCompositeOperation = "source-over"; c.lineCap = "round";
-      c.strokeStyle = rgba(BEAM_RGB[q.color].map((v, i) => Math.round(v + (hexRGB(this.pal.floorA)[i] - v) * 0.35)) as RGB, q.formed ? 0.6 : 0.3); c.lineWidth = T * (q.half === "tip" ? 0.09 : 0.06);
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(xm, ym); c.lineTo(x1, y1); c.stroke();
+      const wide = T * (q.half === "tip" ? 0.09 : 0.06);
+      for (const [w, a] of [[wide * 3.4, 0.16], [wide * 2, 0.26], [wide, 1]]) { c.strokeStyle = rgba(BEAM_RGB[q.color], (q.formed ? 1 : 0.35) * a); c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(xm, ym); c.lineTo(x1, y1); c.stroke(); }
     }
     for (const q of s.segs) {
       if (quiet.has(q.src)) continue;
@@ -1396,31 +1428,6 @@ export class RoomView {
   strain(dir: Dir) { for (const e of this.s.ents) if (!e.dead && !e.sealed && has(e, Q.I) && isRooted(e)) { const v = this.vis.get(e.id); if (v && v.bump < 0.2) { v.bump = 0.75; v.bdir = dir; } } }
   /** Where he went out, on the screen. */
   get wonAt(): [number, number] { return [this.cx(this.winX, this.winY), this.cy(this.winY)]; }
-
-  /** A sentence is written big when it forms, then flies to the panel. While the light is being read, all of them show.
-   *  It stands by its crystal, on the nearest bare floor or wall: over a piece only if there is nowhere else. */
-  private banners(c: C, now: number, inspect: boolean) {
-    const T = this.T, put: [number, number, number, number][] = [];
-    for (const p of this.said.values()) {
-      const age = now - p.born, a = inspect ? 1 : age < 1.9 ? Math.min(1, age * 7) * Math.min(1, (1.9 - age) * 3) : 0;
-      if (a <= 0.01) continue;
-      const h = T * (inspect ? 0.5 : 0.62 + 0.25 * Math.max(0, 1 - age * 5)), w = clauseWidth(h) / 2;
-      const inX = (x: number) => Math.max(this.ox + w, Math.min(this.ox + (this.s.w + 0.5) * T - w, x)), x0 = this.cx(p.x, p.y), y0 = this.cy(p.y), fh = T * 0.62, fw = clauseWidth(fh);
-      const top = this.cy(0) - T * 0.2, foot = this.cy(this.s.h - 1) + T * 0.4;
-      const cost = (dx: number, dy: number) => {
-        const x = inX(x0 + dx * T), y = y0 + dy * T; if (y < top || y > foot) return 1e6;
-        let v = this.covers(x, y, fw, fh) + 0.28 * Math.hypot((x - x0) / T, dy + 0.72);
-        for (const [bx, by, bw, bh] of put) if (Math.abs(bx - x) < (bw + fw) / 2 && Math.abs(by - y) < (bh + fh) / 2) v += 40;
-        return v;
-      };
-      // it keeps its place, unless something that matters has walked under it and there is a clearly better one
-      let best = p.at, least = best ? cost(best[0], best[1]) - 2.5 : 1e9;
-      if (!best || least > 0) for (let dy = -3.6; dy <= 3.61; dy += 0.36) for (let dx = -3; dx <= 3; dx += 0.5) { const v = cost(dx, dy); if (v < least - 1e-6) { least = v; best = [dx, dy]; } }
-      p.at = best ?? [0, -0.72];
-      const x = inX(x0 + p.at[0] * T), y = y0 + p.at[1] * T; put.push([x, y, fw, fh]);
-      drawClause(c, p, x, y, h, now, { alpha: a, blank: this.blank });
-    }
-  }
 
   private glory(c: C, now: number, win: number) {
     const T = this.T; c.save(); c.globalCompositeOperation = "lighter"; c.translate(this.cx(this.winX, this.winY), this.cy(this.winY)); c.rotate(now * 0.35);

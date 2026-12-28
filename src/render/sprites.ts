@@ -852,18 +852,20 @@ export function water(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 /** A quartz point seen from above: six facets round a bright table. Light goes through and out of both sides. */
 
 // ---------------------------------------------------------------------------------------- plate
+/** The second pair of plate and gate in a room ("plate two", "gate two") is silver, so that it shows which gate a plate works. */
+const silver = (e: Ent) => e.word?.toLowerCase() === "two";
 /** A bronze plate let into the floor, with the sun cut in it. It sinks and the sun lights when something rests on it. */
 function plate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = kit.line(T), held = !!L.held, { grad, HEX, D, dot } = kit;
+  const lw = kit.line(T), held = !!L.held, ag = silver(e), { grad, HEX, D, dot } = kit;
   if (held) glow(c, x, y, T * 0.62, [70, 230, 210], 0.34);
   kit.unit(c, x, y, T, 1, () => {
     // the well it sinks into, then the plate, proud of the floor or pressed flush
     c.fillStyle = "#1d1206"; c.fill(D(HEX(0.86))); c.strokeStyle = "rgba(255,244,210,0.35)"; c.lineWidth = lw * 0.5; c.stroke(D("M.43 -.248V.248L0 .497L-.43 .248"));
-    if (!held) { c.save(); c.translate(0, 0.012); c.fillStyle = "#6b4719"; c.fill(D(HEX(0.77))); c.restore(); }
+    if (!held) { c.save(); c.translate(0, 0.012); c.fillStyle = ag ? "#3d4654" : "#6b4719"; c.fill(D(HEX(0.77))); c.restore(); }
     c.translate(0, held ? 0.02 : -0.028); const p = D(HEX(0.76));
-    c.fillStyle = held ? grad(c, -0.3, -0.4, 0.3, 0.4, "#7c5a26", "#5e431a") : grad(c, -0.3, -0.4, 0.3, 0.4, "#ffdf96", "#cf9a42", "#936525"); c.fill(p); c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(p);
+    c.fillStyle = ag ? (held ? grad(c, -0.3, -0.4, 0.3, 0.4, "#5f6b7c", "#434d5c") : grad(c, -0.3, -0.4, 0.3, 0.4, "#ffffff", "#c3cedd", "#7b899c")) : held ? grad(c, -0.3, -0.4, 0.3, 0.4, "#7c5a26", "#5e431a") : grad(c, -0.3, -0.4, 0.3, 0.4, "#ffdf96", "#cf9a42", "#936525"); c.fill(p); c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(p);
     c.strokeStyle = held ? "rgba(120,255,235,0.35)" : "rgba(255,250,220,0.75)"; c.lineWidth = lw * 0.5; c.stroke(D(held ? HEX(0.66) : "M-.345 .19V-.2L0 -.4L.345 -.2")); if (!held) { c.strokeStyle = "rgba(90,54,12,0.45)"; c.stroke(D(HEX(0.62))); }
-    const col = held ? `rgba(130,255,238,${0.85 + 0.15 * Math.sin(L.t * 3)})` : "rgba(74,42,8,0.85)";
+    const col = held ? `rgba(130,255,238,${0.85 + 0.15 * Math.sin(L.t * 3)})` : ag ? "rgba(30,38,52,0.85)" : "rgba(74,42,8,0.85)";
     c.strokeStyle = col; c.lineWidth = Math.max(lw * 0.85, 0.028); c.beginPath(); c.arc(0, 0, 0.1, 0, TAU); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; c.moveTo(Math.cos(a) * 0.155, Math.sin(a) * 0.155); c.lineTo(Math.cos(a) * 0.235, Math.sin(a) * 0.235); } c.stroke(); dot(c, 0, 0, 0.034, col);
   });
 }
@@ -872,7 +874,7 @@ function plate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 /** A bronze grille between two stone posts. Open, its bars have gone down into the sill. */
 function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const open = Math.max(0, Math.min(1, L.open ?? 0));
-  const lw = outline(T);
+  const lw = outline(T), ag = silver(e);
   const w = T * 0.92, h = T * 0.86, x0 = x - w / 2, y0 = y - h / 2 - T * 0.02, y1 = y0 + h;
   const post = T * 0.13;
   // the sill, with the slots the bars drop into
@@ -887,7 +889,7 @@ function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       const bx = x0 + post + ((w - post * 2) * (i + 0.5)) / n, bw = T * 0.055;
       c.fillStyle = OUT; c.beginPath(); c.moveTo(bx - bw - lw * 0.5, y1); c.lineTo(bx - bw - lw * 0.5, top + T * 0.05); c.lineTo(bx, top - T * 0.05 - lw * 0.5); c.lineTo(bx + bw + lw * 0.5, top + T * 0.05); c.lineTo(bx + bw + lw * 0.5, y1); c.closePath(); c.fill();
       const g = c.createLinearGradient(bx - bw, 0, bx + bw, 0);
-      g.addColorStop(0, "#f0cd7c"); g.addColorStop(0.45, "#c0903c"); g.addColorStop(1, "#6f4c1c");
+      g.addColorStop(0, ag ? "#ffffff" : "#f0cd7c"); g.addColorStop(0.45, ag ? "#b4c0d0" : "#c0903c"); g.addColorStop(1, ag ? "#5f6b7d" : "#6f4c1c");
       c.fillStyle = g; c.beginPath(); c.moveTo(bx - bw, y1); c.lineTo(bx - bw, top + T * 0.055); c.lineTo(bx, top - T * 0.035); c.lineTo(bx + bw, top + T * 0.055); c.lineTo(bx + bw, y1); c.closePath(); c.fill();
     }
     for (const f of [0.3, 0.68]) {
@@ -895,7 +897,7 @@ function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       if (by > y1 - T * 0.08) continue;
       c.fillStyle = OUT; c.fillRect(x0 + post * 0.8, by - T * 0.035 - lw * 0.5, w - post * 1.6, T * 0.07 + lw);
       const g = c.createLinearGradient(0, by - T * 0.035, 0, by + T * 0.035);
-      g.addColorStop(0, "#e8c070"); g.addColorStop(1, "#8a6126");
+      g.addColorStop(0, ag ? "#eef3fa" : "#e8c070"); g.addColorStop(1, ag ? "#78869a" : "#8a6126");
       c.fillStyle = g; c.fillRect(x0 + post * 0.8, by - T * 0.035, w - post * 1.6, T * 0.07);
     }
     c.restore();
@@ -903,10 +905,10 @@ function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   // the posts
   for (const px of [x0, x0 + w - post]) {
     const g = c.createLinearGradient(px, 0, px + post, 0);
-    g.addColorStop(0, "#c9ad7c"); g.addColorStop(1, "#7d6642");
+    g.addColorStop(0, ag ? "#c6cfdb" : "#c9ad7c"); g.addColorStop(1, ag ? "#69768a" : "#7d6642");
     c.fillStyle = g; c.strokeStyle = OUT; c.lineWidth = lw;
     rr(c, px, y0, post, h, T * 0.025); c.fill(); c.stroke();
-    c.fillStyle = "#e9c468"; c.fillRect(px + lw * 0.5, y0 + T * 0.04, post - lw, T * 0.045);
+    c.fillStyle = ag ? "#dbe4ef" : "#e9c468"; c.fillRect(px + lw * 0.5, y0 + T * 0.04, post - lw, T * 0.045);
     // a small lamp on each post: teal when the way is open
     const lit = open > 0.5;
     c.fillStyle = lit ? "#7dfbe6" : "#6b2a1c"; c.beginPath(); c.arc(px + post / 2, y0 + h * 0.3, T * 0.028, 0, TAU); c.fill();

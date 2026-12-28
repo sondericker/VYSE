@@ -229,6 +229,31 @@ const ostrich: Draw = (g) => {
   fill(g, "M.12 -.25Q.15 -.275 .175 -.25L.225 -.235L.17 -.22Q.13 -.215 .12 -.25Z", mixHex(P.red, P.white, 0.45)); dot(g.c, 0.155, -0.245, 0.009, P.black);
 };
 
+const sandals: Draw = (g) => {
+  // a pair of sandals with curled toes left on somebody's doorstep, and a gecko on the wall above waiting for the flies
+  const P = g.P, reed = mixHex(P.gold, P.white, 0.3), hide = mixHex(P.green, P.yellow, 0.18);
+  fill(g, "M-.4 .15L.4 .15L.4 .2L-.4 .2Z", P.white); fill(g, "M-.46 .2L.46 .2L.46 .26L-.46 .26Z", mixHex(P.ochre, P.white, 0.25));
+  thin(g, "M-.14 .15L-.14 .2M.17 .15L.17 .2M-.3 .2L-.3 .26M.02 .2L.02 .26M.31 .2L.31 .26", 0.7);
+  const shoe = (sole: string) => {
+    fill(g, "M-.17 .0Q-.02 .025 .1 .0Q.19 -.02 .2 -.09Q.2 -.145 .155 -.14Q.125 -.13 .14 -.105Q.155 -.115 .165 -.095Q.165 -.055 .1 -.04Q-.02 -.02 -.17 -.035Q-.195 -.015 -.17 .0Z", sole);
+    thin(g, "M-.16 -.018Q-.02 .003 .1 -.02Q.165 -.035 .182 -.085", 0.6);
+    band(g, "M-.165 -.04Q-.185 -.09 -.14 -.098Q-.09 -.1 -.045 -.112", 0.022, P.red);
+    band(g, "M-.085 -.035Q-.08 -.08 -.045 -.112Q.045 -.105 .095 -.048", 0.026, P.red);
+    circ(g, -0.045, -0.112, 0.021, P.blue, 0.8);
+  };
+  put(g, -0.2, 0.147, 0, () => shoe(mixHex(reed, P.black, 0.14)), 1.02); put(g, 0.2, 0.147, 0, () => shoe(reed), 1.02);
+  put(g, 0.03, -0.15, -0.3, () => {
+    band(g, "M-.1 0Q-.2 .02 -.24 -.04Q-.26 -.1 -.21 -.11Q-.175 -.105 -.185 -.075", 0.024, hide);
+    for (const s of [-1, 1]) {
+      band(g, `M.075 ${s * 0.02}L.1 ${s * 0.07}L.15 ${s * 0.082}M-.07 ${s * 0.02}L-.1 ${s * 0.07}L-.055 ${s * 0.095}`, 0.016, hide);
+      for (const [x, y] of [[0.155, 0.082], [-0.05, 0.098]]) for (const [a, b] of [[0.018, -0.012], [0.022, 0.006], [0.008, 0.02]]) dot(g.c, x + a, s * (y + b), 0.0085, hide);
+    }
+    fill(g, "M-.12 0Q-.1 -.036 -.02 -.042Q.06 -.045 .1 -.026Q.13 -.05 .17 -.042Q.215 -.025 .22 0Q.215 .025 .17 .042Q.13 .05 .1 .026Q.06 .045 -.02 .042Q-.1 .036 -.12 0Z", hide);
+    for (let i = 0; i < 5; i++) dot(g.c, -0.075 + i * 0.036, i % 2 ? 0.013 : -0.013, 0.0085, P.yellow);
+    for (const s of [-1, 1]) { circ(g, 0.165, s * 0.033, 0.014, P.white, 0.6); dot(g.c, 0.168, s * 0.034, 0.007, P.black); }
+  });
+};
+
 // ================================================================================================ FLOOR 2, the Antechamber
 const khepriHill: Draw = (g) => {
   // Khepri seen from the side, pushing the sun up a hill of sand backward, as the beetle does
@@ -309,14 +334,37 @@ const wadjet: Draw = (g) => {
   band(g, ring(0.36, 0.17, 0.045), 0.014, P.gold); band(g, "M.3 .225L.42 .225", 0.014, P.gold);
 };
 const nameRing: Draw = (g) => {
-  // the king's name, lying down in its rope, a feather and a sun held over it
+  // the king's name, lying down in its rope under a sun with two feathers, a lotus bud hanging from each end of it. (Over the
+  // door of a trial, which is taller than the rest: wide and low, and the buds come down beside the arch)
   const P = g.P;
-  const p = "M-.3 -.06L.3 -.06Q.4 -.06 .4 .05Q.4 .16 .3 .16L-.3 .16Q-.4 .16 -.4 .05Q-.4 -.06 -.3 -.06Z";
-  fill(g, p, P.white); g.c.lineWidth = 0.022; g.c.strokeStyle = P.gold; g.c.stroke(D(p)); thin(g, p, 1);
-  fill(g, "M.41 -.07L.445 -.07L.445 .17L.41 .17Z", P.gold);
-  ([[12, P.red], [0, P.blue], [9, P.black], [4, P.green], [17, P.blue]] as const).forEach(([k, col], i) => sign(g, -0.27 + i * 0.135, 0.05, 0.13, k, col, false));
-  circ(g, 0, -0.17, 0.05, P.red); both(g, () => { fill(g, "M.05 -.1Q.04 -.22 .1 -.29Q.17 -.24 .12 -.1Z", P.white); thin(g, "M.085 -.1L.1 -.27M.07 -.2L.1 -.18M.07 -.15L.095 -.13", 0.9, P.blue); band(g, "M.04 -.1Q.2 -.09 .3 -.17", 0.016, P.ochre); });
-  bar(g, -0.42, 0.2, 0.84, 0.02, P.blue); for (let i = 0; i < 12; i++) dot(g.c, -0.385 + i * 0.07, 0.24, 0.012, i % 2 ? P.red : P.green);
+  both(g, () => {
+    band(g, "M.5 .12Q.62 .13 .605 .23", 0.018, P.green);
+    fill(g, "M.605 .43Q.53 .36 .555 .25L.655 .25Q.68 .36 .605 .43Z", P.blue); fill(g, "M.605 .43Q.565 .34 .605 .25Q.645 .34 .605 .43Z", P.white, 0.7); fill(g, "M.545 .255Q.605 .2 .665 .255Q.605 .285 .545 .255Z", P.green, 0.8);
+  });
+  const p = "M-.42 -.09L.42 -.09Q.54 -.09 .54 .035Q.54 .16 .42 .16L-.42 .16Q-.54 .16 -.54 .035Q-.54 -.09 -.42 -.09Z";
+  fill(g, p, P.white); g.c.lineWidth = 0.032; g.c.strokeStyle = P.gold; g.c.stroke(D(p)); thin(g, p, 0.9);
+  fill(g, "M.555 -.1L.595 -.1L.595 .17L.555 .17Z", P.gold);
+  ([[12, P.red], [0, P.blue], [9, P.black], [4, P.green], [17, P.blue]] as const).forEach(([k, col], i) => sign(g, -0.37 + i * 0.185, 0.035, 0.185, k, col, false));
+  band(g, "M-.34 -.17Q-.2 -.09 -.06 -.115L.06 -.115Q.2 -.09 .34 -.17", 0.02, P.ochre);
+  both(g, () => { fill(g, "M.05 -.12Q.035 -.22 .1 -.285Q.18 -.23 .13 -.12Z", P.white); thin(g, "M.09 -.12L.1 -.265M.095 -.2L.13 -.225M.092 -.16L.13 -.18", 0.8, P.blue); });
+  circ(g, 0, -0.18, 0.056, P.red);
+};
+
+const boltedShrine: Draw = (g) => {
+  // a shrine shut for the night: two leaves of cedar under a cornice, the bolt shot, the cord tied and sealed with clay
+  const P = g.P, wood = mixHex(P.red, P.ochre, 0.42), cord = mixHex(P.ochre, P.white, 0.45);
+  fill(g, "M-.3 -.2Q-.31 -.255 -.35 -.275L.35 -.275Q.31 -.255 .3 -.2Z", P.white); for (let i = 0; i < 11; i++) { g.c.fillStyle = [P.blue, P.red, P.green][i % 3]; g.c.fill(D(`M${-0.2625 + i * 0.05} -.205L${-0.278 + i * 0.053} -.265L${-0.252 + i * 0.053} -.265L${-0.2375 + i * 0.05} -.205Z`)); }
+  fill(g, "M-.3 -.2L.3 -.2L.3 .23L-.3 .23Z", P.gold); fill(g, "M-.24 -.155L.24 -.155L.24 .23L-.24 .23Z", wood); thin(g, "M0 -.155L0 .23", 1.5);
+  both(g, () => {
+    fill(g, "M.035 -.13L.205 -.13L.205 .02L.035 .02Z", mixHex(wood, P.black, 0.3), 0.8); fill(g, "M.035 .125L.205 .125L.205 .21L.035 .21Z", mixHex(wood, P.black, 0.3), 0.8);
+    sign(g, 0.12, -0.055, 0.13, 10, P.gold, false); for (const x of [0.065, 0.175]) bar(g, x - 0.008, -0.115, 0.016, 0.12, P.blue);
+    for (let i = 0; i < 4; i++) bar(g, 0.055 + i * 0.038, 0.14, 0.018, 0.056, i % 2 ? P.green : P.gold);
+  });
+  for (const s of [-1, 1]) for (const y of [-0.125, 0.165]) fill(g, `M${s * 0.265} ${y}L${s * 0.215} ${y}L${s * 0.215} ${y + 0.03}L${s * 0.265} ${y + 0.03}Z`, P.yellow, 0.7);
+  fill(g, "M-.21 .05L.19 .05L.215 .0725L.19 .095L-.21 .095Z", P.black); for (const x of [-0.165, 0.115]) fill(g, `M${x} .035L${x + 0.05} .035L${x + 0.05} .11L${x} .11Z`, P.gold);
+  band(g, "M-.045 .035L-.045 .11M-.022 .035L-.022 .11M.022 .035L.022 .11M.045 .035L.045 .11", 0.012, cord); band(g, "M-.01 .1Q-.03 .15 -.055 .185M.01 .1Q.035 .14 .03 .19", 0.012, cord);
+  circ(g, 0, 0.0725, 0.042, mixHex(P.ochre, P.black, 0.45)); circ(g, 0, 0.0725, 0.024, mixHex(P.ochre, P.black, 0.25), 0.6);
+  fill(g, "M-.4 .23L.4 .23L.4 .262L-.4 .262Z", P.blue, 0.7);
 };
 
 // ================================================================================================ FLOOR 3, the Hall of Bronze Mirrors
@@ -998,8 +1046,8 @@ const deathMoth: Draw = (g) => {
 
 /** Over the doors, floor by floor, in the order of the doors. */
 export const CRESTS: Crest[][] = [
-  [at(wingedSun), at(pyramids), at(wepwawet), at(apis), at(tools), at(hare), at(ibex), at(donkey), at(ostrich)],
-  [at(khepriHill), at(greatEye), at(altar), at(lotusBloom), at(geese), at(hathor), at(wadjet), at(nameRing)],
+  [at(wingedSun), at(pyramids), at(wepwawet), at(apis), at(tools), at(hare), at(ibex), at(donkey), at(ostrich), at(sandals)],
+  [at(khepriHill), at(greatEye), at(altar), at(lotusBloom), at(geese), at(hathor), at(wadjet), at(boltedShrine)],
   [at(handMirror), at(hoopoe), at(swords), at(aten), at(kingfisherPool), at(horizon), at(bee), at(collar), at(balance), at(sekhmet)],
   [at(sailboat), at(herons), at(tilapia), at(crocRiver), at(twoLands), at(heqet), at(duckRise), at(turtle), at(netters)],
   [at(sunBark), at(skySign), at(taweret), at(apep), at(moonStand), at(falconArch), at(hours), at(khepriBoat), at(nightGate), at(ramDisc)],
@@ -1009,5 +1057,7 @@ export const CRESTS: Crest[][] = [
   [at(bennu), at(orrery), at(foreleg), at(capWing), at(serpopards), at(comet), at(skyStair)],
   [],
 ];
+/** Over the door of a floor's trial, where there is a picture for it in place of the star: the king's name over The Cartouche. */
+export const EXAM_CRESTS: Record<number, Crest> = { 1: at(nameRing) };
 /** Over each stair, where the wall shows above its steps: something in the air. */
 export const OVER_STAIR: Crest[] = [at(vulture), at(maat), at(divingFalcon), at(kingfisher), at(nightSwallows), at(dragonfly), at(deathMoth)];

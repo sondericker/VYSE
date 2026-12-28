@@ -11,7 +11,7 @@ import { TEAL, mixHex, rgba, rng } from "./theme";
 import { C, D, G, Paint, TAU, beastEye, curLW, dot, eyesAt, fill, frame, glow, nEyes, paints, sm, spare, strangeAs, tube } from "./muralkit";
 import { Who, head, person } from "./muralpeople";
 import { ALIEN_SIGNS, SIGNS, sign } from "./muralsigns";
-import { CRESTS, OVER_STAIR } from "./muralcrests";
+import { CRESTS, EXAM_CRESTS, OVER_STAIR } from "./muralcrests";
 import * as F from "./muralfigures";
 
 /** What the map knows about a hall, in map units (x from the middle of the hall, y down from the frieze). */
@@ -978,7 +978,8 @@ function doorRow(g: G, plan: HallPlan) {
       if (crest) crest(g, dx, (TOP + top) / 2 + 1, Math.min(plan.gap - 14, 76), dx < 0 ? 1 : -1);
       else for (let i = -2; i <= 2; i++) column(g, dx + i * 9, TOP + 3, top - 3, 7.5, 700 + plan.n * 61 + j * 11 + i);
     }
-    for (const s of [-1, 1]) column(g, dx + s * (fw + 5), Math.max(top + 4, TOP + 3), B1, 7.5, 900 + plan.n * 97 + j * 13 + (s > 0 ? 5 : 0));
+    else EXAM_CRESTS[plan.n]?.(g, dx, (TOP + top) / 2 + 1, Math.min(plan.gap - 14, 76, (top - TOP) * 1.7), 1);
+    for (const s of [-1, 1]) column(g, dx + s * (fw + 5), Math.max(top + (plan.exam[j] && EXAM_CRESTS[plan.n] ? 11 : 4), TOP + 3), B1, 7.5, 900 + plan.n * 97 + j * 13 + (s > 0 ? 5 : 0));
   });
 }
 

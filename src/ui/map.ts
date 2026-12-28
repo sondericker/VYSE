@@ -10,12 +10,13 @@ import { visitor } from "../render/critters/anubis";
 import { drawGuest, drawLife, drawOver, lifeTick } from "../render/critters/maplife";
 import { Flight, HALLS, HIM, Hall } from "../render/critters/mapstage";
 import { hallMural, stairGuardian } from "../render/mural";
+import { EXAM_CRESTS } from "../render/muralcrests";
 import { wedgeArt } from "./mapart";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, mixHex, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
 import { arrows, first } from "../input";
 import { C, Menu, Scene, menuSpot, body, clamp01, diamond, drawSky, ease, easeOut, fillFit, fit, goldFill, keyHints, makeCanvas, ornament, spaced, spacedLeft, vignette } from "./common";
-import { andList, t, tk, upper } from "../i18n";
+import { andList, t, tk, upper, wide } from "../i18n";
 import { Notebook, bookParam } from "./notebook";
 import { PlayScene } from "./play";
 import { TitleScene } from "./title";
@@ -171,7 +172,7 @@ export class MapScene implements Scene {
   private r = 0;
   private camY = 0;
   private camX = 0;
-  /** Held (RB, or Tab): the view draws back to show the whole pyramid; let go and it comes in again. back eases 0..1. */
+  /** RB, or Tab: the view draws back to show the whole pyramid; once more and it comes in again. back eases 0..1. */
   private wide = false;
   private back = 0;
   /** The scale the painted walls and stair guardians are painted at. Painting one is slow, so while the view eases in
@@ -260,7 +261,7 @@ export class MapScene implements Scene {
     }
     if (this.book) { if (!repeat) this.book.key(code); return; }
     if (code === "KeyN") { if (!repeat) { this.wide = false; this.book = new Notebook(() => (this.book = null)); } return; }
-    if (code === "PageDown") { this.wide = true; return; }
+    if (code === "PageDown") { if (!repeat) { this.wide = !this.wide; audio.sfx("move"); } return; }
     const rooms = TIERS[this.t].rooms;
     // left and right go the way the doors stand, which on odd floors is against the numbering
     const back = flip(this.t) ? "ArrowRight" : "ArrowLeft", on = flip(this.t) ? "ArrowLeft" : "ArrowRight";
@@ -287,7 +288,6 @@ export class MapScene implements Scene {
     else { const k = u / this.paintU; c.drawImage(img, x, y, img.width * k, img.height * k); }
   }
 
-  keyUp(code: string) { if (code === "PageDown") this.wide = false; }
 
   /** Where he stops on arriving at a floor: the lowest-numbered room not yet solved (one that is open, if any is),
    *  or the middle of the hall when every room is done. */
@@ -321,17 +321,22 @@ export class MapScene implements Scene {
   /** What the pointer can choose a floor by: the halls in view, the little pyramid's slices and the arrows beside it. */
   private halls: { t: number; x0: number; x1: number; y0: number; y1: number }[] = [];
   private slices: { t: number; x0: number; x1: number; y0: number; y1: number }[] = [];
+  /** The key hints at the foot, as they were last drawn: each is a button too. */
+  private hintBoxes: { x: number; y: number; w: number; h: number; code: string }[] = [];
+  /** The door was chosen with the pointer: until the way of it is known, say that a second click goes in. */
+  private pointed = false;
   private arrows: { d: 1 | -1; x: number; y: number; r: number }[] = [];
   click(x: number, y: number) {
     if (this.menu) { this.menu.click(x, y, app.w); return; }
     if (this.book) { this.book.click(x, y); return; }
     if (x < app.u * 190 && y < app.safe.t + app.u * 70) { this.key("Escape"); return; }
-    for (const d of this.doors) {
-      if (x >= d.x - Math.max(d.w, app.u * 30) && x <= d.x + Math.max(d.w, app.u * 30) && y >= d.y - d.h * 1.3 && y <= d.y + d.h * 0.3) {
-        if (d.t === this.t && d.r === this.r) this.play();
-        else { this.t = d.t; this.r = d.r; audio.sfx("move"); }
-        return;
-      }
+    for (const b of this.hintBoxes) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { this.key(b.code); return; }
+    // (the nearest door: with the view drawn back they stand closer together than a finger is wide)
+    const d = this.doors.filter((q) => Math.abs(x - q.x) <= Math.max(q.w, app.u * 30) && y >= q.y - q.h * 1.3 && y <= q.y + q.h * 0.3).sort((a, b) => Math.abs(x - a.x) - Math.abs(x - b.x))[0];
+    if (d) {
+      if (d.t === this.t && d.r === this.r) this.play();
+      else { this.t = d.t; this.r = d.r; this.pointed = true; audio.sfx("move"); }
+      return;
     }
     for (const a of this.arrows) if (Math.hypot(x - a.x, y - a.y) <= a.r) { this.key(a.d > 0 ? "ArrowUp" : "ArrowDown"); return; }
     const inside = (q: { x0: number; x1: number; y0: number; y1: number }) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1;
@@ -649,7 +654,8 @@ export class MapScene implements Scene {
     c.textBaseline = "middle"; c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = "rgba(214,200,172,0.36)";
     // i18n: over a hall whose stair has not opened yet
-    spacedLeft(c, upper(t("Floor {n}", { n: floorNo(tier.n) })) + "  ·  " + upper(t("Sealed")), x0 + u * 16, y0 + u * 17, u * 2.2);
+    const label = upper(t("Floor {n}", { n: floorNo(tier.n) })) + "  ·  " + upper(t("Sealed"));
+    spacedLeft(c, label, Math.max(x0 + u * 16, Math.min(this.sightLeft(y0 + u * 17), x1 - u * 24 - c.measureText(label).width - u * 2.2 * label.length)), y0 + u * 17, u * 2.2);
     const below = TIERS[tier.n - 1];
     const need = Math.min(below.need, below.rooms.length);
     const lit = below.rooms.filter((q) => q.id in save.solved).length;
@@ -663,8 +669,17 @@ export class MapScene implements Scene {
     const text = lit >= need && must ? t("The stair waits for {rooms}", v)
       : must ? t("Light {need} chambers of {floor} to open the stair  ·  {lit} of {need}, and {rooms}", v)  // i18n: under a sealed hall: {need} rooms of the floor below ({floor}) must be lit (solved) to open its stair, {lit} are; {rooms} also must be (a room name, or several joined by "{a} and {b}")
       : t("Light {need} chambers of {floor} to open the stair  ·  {lit} of {need}", v);  // i18n: under a sealed hall: {need} rooms (2 or more) of the floor below, {floor}, must be lit (solved) to open its stair; {lit} are so far
-    fillFit(c, text, (x0 + x1) / 2, y0 + u * 34, x1 - x0 - u * 30);
+    // (in the middle of the hall, or as near it as keeps the whole line in view)
+    const most = Math.min(x1 - x0 - u * 30, app.w - app.safe.l - app.safe.r - u * 48), tw = Math.min(c.measureText(text).width, most) / 2 + u * 24;
+    const mid = Math.max(x0 + tw - u * 9, app.safe.l + tw, Math.min(x1 - tw + u * 9, app.w - app.safe.r - tw, (x0 + x1) / 2));
+    fillFit(c, text, mid, y0 + u * 34, most);
     c.shadowBlur = 0;
+  }
+
+  /** How far left a line on a lintel at this height can stand and be read: the edge of the screen, or past the game's title. */
+  private sightLeft(y: number) {
+    const au = app.u, k = clamp01((au * 62 + app.safe.t - y) / (au * 12));
+    return app.safe.l + au * (24 + 116 * k * k * (3 - 2 * k));
   }
 
   // ------------------------------------------------------------ an open hall
@@ -878,7 +893,7 @@ export class MapScene implements Scene {
         c.fillStyle = "rgba(255,255,255,0.75)"; c.beginPath(); c.arc(gx - gr * 0.25, gy - gr * 0.45, u * 0.9, 0, 6.283); c.fill();
       }
 
-      if (def.exam) {
+      if (def.exam && !EXAM_CRESTS[tier.n]) {
         // the trial of the floor carries a star
         const sy = yF - dh - u * 13, tw = 0.5 + 0.5 * Math.sin(now * 1.6);
         c.fillStyle = rgba(GOLD, solved ? 1 : 0.55 + 0.2 * tw);
@@ -893,7 +908,9 @@ export class MapScene implements Scene {
         const k = (now * 0.6) % 1;
         arch(u * (5 + k * 12));
         c.strokeStyle = rgba(GOLD, 0.5 * (1 - k)); c.lineWidth = lw(1.2); c.stroke();
-        const my = yF - dh - u * (def.exam ? 31 : 17) + Math.sin(now * 3) * u * 2.5;
+        // (under the arch where a trial has its picture over it: there is no room between the two)
+        const under = def.exam && !!EXAM_CRESTS[tier.n], my = yF - dh + u * (under ? 14 : def.exam ? -31 : -17) + Math.sin(now * 3) * u * (under ? 1.8 : 2.5);
+        if (under && solved) { c.strokeStyle = "rgba(122,70,12,0.85)"; c.lineWidth = lw(2.4); c.lineJoin = "round"; c.beginPath(); c.moveTo(x - u * 5.5, my - u * 4); c.lineTo(x + u * 5.5, my - u * 4); c.lineTo(x, my + u * 4); c.closePath(); c.stroke(); }
         c.fillStyle = "#fff1c4"; c.shadowColor = GOLD; c.shadowBlur = u * 10;
         c.beginPath(); c.moveTo(x - u * 5.5, my - u * 4); c.lineTo(x + u * 5.5, my - u * 4); c.lineTo(x, my + u * 4); c.closePath(); c.fill();
         c.shadowBlur = 0;
@@ -991,12 +1008,18 @@ export class MapScene implements Scene {
       // where the flight goes up through the lintel: an inward one meets the ceiling nearer the middle
       nx = Math.max(nx, X(st.xTop < st.xBot ? -(st.xBot - (FLOOR - CEIL)) : -(st.xBot + FLOOR - CEIL - 46)) + u * 16);
     }
-    const tw = spacedLeft(c, upper(t("Floor {n}", { n: floorNo(tier.n) })), nx, y0 + u * 14.5, u * 2.2);
+    // and wherever the view has moved to along the hall, its name stays in sight, as far as the hall reaches (or the
+    // stair that goes up through the lintel to the right), and beside the title of the game, not under it
+    const floorName = upper(t("Floor {n}", { n: floorNo(tier.n) })), hallName = upper(t(tier.name));
+    const sp = wide() ? 0 : u * 2.2, nameW = c.measureText(floorName).width + c.measureText(hallName).width + u * 22 + sp * (floorName.length + hallName.length);
+    let end = x1 - u * 24;
+    if (!flip(tier.n) && tier.n < TIERS.length - 1) { const st = stairRight(tier.n); end = Math.min(end, X(st.xTop < st.xBot ? st.xBot - (FLOOR - CEIL) : st.xBot + FLOOR - CEIL - 46) - u * 16); }
+    nx = Math.max(nx, Math.min(this.sightLeft(y0 + u * 14.5), end - nameW));
+    const tw = spacedLeft(c, floorName, nx, y0 + u * 14.5, u * 2.2);
     c.fillStyle = rgba(GOLD, here ? 0.6 : 0.3);
     diamond(c, nx + tw + u * 11, y0 + u * 14, u * 2.4); c.fill();
     c.fillStyle = rgba(GOLD, here ? 0.95 : 0.45);
-    const hall = upper(t(tier.name));
-    spacedLeft(c, hall, nx + tw + u * 22, y0 + u * 14.5, u * 2.2 * fit(c, hall, x1 - nx - tw - u * 60, u * 2.2));
+    spacedLeft(c, hallName, nx + tw + u * 22, y0 + u * 14.5, u * 2.2 * fit(c, hallName, Math.max(end, x1 - u * 38) - nx - tw - u * 22, u * 2.2));
 
     // numerals under the doors: drawn after the stairs, which would otherwise cover one where a flight comes up
     tier.rooms.forEach((_, j) => this.numerals.push({ x: dxs[j], y: yF + u * 20, n: ROMAN[j] ?? String(j + 1), on: here && j === this.r }));
@@ -1232,7 +1255,10 @@ export class MapScene implements Scene {
     const best = save.solved[def.id];
     body(c, u, 19, true); c.fillStyle = "rgba(232,218,190,0.8)";
     // i18n: after the chosen room's name on the map: solved in {n} moves, still locked, the floor's final test, or not yet solved (to light a room is to solve it)
-    const state = best !== undefined ? t("lit in {n} moves", { n: best }) : !roomOpen(def.id, save.solved) ? t("barred, for now") : def.exam ? t("the trial of this floor, unlit") : t("unlit");
+    let state = best !== undefined ? t("lit in {n} moves", { n: best }) : !roomOpen(def.id, save.solved) ? t("barred, for now") : def.exam ? t("the trial of this floor, unlit") : t("unlit");
+    // i18n: on the map, after the chosen door has been clicked once with the mouse, for the first few rooms only
+    const again = app.input === "touch" ? t("tap the door again to go in") : t("click the door again to go in");
+    if (this.pointed && app.input !== "pad" && best === undefined && Object.keys(save.solved).length < 6 && roomOpen(def.id, save.solved)) state = again;
     fillFit(c, state, tx + slide + nw + u * 20, sy + u * 58, Math.max(u * 80, (narrow ? w - u * 30 : w - u * 230) - (tx + slide + nw + u * 20)));
     const fresh = newRules(def);
     if (fresh.length) {
@@ -1329,8 +1355,11 @@ export class MapScene implements Scene {
     const rx = w - u * 196;
     c.textAlign = "right"; body(c, u, 18, true); c.fillStyle = "rgba(226,212,184,0.6)";
     fillFit(c, t(tier.blurb), rx, sy + u * 34, Math.max(u * 200, rx - w * 0.45));
-    // i18n: key hints on the map: a key cap, then what it does. STICK and TAP A DOOR are written on key caps (a controller stick; a touch screen); "Title" is the title screen; "Zoom out": held, the map draws back to show the whole pyramid
-    keyHints(c, u, rx, sy + u * 80, (app.input === "pad" ? [[t("STICK"), t("Choose")], [first("pad", "confirm"), t("Go in")], [first("pad", "notebook"), t("Notebook")], [first("pad", "page"), t("Zoom out")], [first("pad", "back"), t("Settings")]] : app.input === "touch" ? [[t("TAP A DOOR"), t("Go in")]] : [[arrows(), t("Choose")], [first("keys", "confirm"), t("Go in")], [first("keys", "notebook"), t("Notebook")], [first("keys", "page"), t("Zoom out")], [first("keys", "back"), t("Settings")]]).filter(([k]) => k) as [string, string][], 1, rx - w * 0.47);
+    // i18n: key hints on the map: a key cap, then what it does. STICK and TAP A DOOR are written on key caps (a controller stick; a touch screen); "Title" is the title screen; "Zoom out": the map draws back to show the whole pyramid, and "Zoom in" brings it near again
+    const wide = this.wide ? t("Zoom in") : t("Zoom out");
+    const hints = ((app.input === "pad" ? [[t("STICK"), t("Choose"), ""], [first("pad", "confirm"), t("Go in"), "Enter"], [first("pad", "notebook"), t("Notebook"), "KeyN"], [first("pad", "page"), wide, "PageDown"], [first("pad", "back"), t("Settings"), "Escape"]] : app.input === "touch" ? [[t("TAP A DOOR"), t("Go in"), ""]] : [[arrows(), t("Choose"), ""], [first("keys", "confirm"), t("Go in"), "Enter"], [first("keys", "notebook"), t("Notebook"), "KeyN"], [first("keys", "page"), wide, "PageDown"], [first("keys", "back"), t("Settings"), "Escape"]]) as [string, string, string][]).filter(([k]) => k);
+    const from = keyHints(c, u, rx, sy + u * 80, hints.map(([k, what]) => [k, what]), 1, rx - w * 0.47);
+    this.hintBoxes = hints.map(([, , code], i) => ({ x: from[i] - u * 6, y: sy + u * 64, w: (from[i + 1] ?? rx + u * 22) - from[i] - u * 8, h: u * 32, code })).filter((b) => b.code);
     this.herald(c, w, h, u, now);
     this.book?.draw(c, w, h, now);
     if (this.menu) {

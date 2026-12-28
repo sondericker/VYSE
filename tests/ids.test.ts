@@ -61,6 +61,9 @@ describe("room codes", () => {
     // every floor can be walked from start to end, whatever order its open doors are taken in
     const solved: Record<string, number> = {};
     for (const t of TIERS) for (;;) { const o = open(t.n, solved); if (!o.length) { expect(t.rooms.filter((r) => !(r.id in solved)).map((r) => r.id)).toEqual([]); break; } solved[o[o.length - 1]] = 1; }
+    // 1-n3 stands in front of 1-8, but not for a player who had gone on before it was there
+    const five = { "1-1": 1, "1-2": 1, "1-4": 1, "1-5": 1, "1-n1": 1, "1-7": 1 };
+    expect([roomOpen("1-n3", five), roomOpen("1-8", five), roomOpen("1-8", { ...five, "1-n3": 1 }), roomOpen("1-8", { ...five, "2-n1": 1 })]).toEqual([true, false, true, true]);
     const old = Object.fromEntries([...TIERS[0].rooms.map((r) => [r.id, 1]), ["2-1", 1]]);
     expect(open(1, old)).toEqual(["2-n1", "2-2", "2-3"]);
   });

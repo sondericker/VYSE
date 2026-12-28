@@ -52,21 +52,28 @@ const OTHER_LIGHT = [
   ["clear", "Clear crystal", "A clear crystal speaks in whatever colour of plain light wakes it. Coloured glass and prisms decide the verb."],
 ];
 const STACK = [
-  ["", "What it is by nature", "A rock is tall and solid, water lies flat, coal is hot, a stair is open."],
+  ["", "What it is by nature", "A rock is tall and solid, a plate lies flat, a stair is open."],
   ["red", "IS, and carvings", "Red light and carved sentences add signs (and PULSES, on its IS steps)."],
   ["", "ECHO", "Keeps what red and white light said for three steps after it goes."],
   ["green", "IS NOT", "Green takes away (and PULSES, on its IS NOT steps)."],
   ["magenta", "GIVES and TAKES", "Handed over after IS NOT, all at once; passing does not chain."],
   ["white", "MUST", "Read last, so it wins over everything below."],
 ];
-const STEP = [
-  "I move (everything that is I steps together).",
-  "The light is read, again and again until nothing changes.",
-  "The room moves: things that TURN turn, a watching Eye turns toward the nearest I, then everything that walks looks first and all step together; the boat sails, ice slides.",
-  "If anything moved, the light is read again.",
-  "Heat: hot things boil, melt, char and kindle around them; cold freezes.",
-  "Effects: the crocodile eats, the cobra kills, the Eye burns, BECOMES changes things.",
-  "Anything that is I and an open stair on one hex: the room is done.",
+const STEP = [   // what a line speaks of (a pattern in a finished room's own words), if it is not true of every room; the line
+  ["I move (everything that is I steps together)."],
+  ["The light is read, again and again until nothing changes.", "crystal"],
+  ["Things that TURN turn.", "\\bTURN\\b"],
+  ["A watching Eye turns toward the nearest I.", "\\beye\\b.*watch"],
+  ["Everything that walks looks first, then all step together.", "\\bWALK\\b|walker|sleeper"],
+  ["The boat sails.", "barque"],
+  ["Ice slides.", "\\bice\\b"],
+  ["If anything moved, the light is read again.", "crystal"],
+  ["Heat: hot things boil, melt, char and kindle around them; cold freezes.", "coal|brazier|\\bHOT\\b|\\bCOLD\\b"],
+  ["The crocodile eats.", "DEVOURS"],
+  ["The cobra kills.", "DEADLY"],
+  ["The Eye burns.", "\\beye\\b"],
+  ["BECOMES changes things.", "crystal blue"],
+  ["Anything that is I and an open stair on one hex: the room is done."],
 ];
 
 // ---------------------------------------------------------------- part 2: sentences, with notes
@@ -379,7 +386,7 @@ part1 += `<p class="hand">A crystal's beam runs out both ways. One way it finds 
 <h3>Page 2: the order</h3><p class="hand">When two beams disagree about the same thing, the one read later wins. Read from the bottom up:</p><div class="stack">`;
 for (const [c, t, note] of STACK) part1 += `<div class="${c}"><b>${t}.</b> <span class="hand">${note}</span></div>`;
 part1 += `</div><p class="hand">BLUE BECOMES is not on the pile: it changes the thing itself, at the end of the step, for good.</p>
-<p class="hand">And a step goes in this order:</p><ol class="step">${STEP.map((x) => `<li class="hand">${x}</li>`).join("")}</ol>`;
+<p class="hand">And a step goes in this order:</p><ol class="step">${STEP.map(([x]) => `<li class="hand">${x}</li>`).join("")}</ol>`;
 html += part1;
 
 html += `<h2>Part 2. Sentences (Rules pages 3 onward)</h2><p class="count">${sentences.length} different sentences. Greyed rows were seen only when wandering, off the solution path.</p>`;
@@ -507,8 +514,9 @@ STACK.forEach(([c, t, note], i) => lines.push(row(`order.${i}`, [], note, STACK_
 lines.push(`];`);
 lines.push(row("order.becomes", [], "BECOMES is not on the pile: it changes the thing itself, for good.", roomsWhere((x) => x.verb === "BECOMES")).replace(/^  /, "export const BECOMES_NOTE: RuleRow = ").replace(/,$/, ";"));
 lines.push(`export const STEP_HEAD = tk(${q("A step goes in this order:")});`);
-lines.push(`export const STEP = [`);
-for (const x of STEP) lines.push(`  tk(${q(x)}),`);
+lines.push(`/** \`met\`: the line shows once a finished room speaks of this (a pattern looked for in its sentences and pieces). */`);
+lines.push(`export const STEP: { say: string; met?: string }[] = [`);
+for (const [x, met] of STEP) lines.push(`  { say: tk(${q(x)})${met ? `, met: ${q(met)}` : ""} },`);
 lines.push(`];`);
 lines.push(`/** One slot for each verb; the notebook shows the first of its sentences the player has seen. */`);
 lines.push(`export const SENTENCES: RuleRow[][] = [`);

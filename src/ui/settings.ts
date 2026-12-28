@@ -21,7 +21,7 @@ export function applyAudio() {
 }
 
 type Vol = "master" | "sfx" | "music" | "ambience";
-type Flag = "bgMute" | "shake" | "motes" | "noBugs" | "hints" | "prompts" | "scribe" | "openAll" | "devNotebook";
+type Flag = "bgMute" | "shake" | "motes" | "hints" | "prompts" | "scribe" | "openAll" | "devNotebook";
 // i18n: Settings, Play: how fast VYSE walks while a key is held
 const PACE = [tk("Unhurried"), tk("Steady"), tk("Swift")];
 /** Milliseconds between steps while a key is held. */
@@ -98,8 +98,11 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
     flag(tk("Shudder on impact"), "shake"),
     // i18n: Settings, Picture: drifting dust and sparks in the air
     flag(tk("Dust and embers"), "motes"),
-    // i18n: Settings, Picture: hides the insects, spiders and other crawling creatures that wander the rooms and the map, for players who can't bear them
-    flag(tk("No bugs"), "noBugs"),
+    // i18n: Settings, Picture: switched off, no insects, spiders or other crawling creatures wander the rooms and the map, for players who can't bear them
+    {
+      label: tk("Insects and spiders"), value: () => (save.noBugs ? t("Off") : t("On")),
+      adjust: () => { save.noBugs = !save.noBugs; storeSave(); audio.sfx(save.noBugs ? "off" : "on"); },
+    },
     {
       label: tk("Colour-blind aid"), value: () => t(AID[save.colorAid ?? 0]),
       adjust: (d) => { save.colorAid = ((save.colorAid ?? 0) + d + AID.length) % AID.length; storeSave(); audio.sfx("move"); },
@@ -116,7 +119,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
     // i18n: Settings, Play: the keys shown along the bottom of a room
     flag(tk("Key prompts"), "prompts"),
     // i18n: Settings, Play: after ten minutes in a room, a wordless mark shows a good next step
-    flag(tk("The scribe's nudges"), "scribe"),
+    { ...flag(tk("The scribe's nudges"), "scribe"), note: tk("After ten minutes in a room, a ring shows the next step") },
     { label: tk("Back"), select: () => top(2) },
   ]);
   // The Developer page: only in a dev build (src/devmode.ts), and the one home of everything for testing. Its words
@@ -203,7 +206,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
     {
       // the back buttons (a Steam Deck's L4 R4 L5 R5, an Elite pad's paddles) walking the four slants
       // i18n: Settings, Controls: the controller's back buttons (grip paddles); the value is "Diagonal" when they walk the four diagonals
-      label: tk("Back buttons"), value: () => (save.backDiag ? t("Diagonal") : t("Off")),
+      label: tk("Controller back buttons"), value: () => (save.backDiag ? t("Diagonal") : t("Off")),
       adjust: () => {
         save.backDiag = !save.backDiag; storeSave(); audio.sfx(save.backDiag ? "on" : "off");
         // the first time, ask for each back button in turn

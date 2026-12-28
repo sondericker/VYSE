@@ -28,7 +28,6 @@ export const FLOOR1: LevelDef[] = [
     hint: "Beetles cast no shadow.",
     discovery: "Light passes over low things and names the first tall thing it meets. A rock on the plate opens the gate but steals the stair's name (the rock is OPEN, and the stair keeps its chain); the scarab holds the plate and the light goes over it.",
     carved: ["VYSE IS I", "SCARAB IS PUSH", "ROCK IS PUSH"],
-    mural: ["FLOAT"],
     map: [
       " #######    ",
       "#.....##### ",
@@ -76,14 +75,14 @@ export const FLOOR1: LevelDef[] = [
     discovery: "The rock beside the plate looks like the weight it wants, and pushing the scarab west shoves it on: the gate opens, but the rock is tall, cuts ROCK IS PUSH and freezes everything. Every other way of shifting it lands it in the light or needs you standing in it. The scarab is low: walk it all the way round the rock, across the beam (it leaves no shadow), and onto the plate from the far side.",
     carved: ["VYSE IS I", "SCARAB IS PUSH"],
     map: [
-      " ########    ",
-      "#@.#C#..###  ",
-      "#....#..##>##",
-      "#.._os..Go..#",
-      "#...#...#####",
-      "#.A.....#    ",
-      " #B.....#    ",
-      "#########    ",
+      " ######## ",
+      "##.#C#.@##",
+      "##...#..#>#",
+      "#.._os.Go.#",
+      "#...#..####",
+      "#.A....#  ",
+      " #B...##  ",
+      "#######   ",
     ],
     legend: {
       A: "crystal red NE socket",
@@ -196,7 +195,6 @@ export const FLOOR1: LevelDef[] = [
     hint: "Someone carved your name before you arrived.",
     discovery: "Two bodies that move as one can be separated by walls, and a closed gate is a wall too.",
     carved: ["SCARAB IS I"],
-    mural: ["DEVOURS"],
     map: [
       " ########      ",
       "#_.#....#      ",

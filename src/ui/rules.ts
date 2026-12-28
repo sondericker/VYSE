@@ -1,13 +1,14 @@
 // The notebook's Rules pages: VYSE's notes on the colours of light and the order they are read in, one sentence for
 // each verb, a few clashes and how they come out, and the things he saw happen. Every row fills in once a room that
-// shows it is finished (the rooms come from the harvest, src/ui/rules-data.ts); until then it is a blank line, so the
-// pages never shift and nothing is given away.
+// shows it is finished (the rooms come from the harvest, src/ui/rules-data.ts); until then it is not there at all, so
+// nothing is given away and what is there can be set large.
 import { type Ent, has } from "../core/sim";
 import { Color, Kind, Q, VERB } from "../core/words";
 import { drawEnt } from "../render/sprites";
 import { hexPath } from "../render/pieces";
 import { FONT_DISPLAY, FONT_TEXT } from "../render/theme";
 import { save } from "../save";
+import { ALL_LEVELS } from "../levels";
 import { C, wrapLines } from "./common";
 import { t, tk, upper, lang } from "../i18n";
 import { BECOMES_NOTE, CLASHES, COLOURS, EFFECTS, HOW_A_BEAM_READS, ORDER_HEAD, RuleRow, SENTENCES, STACK, STEP } from "./rules-data";
@@ -21,7 +22,9 @@ const VERB_INK: Partial<Record<Color, string>> = {
 /** The two pages of a spread, in book units (the book is 940 by 610). */
 const PAGE = [{ x: 44, w: 392 }, { x: 504, w: 392 }];
 const TOP = 74, BOTTOM = 566;
-const NOTE = 12.5, LINE = 15.5;
+const NOTE = 15, LINE = 18.5;
+/** The space over a heading that is not the first on its page. */
+const HEAD_GAP = 14;
 
 // i18n-all: VYSE's notebook, the Rules pages: headings, in capitals
 const HEAD = {
@@ -38,6 +41,19 @@ const showAll = () => devNotebook() || (typeof location !== "undefined" && isDev
 const seen = (r: RuleRow) => showAll() || r.rooms.length === 0 || r.rooms.some((id) => id in save.solved);
 /** The row a slot shows: the first of its candidates the player has seen, if any. */
 const chosen = (slot: RuleRow[]) => slot.find(seen);
+
+/** The words and pieces of every finished room, as its author wrote them down: what the lines about a step are met by. */
+function finished(): string {
+  const key = Object.keys(save.solved).length + "/" + (save.slot ?? 0);
+  if (told.key !== key) told = { key, text: ALL_LEVELS.filter((d) => d.id in save.solved).flatMap((d) => [...(d.carved ?? []), ...Object.values(d.legend ?? {})]).join("\n") };
+  return told.text;
+}
+let told = { key: "", text: "" };
+const steps = () => STEP.filter((s) => !s.met || showAll() || new RegExp(s.met).test(finished()));
+/** The pile, once there is something on it to disagree with IS: before that nothing can clash. */
+const pile = () => { const on = STACK.filter(seen); return on.length > 2 ? on : []; };
+/** The note, without what it says in brackets of PULSES while that is still to come. */
+const noteOf = (r: RuleRow) => { const s = t(r.note); return showAll() || !/PULSES/.test(r.note) || COLOURS.some((q) => q.color === "yellow" && seen(q)) ? s : s.replace(/\s*[(（][^)）]*[)）]/, ""); };
 
 type Block =
   | { k: "head"; text: string }
@@ -64,11 +80,13 @@ function noteLines(c: C, u: number, text: string, w: number, lead = 0): string[]
 const ICON = 30, SEP = 13;
 /** The column a row's pictures take (the same for every row of a style, so the notes line up). */
 const COL: Record<string, number> = { colour: 46, sentence: 112, effect: 132, clash: 0 };
+/** (a line of colour style with neither picture nor name is a remark on what stands above it, and lines up with that) */
+const colOf = (r: RuleRow, style: string) => (style === "colour" && !r.icons.length && !r.color && !r.title ? 12 : COL[style]);
 function verbLead(r: RuleRow) { return r.color ? upper(t(VERB[r.color])) : r.title ? t(r.title) : ""; }
 
 function rowHeight(c: C, u: number, r: RuleRow, style: string): number {
   if (style === "clash") return (ICON + 8 + noteLines(c, u, t(r.note), PAGE[0].w).length * LINE + 8) * u;
-  const w = PAGE[0].w - COL[style] - 8;
+  const w = PAGE[0].w - colOf(r, style) - 8;
   if (style === "colour") {
     font(c, u, 12, false, 700, FONT_DISPLAY);
     const lead = r.color || r.title ? c.measureText(verbLead(r)).width + u * 7 : 0;
@@ -78,45 +96,70 @@ function rowHeight(c: C, u: number, r: RuleRow, style: string): number {
   // effects sit a little closer, so their pages have room for the heading carried over
   return (Math.max(ICON + 4, say + noteLines(c, u, t(r.note), w * u).length * LINE) + (style === "effect" ? 4 : 10)) * u;
 }
-function stackHeight(c: C, u: number) { return STACK.reduce((a, r) => a + rowStackH(c, u, r), 0) + 4 * u; }
+function stackHeight(c: C, u: number) { return pile().reduce((a, r) => a + rowStackH(c, u, r), 0) + 4 * u; }
 function rowStackH(c: C, u: number, r: RuleRow) {
   font(c, u, 12, false, 700, FONT_DISPLAY);
   const lead = c.measureText(t(r.title ?? "")).width + u * 7;
-  return (noteLines(c, u, t(r.note), (PAGE[0].w - 22) * u, lead).length * LINE + 9) * u;
+  return (noteLines(c, u, noteOf(r), (PAGE[0].w - 22) * u, lead).length * LINE + 9) * u;
 }
 function stepHeight(c: C, u: number) {
-  return STEP.reduce((a, s) => a + noteLines(c, u, t(s), (PAGE[0].w - 22) * u).length * LINE * u + 3 * u, 0);
+  return steps().reduce((a, s) => a + noteLines(c, u, t(s.say), (PAGE[0].w - 22) * u).length * LINE * u + 3 * u, 0);
 }
 function blockHeight(c: C, u: number, b: Block): number {
   if (b.k === "head") return 30 * u;
   if (b.k === "para") return (noteLines(c, u, t(b.text), PAGE[0].w * u).length * LINE + 8) * u;
   if (b.k === "stack") return stackHeight(c, u);
   if (b.k === "step") return stepHeight(c, u);
-  return Math.max(...b.slot.map((r) => rowHeight(c, u, r, b.style)));
+  return rowHeight(c, u, chosen(b.slot)!, b.style);
 }
+
+/** The blocks of a section that have something to show; none, if only headings would be left. */
+function open(sec: Block[]): Block[] {
+  const lit = (b: Block) => b.k === "row" ? !!chosen(b.slot) : b.k === "stack" ? pile().length > 0 : b.k === "step";
+  const out: Block[] = [];
+  let lead: Block[] = [];
+  for (const b of sec) {
+    if (b.k === "head") lead = [b];
+    else if (b.k === "para") lead.push(b);
+    else if (lit(b)) { out.push(...lead, b); lead = []; }
+  }
+  return out;
+}
+
+/** How many times lettering has finished loading: what was measured before that, in a stand-in face, is measured again. */
+let faces = 0;
+if (typeof document !== "undefined") document.fonts?.addEventListener?.("loadingdone", () => faces++);
+export const lettering = () => faces;
 
 /** The pages, each a list of blocks with their tops: worked out once for a size and language. */
 let laid: { key: string; pages: { b: Block; y: number; h: number }[][] } = { key: "", pages: [] };
 function layout(c: C, u: number) {
-  const key = `${u.toFixed(3)}|${lang()}`;
+  const key = `${u.toFixed(3)}|${lang()}|${filledIds().join()}|${steps().length}|${faces}`;
   if (laid.key === key) return laid.pages;
-  const pages: { b: Block; y: number; h: number }[][] = [];
-  for (const sec of SECTIONS) {
-    let page: { b: Block; y: number; h: number }[] = [], y = TOP * u;
-    pages.push(page);
-    let head: Block | null = null;
-    sec.forEach((b, i) => {
-      const h = blockHeight(c, u, b);
-      if (b.k === "head") head = b;
-      // a heading goes over with the block it heads
-      const need = b.k === "head" && sec[i + 1] ? h + blockHeight(c, u, sec[i + 1]) : h;
-      if (y + need > BOTTOM * u && page.length) {
-        page = []; pages.push(page); y = TOP * u;
-        // a section run over onto another page is headed there too, the way it began
-        if (head && b.k !== "head") { const hh = blockHeight(c, u, head); page.push({ b: head, y, h: hh }); y += hh; }
-      }
-      page.push({ b, y, h }); y += h;
-    });
+  type Laid = { b: Block; y: number; h: number };
+  const pages: Laid[][] = [], full = (BOTTOM - TOP) * u, sum = (q: { h: number }[]) => q.reduce((a, r) => a + r.h, 0);
+  let y = 0;
+  const lay = (q: { b: Block; h: number }[]) => { for (const { b, h } of q) { pages[pages.length - 1].push({ b, y, h }); y += h; } };
+  // every heading, with what stands under it, goes on under the last one if there is room for all of it
+  const groups: Block[][] = [];
+  for (const sec of SECTIONS) for (const b of open(sec)) { if (b.k === "head") groups.push([b]); else groups[groups.length - 1].push(b); }
+  for (const g of groups) {
+    const all = g.map((b) => ({ b, h: blockHeight(c, u, b) })), H = sum(all);
+    if (pages.length && y + HEAD_GAP * u + H <= BOTTOM * u) { y += HEAD_GAP * u; lay(all); continue; }
+    const start = () => { pages.push([]); y = TOP * u; };
+    if (H <= full) { start(); lay(all); continue; }
+    // one too long for a page is shared out evenly over as few as will hold it, each headed the way it began: the
+    // lowest page height that does not need one page more
+    const [head, ...rest] = all;
+    const share = (most: number) => {
+      const out: { b: Block; h: number }[][] = [[head]];
+      for (const r of rest) { if (sum(out[out.length - 1]) + r.h > most && out[out.length - 1].length > 1) out.push([head]); out[out.length - 1].push(r); }
+      return out;
+    };
+    const few = share(full).length;
+    let best = share(full);
+    for (let most = full; most > full / 3; most -= 6 * u) { const q = share(most); if (q.length > few) break; best = q; }
+    for (const q of best) { start(); lay(q); }
   }
   laid = { key, pages };
   return pages;
@@ -130,7 +173,7 @@ export function rulesSpreads(c: C) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
 function filledIds(): string[] {
   const out: string[] = [];
   for (const sec of SECTIONS) for (const b of sec) if (b.k === "row" && chosen(b.slot)) out.push(b.slot[0].id);
-  for (const r of STACK) if (seen(r)) out.push(r.id);
+  for (const r of pile()) out.push(r.id);
   return out;
 }
 /** Is there a row filled in that has not been looked at yet? */
@@ -142,7 +185,7 @@ export function freshSpread(c: C): number {
   for (let p = 0; p < pages.length; p++) for (const { b } of pages[p]) {
     const id = b.k === "row" && chosen(b.slot) ? b.slot[0].id : null;
     if (id && !shown.includes(id)) return Math.floor(p / 2);
-    if (b.k === "stack" && STACK.some((r) => seen(r) && !shown.includes(r.id))) return Math.floor(p / 2);
+    if (b.k === "stack" && pile().some((r) => !shown.includes(r.id))) return Math.floor(p / 2);
   }
   return -1;
 }
@@ -206,25 +249,19 @@ function writeLines(c: C, u: number, lines: string[], x: number, y: number, firs
   font(c, u, NOTE); c.fillStyle = INK; c.textAlign = "left"; c.textBaseline = "alphabetic";
   lines.forEach((l, i) => c.fillText(l, x + (i === 0 ? first : 0), y + (i + 1) * LINE * u - 4 * u));
 }
-/** A blank line where a row will go: a faint rule, and nothing to give it away. */
-function blank(c: C, u: number, x: number, y: number, w: number, h: number) {
-  c.strokeStyle = inkA(0.18); c.lineWidth = Math.max(1, u); c.setLineDash([u * 2, u * 4]);
-  c.beginPath(); c.moveTo(x, y + h * 0.55); c.lineTo(x + w, y + h * 0.55); c.stroke(); c.setLineDash([]);
-}
 function freshDot(c: C, u: number, x: number, y: number, now: number) {
   c.fillStyle = "#ff8a5a"; c.beginPath(); c.arc(x, y, u * (2.6 + 0.5 * Math.sin(now * 4)), 0, 6.283); c.fill();
 }
 
-function drawRow(c: C, u: number, slot: RuleRow[], style: string, px: number, pw: number, y: number, h: number, now: number, fresh: string[]) {
-  const r = chosen(slot);
-  if (!r) { blank(c, u, px + (style === "clash" ? 0 : COL[style] * u), y, (pw - (style === "clash" ? 0 : COL[style])) * u, h); return; }
+function drawRow(c: C, u: number, slot: RuleRow[], style: string, px: number, pw: number, y: number, now: number, fresh: string[]) {
+  const r = chosen(slot)!;
   if (fresh.includes(slot[0].id)) freshDot(c, u, px - u * 9, y + u * 12, now);
   if (style === "clash") {
     drawIcons(c, u, r.icons, px, y + u * (ICON / 2 + 2), now, false);
     writeLines(c, u, noteLines(c, u, t(r.note), pw * u), px, y + u * (ICON + 6));
     return;
   }
-  const tx = px + COL[style] * u, tw = (pw - COL[style] - 8) * u;
+  const tx = px + colOf(r, style) * u, tw = (pw - colOf(r, style) - 8) * u;
   if (r.icons.length) drawIcons(c, u, r.icons, px, y + u * (style === "colour" ? ICON / 2 + 1 : ICON / 2 + 4), now, style === "effect");
   if (style === "colour") {
     const lead = verbLead(r);
@@ -251,26 +288,24 @@ function drawRow(c: C, u: number, slot: RuleRow[], style: string, px: number, pw
 function drawStack(c: C, u: number, px: number, pw: number, y: number, now: number, fresh: string[]) {
   // the pile is read from the bottom up: MUST on top
   let at = y;
-  for (const r of [...STACK].reverse()) {
+  for (const r of pile().reverse()) {
     const h = rowStackH(c, u, r);
     const col = r.color ? VERB_INK[r.color]! : inkA(0.5);
-    if (seen(r)) {
-      c.fillStyle = "rgba(200,175,125,0.22)"; c.fillRect(px, at + u, pw * u, h - u * 2);
-      c.fillStyle = col; c.fillRect(px, at + u, u * 4, h - u * 2);
-      font(c, u, 12, false, 700, FONT_DISPLAY); c.fillStyle = r.color ? col : INK; c.textAlign = "left"; c.textBaseline = "alphabetic";
-      const title = t(r.title ?? "");
-      c.fillText(title, px + u * 12, at + LINE * u);
-      const lead = c.measureText(title).width + u * 7;
-      writeLines(c, u, noteLines(c, u, t(r.note), (pw - 22) * u, lead), px + u * 12, at + u * 4, lead);
-      if (fresh.includes(r.id)) freshDot(c, u, px - u * 9, at + u * 11, now);
-    } else blank(c, u, px + u * 12, at, (pw - 16) * u, h);
+    c.fillStyle = "rgba(200,175,125,0.22)"; c.fillRect(px, at + u, pw * u, h - u * 2);
+    c.fillStyle = col; c.fillRect(px, at + u, u * 4, h - u * 2);
+    font(c, u, 12, false, 700, FONT_DISPLAY); c.fillStyle = r.color ? col : INK; c.textAlign = "left"; c.textBaseline = "alphabetic";
+    const title = t(r.title ?? "");
+    c.fillText(title, px + u * 12, at + LINE * u);
+    const lead = c.measureText(title).width + u * 7;
+    writeLines(c, u, noteLines(c, u, noteOf(r), (pw - 22) * u, lead), px + u * 12, at + u * 4, lead);
+    if (fresh.includes(r.id)) freshDot(c, u, px - u * 9, at + u * 11, now);
     at += h;
   }
 }
 function drawStep(c: C, u: number, px: number, pw: number, y: number) {
   let at = y;
-  STEP.forEach((s, i) => {
-    const lines = noteLines(c, u, t(s), (pw - 22) * u);
+  steps().forEach((s, i) => {
+    const lines = noteLines(c, u, t(s.say), (pw - 22) * u);
     font(c, u, 12, false, 700, FONT_DISPLAY); c.fillStyle = inkA(0.7); c.textAlign = "left"; c.textBaseline = "alphabetic";
     c.fillText(`${i + 1}.`, px, at + LINE * u - 4 * u);
     writeLines(c, u, lines, px + u * 20, at);
@@ -293,7 +328,7 @@ function drawSpread(c: C, spread: number, now: number): string[] {
     const page = pages[spread * 2 + side];
     if (!page) continue;
     const px = x0 + PAGE[side].x * u, pw = PAGE[side].w;
-    for (const { b, y, h } of page) {
+    for (const { b, y } of page) {
       const yy = y0 + y;
       if (b.k === "head") {
         c.textAlign = "left"; c.textBaseline = "middle"; c.font = `600 ${u * 14}px ${FONT_DISPLAY}`; c.fillStyle = INK;
@@ -303,10 +338,10 @@ function drawSpread(c: C, spread: number, now: number): string[] {
       else if (b.k === "stack") drawStack(c, u, px, pw, yy, now, fresh);
       else if (b.k === "step") drawStep(c, u, px, pw, yy);
       else {
-        drawRow(c, u, b.slot, b.style, px, pw, yy, h, now, fresh);
-        if (chosen(b.slot)) on.push(b.slot[0].id);
+        drawRow(c, u, b.slot, b.style, px, pw, yy, now, fresh);
+        on.push(b.slot[0].id);
       }
-      if (b.k === "stack") for (const r of STACK) if (seen(r)) on.push(r.id);
+      if (b.k === "stack") for (const r of pile()) on.push(r.id);
     }
   }
   return on;

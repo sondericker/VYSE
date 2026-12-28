@@ -26,6 +26,6 @@ describe("rooms", () => {
     it(`${l.id} ${l.name}: ${SHORTEST[l.id]} moves`, () => {
       const r = solve(buildState(l, LAW[l.id] ?? []), 3e6);
       expect([r.solved, r.moves.length]).toEqual([true, SHORTEST[l.id]]);
-    }, l.id === "4-9" ? 900000 : SLOW.includes(l.id) ? 420000 : 180000);   // 4-9 explores 1.6M positions: minutes on a busy machine
+    }, l.id === "4-9" ? 900000 : SLOW.includes(l.id) || l.id === "9-6" ? 420000 : 180000);   // 4-9 explores 1.6M positions: minutes on a busy machine
   }
 });

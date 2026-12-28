@@ -336,18 +336,19 @@ export function spark(c: C, x: number, y: number, T: number, k: number, seed: nu
 // ---------------------------------------------------------------------------------------- stair
 
 /** What closes a chained stair, in a hex 1 wide: a bronze chain hung across the steps with a round "closed" sign
- *  on it. `open` 0 across the way .. 1 let go and fallen. */
-function stairChain(c: C, open: number, T: number, t: number) {
+ *  on it (`sign`: on a stair that is also STOP the raised hand hangs there instead). `open` 0 across the way .. 1 let go and fallen. */
+function stairChain(c: C, open: number, T: number, t: number, sign: boolean) {
   const lw = line(T), k = ringK(), edge = k > 0.5 ? "#06080d" : OUT, n = 15, X = 0.385, sag = (u: number) => 0.075 - 0.13 * u * u, S = 0.3;
   c.save(); c.globalAlpha *= 1 - open; c.translate(0, open * 0.3);
   // links seen flat and edge on by turns, between two rings on the kerb
   for (const pass of [0, 1]) for (let i = 0; i < n; i++) {
     const u = (i / (n - 1)) * 2 - 1;
     c.save(); c.translate(u * X, sag(u)); c.rotate(Math.atan2(-0.26 * u, X));
-    c.strokeStyle = pass ? metal("#f1cb78", "#c3d0e0", k) : edge; c.lineWidth = pass ? 0.019 : 0.045;
+    c.strokeStyle = pass ? metal("#f1cb78", "#c3d0e0", k) : edge; c.lineWidth = pass ? 0.023 : 0.052;
     c.beginPath(); if (i % 2) { c.moveTo(-0.026, 0); c.lineTo(0.026, 0); } else c.ellipse(0, 0, 0.031, 0.021, 0, 0, TAU); c.stroke(); c.restore();
   }
   for (const u of [-1, 1]) { dot(c, u * X, sag(1), 0.04, edge); dot(c, u * X, sag(1), 0.027, metal("#f1cb78", "#c3d0e0", k)); }
+  if (!sign) { c.restore(); return; }
   // the sign hangs clear of the steps, over the plain side of the flight, and stirs a little: red, with the pale bar of a way that is closed
   c.translate(S * X, sag(S)); c.rotate(0.05 * Math.sin(t * 1.3)); c.translate(0, 0.14); c.scale(0.92, 0.92);
   dot(c, 0.014, 0.022, 0.158, "rgba(10,5,0,0.5)"); dot(c, 0, 0, 0.155 + lw * 0.2, edge);
@@ -400,7 +401,6 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     }
     c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(well); c.strokeStyle = "rgba(255,250,226,0.6)"; c.lineWidth = lw * 0.5; c.stroke(D("M-.445 .23V-.256L0 -.514L.445 -.256"));
     const open = Math.max(0, Math.min(1, L.open ?? (up ? 1 : 0)));
-    if (open < 0.99 && !has(e, Q.STOP)) stairChain(c, open, T, L.t);
     if (has(e, Q.STOP)) {
       // told to stop, the way is barred: the steps stay in plain sight, in shadow, behind a hexagonal plaque of red ochre
       // with a raised hand on it, the old sign for "go no further"; if the stair is open all the same, its light leaks round it
@@ -411,7 +411,8 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       c.restore();
       if (q <= 1.1) {
         c.save();
-        c.translate(0.1, 0.17);
+        // on a chained stair it hangs lower and a little smaller, so that the whole chain is seen above it
+        c.translate(0.1 - 0.08 * (1 - open), 0.17 + 0.07 * (1 - open)); c.scale(0.86 + 0.14 * open, 0.86 + 0.14 * open);
         if (br !== undefined && q <= 0) c.translate(Math.sin(br * 90) * 0.012, 0);   // the push: it shudders on its pegs
         if (q > 0) { c.globalAlpha *= Math.max(0, 1 - Math.max(0, q - 0.5) / 0.6); c.translate(0.15 * q, -0.5 * q + 3 * q * q); c.rotate(2.2 * q); }
         const R = 0.21, hex = new Path2D();
@@ -431,6 +432,8 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
         c.restore();
       }
     } else if (up) for (let i = 0; i < 6; i++) { const p = (L.t * (0.2 + 0.08 * hash(i)) + hash(i * 3.3)) % 1; dot(c, (hash(i * 7.1) - 0.5) * 0.5 + Math.sin(p * 6 + i) * 0.03, 0.3 - p * 0.75, 0.011, `rgba(255,240,180,${0.9 * Math.sin(p * Math.PI)})`); }
+    // the chain lies over the hand's plaque, which hangs from it
+    if (open < 0.99) stairChain(c, open, T, L.t, !has(e, Q.STOP));
   });
 }
 

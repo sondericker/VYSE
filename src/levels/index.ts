@@ -55,10 +55,11 @@ export function tierOpen(n: number, solved: Solved): boolean {
 /**
  * Rooms that wait for particular others, so ideas arrive in order and a few doors are open at a time. Everything else
  * waits only for its floor's first room. Floor 1 is two lines side by side: words make rules (1-2, 1-n1, 1-3) and
- * light gives names (1-4, 1-5, 1-n2, 1-6), and a player stuck on one can go on with the other.
+ * light gives names (1-4, 1-5, 1-n2, 1-6), and a player stuck on one can go on with the other. The stair that walks (1-7,
+ * 1-n3) comes last, before the exam.
  */
 const AFTER: Record<string, string[]> = {
-  "1-n1": ["1-2"], "1-3": ["1-n1"], "1-4": ["1-2"], "1-5": ["1-4"], "1-n2": ["1-5"], "1-6": ["1-n2"], "1-7": ["1-5"], "1-8": ["1-7"],
+  "1-n1": ["1-2"], "1-3": ["1-n1"], "1-4": ["1-2"], "1-5": ["1-4"], "1-n2": ["1-5"], "1-6": ["1-n2"], "1-7": ["1-5"], "1-n3": ["1-7"], "1-8": ["1-n3"],
   "2-2": ["2-1"], "2-3": ["2-1"], "2-4": ["2-2"], "2-5": ["2-3"], "2-6": ["2-5"], "2-7": ["2-2"],
   "3-5": ["3-4"], "3-6": ["3-4"], "3-8": ["3-4"],
 };
@@ -75,5 +76,7 @@ export function roomOpen(id: string, solved: Solved): boolean {
   if (first && first.id !== id && !t.rooms.some((r) => r.id in solved)) return false;
   if (IN_ORDER(t.n)) return t.rooms.filter((r) => !(r.id in solved)).slice(0, DOORS).some((r) => r.id === id);
   if (t.rooms.filter((r) => r.id in solved).length < (EXAM_AFTER[id] ?? 0)) return false;
+  // (1-n3 was put in front of 1-8 later: who has gone on to a floor above is not made to go back for it)
+  if (id === "1-8" && TIERS[1].rooms.some((r) => r.id in solved)) return true;
   return (AFTER[id] ?? []).every((q) => q in solved);
 }

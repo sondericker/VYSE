@@ -17,7 +17,7 @@ import { Notebook, bookParam, meet } from "./notebook";
 import { rulesFresh } from "./rules";
 import { Examine, ExamineTarget } from "./examine";
 import { TouchPad, icon } from "./touch";
-import { Device, binds, label, short } from "../input";
+import { ACTION, Device, binds, label, short } from "../input";
 import { clickInput, leader } from "./walk";
 import { RoomEggs } from "./eggs";
 
@@ -29,12 +29,12 @@ const MOVE: Record<string, Dir> = {
 /** Is anyone I who could walk? (What is built in place can be named, but no key moves it.) */
 const anyI = (s: State) => s.ents.some((e) => !e.dead && has(e, Q.I) && !isRooted(e)) || (s.shadeQ & Q.I) !== 0;
 /** What is printed along the bottom, on each device, from the player's own bindings. */
-function prompts(dev: string): [string, string][] {
+function prompts(dev: string): [string, string, string][] {
   if (dev !== "keys" && dev !== "pad") return [];
   // an action with nothing bound (on the keyboard a tablet is turned by clicking it) is left out
   // i18n: key prompts along the bottom of a room, each after its key (set in capitals; keep short)
   const ids: [string, string][] = [["undo", t("Undo")], ["redo", t("Redo")], ["restart", t("Restart")], ["wait", t("Wait")], ["examine", t("Examine")], ["notebook", t("Notebook")], ["pause", t("Menu")]];
-  return ids.map(([id, what]) => [short(dev, id), what] as [string, string]).filter(([k]) => k);
+  return ids.map(([id, what]) => [short(dev, id), what, ACTION[id].code] as [string, string, string]).filter(([k]) => k);
 }
 /** "U  UNDO   ·   SPACE  WAIT", from the bindings. */
 const said = (dev: Device, items: [string, string][]) => items.map(([id, what]) => [short(dev, id), what]).filter(([k]) => k).map(([k, w]) => `${k}  ${upper(w)}`).join("   ·   ");
@@ -79,6 +79,12 @@ export interface Trial {
   back: (won: number | null) => void;
 }
 
+/** Rooms left half done, as they were left, for as long as the game is open. Kept by the progress they belong to, so
+ *  that another save slot, or progress erased, has none of them. */
+interface Kept { same: string; s: State; undo: { s: State; moves: number }[]; redo: { s: State; moves: number }[]; moves: number; effort: number; resets: number; asked: boolean; worked: Set<string> }
+const KEPT = new WeakMap<object, Map<string, Kept>>();
+const keptRooms = () => { let m = KEPT.get(save.solved); if (!m) KEPT.set(save.solved, (m = new Map())); return m; };
+
 export class PlayScene implements Scene {
   get counts() { return !this.trial; }
   private s: State;
@@ -88,7 +94,6 @@ export class PlayScene implements Scene {
   private redo: { s: State; moves: number }[] = [];
   private tier: Tier;
   private moves = 0;
-  private inspect = false;
   private lastAct = 0;
   private menu: Menu | null = null;
   private pause: Menu;
@@ -118,6 +123,10 @@ export class PlayScene implements Scene {
   private bornAt = -1;
   private muffled = false;
   private rumbled = false;
+  /** The key prompts along the bottom, as they were last drawn: each is a button too. */
+  private hintBoxes: { x: number; y: number; w: number; h: number; code: string }[] = [];
+  /** The key prompt under the mouse, by its code. */
+  private over = "";
   private buttons: { x: number; y: number; r: number; code: string; icon: string }[] = [];
   /** The hex under the mouse. */
   private aim: { x: number; y: number } | null = null;
@@ -125,22 +134,29 @@ export class PlayScene implements Scene {
   constructor(private def: LevelDef, auto = "", private trial?: Trial) {
     this.tier = trial ? TIERS[trial.floor] ?? tierOf(def.id) : tierOf(def.id);
     this.s = buildState(def, this.floorLaw());
+    // (who VYSE is comes from the room as it is built: in one taken up again the light may have made him something else)
     this.vyseId = this.s.ents.find((e) => e.kind === "vyse")?.id ?? -1;
+    this.same = JSON.stringify([def.map, def.legend, def.carved, def.rail, def.every, this.floorLaw()]);
+    if (!trial && !auto) this.takeUp();
     // ?alien=0.7 shows a chamber as it would look higher up the pyramid
     const q = isDevBuild() ? new URLSearchParams(location.search).get("alien") : null;
     const alien = q ? parseFloat(q) : this.tier.alien;
-    this.view = new RoomView(this.s, def.id, alien);
+    // (what was already gone in a room taken up again is not seen to go once more)
+    this.view = new RoomView({ ...this.s, ents: this.s.ents.filter((e) => !e.dead) }, def.id, alien);
+    this.view.setState(this.s);
     audio.alien = alien;
     this.eggs = new RoomEggs(this.view, this.vyseId);
     // the ways out, in the pause menu and again at the foot of Settings
     const exits: MenuItem[] = trial ? [{ label: "Back to the designer", select: () => this.leave() }] : [
-      { label: tk("Return to map"), select: () => app.go(new MapScene(this.def.id)) },
+      { label: tk("Return to map"), select: () => { this.shut(); app.go(new MapScene(this.def.id)); } },
       // i18n: in the pause menu and Settings: leave the chamber for the title screen
-      { label: tk("Main menu"), select: () => { import("./title").then((m) => app.go(new m.TitleScene())); } },
+      { label: tk("Main menu"), select: () => { this.shut(); import("./title").then((m) => app.go(new m.TitleScene())); } },
     ];
     this.pause = new Menu([
       { label: tk("Resume"), select: () => (this.menu = null) },
       { label: tk("Restart the chamber"), select: () => { this.menu = null; this.reset(); } },
+      // i18n: in the pause menu: shows the room's one line of advice under its name straight away
+      ...(def.hint && !trial ? [{ label: tk("A word of advice"), select: () => { this.menu = null; this.advised = true; this.hintAt = app.now; this.keep(); } }] : []),
       { label: tk("Settings"), select: () => (this.menu = settingsMenu(() => (this.menu = this.pause), exits)) },
       ...(isDevBuild() ? [{ label: "Developer", select: () => (this.menu = settingsMenu(() => (this.menu = this.pause), [], "developer")) }] : []),
       ...exits,
@@ -158,6 +174,30 @@ export class PlayScene implements Scene {
     for (const mv of auto.split(/[ ,]+/).filter(Boolean)) this.act(mv === "." ? "wait" : DIR_OF[mv], true);
     if (auto || (isDevBuild() && location.search.includes("t="))) this.view.settle();
     if (!trial) { save.last = def.id; storeSave(); }
+    if (this.advised) this.hintAt = app.now;
+    if (this.undo.length) this.ask();
+  }
+  /** Advice asked for in the pause menu shows even when the setting keeps it from coming by itself. */
+  private advised = false;
+
+  /** The half-done rooms of the progress this room is played in (which may be erased or changed under it as it is left). */
+  private rooms = keptRooms();
+  /** The puzzle a board belongs to: the room as written, and its floor's law. A board of any other is never taken up. */
+  private same = "";
+  /** Take a half-done room up where it was left. */
+  private takeUp() {
+    const k = this.rooms.get(this.def.id);
+    if (!k || k.same !== this.same) return;
+    // copies all through: a turn changes the board it is played on
+    const copy = (l: Kept["undo"]) => l.map((p) => ({ s: clone(p.s), moves: p.moves }));
+    this.s = clone(k.s); this.undo = copy(k.undo); this.redo = copy(k.redo);
+    this.moves = k.moves; this.effort = k.effort; this.resets = k.resets; this.advised = k.asked; this.worked = new Set(k.worked);
+  }
+  /** Remember the room as it stands, or forget it once it is won or back as it was at first. */
+  private keep() {
+    if (this.trial) return;
+    if (this.s.won || !(this.undo.length || this.redo.length)) this.rooms.delete(this.def.id);
+    else this.rooms.set(this.def.id, { same: this.same, s: this.s, undo: this.undo, redo: this.redo, moves: this.moves, effort: this.effort, resets: this.resets, asked: this.advised, worked: this.worked });
   }
 
   /** White sentences left standing in a floor's map rooms hold in every room of it. */
@@ -203,13 +243,16 @@ export class PlayScene implements Scene {
       this.s = before; this.view.setState(this.s);
       this.view.onEvents(bumps, app.now);
       this.view.strain(input);
-      if (!quiet) { if (bumps.length) audio.sfx("bump"); this.eggs.acted(input, bumps, false, this.held, app.now); }
+      if (!quiet) { this.keep(); if (bumps.length) audio.sfx("bump"); this.eggs.acted(input, bumps, false, this.held, app.now); }
       return;
     }
     this.undo.push({ s: before, moves: this.moves }); this.redo = [];
     this.moves++; this.effort++;
+    // the first room's one sentence is what lets him walk: it brightens with each of his first steps
+    if (this.def.id === "1-1" && this.moves <= 8 && input !== "wait") this.view.told = app.now;
     this.note();
     if (!this.s.won && !quiet) this.ask();
+    if (!quiet) this.keep();
     this.view.onEvents(ev, app.now);
     if (input !== "wait") this.view.strain(input);
     if (quiet) return;
@@ -250,8 +293,8 @@ export class PlayScene implements Scene {
   /** The notebook, open at a page asked for, or at its first page. */
   private openBook(page?: number) {
     const at = page ?? 0;
-    this.freshSign = false; this.inspect = false;
-    this.book = new Notebook(() => (this.book = null), { id: this.def.id, ents: this.s.ents }, this.view.alien, at);
+    this.freshSign = false;
+    this.book = new Notebook(() => (this.book = null), { id: this.def.id, ents: this.s.ents, worked: this.worked }, this.view.alien, at);
   }
 
   private undoOne() { if (this.goTo(this.undo, this.redo)) { this.view.rewind = 1; audio.sfx("undo"); this.eggs.undid(app.now); } }
@@ -261,7 +304,7 @@ export class PlayScene implements Scene {
     const p = this.s.won ? undefined : from.pop();
     if (!p) return false;
     to.push({ s: this.s, moves: this.moves });
-    this.s = p.s; this.moves = p.moves; this.view.setState(p.s); this.ask();
+    this.s = p.s; this.moves = p.moves; this.view.setState(p.s); this.ask(); this.keep();
     return true;
   }
 
@@ -271,7 +314,7 @@ export class PlayScene implements Scene {
     this.undo.push({ s: this.s, moves: this.moves }); this.redo = [];
     const fresh = buildState(this.def, this.floorLaw());
     this.s = fresh; this.view.setState(fresh); this.ask();
-    this.moves = 0;
+    this.moves = 0; this.keep();
     this.view.rewind = 1;
     audio.sfx("reset");
   }
@@ -291,13 +334,18 @@ export class PlayScene implements Scene {
     const target: ExamineTarget = e ? { kind: "ent", e } : inlay ? { kind: "inlay", q: inlay.q, x, y } : { kind: "tile", tile: tileAt(this.s, x, y), x, y };
     this.book = new Examine(target, { s: this.s, alien: this.view.alien, blank: this.view.blank, solved: !this.trial && this.def.id in save.solved }, () => (this.book = null));
   }
-  private tabletAt(x: number, y: number) { const h = this.view.pick(x, y); return h ? this.s.ents.find((e) => !e.dead && e.kind === "tablet" && e.x === h.x && e.y === h.y) : undefined; }
+  /** A tablet or a crystal under the pointer: what can be read by a plain click on it (a crystal's light says its sentence). */
+  private wordsAt(x: number, y: number) { const h = this.view.pick(x, y); return h ? this.s.ents.find((e) => !e.dead && (e.kind === "tablet" || e.kind === "crystal") && e.x === h.x && e.y === h.y) : undefined; }
   floorAt(x: number, y: number) {
     const h = this.view.pick(x, y);
     return !this.book && !this.menu && !!h && tileAt(this.s, h.x, h.y) === 1 && !this.s.ents.some((e) => !e.dead && e.x === h.x && e.y === h.y && !isFlat(e));
   }
   private get glassUp() { return app.input === "touch" && !this.menu && !this.book && !this.s.won; }
-  press(x: number, y: number, id: number) { return this.glassUp && this.glass.press(x, y, id, (code, rep) => this.key(code, rep)); }
+  press(x: number, y: number, id: number) {
+    // the first touch after the keyboard or a controller can still land on a key prompt: they go as the pad on the glass comes
+    if (!this.menu && !this.book && !this.s.won && this.hint(x, y)) return true;
+    return this.glassUp && this.glass.press(x, y, id, (code, rep) => this.key(code, rep));
+  }
   release(id: number) { this.glass.release(id, (code) => this.keyUp(code)); }
   update() {
     if (this.s.won && this.def.id.startsWith("F") && app.now - this.wonAt > LAUNCH.end) { this.leave(); return; }   // no button press: the Apex tears free and the ship simply goes
@@ -311,12 +359,12 @@ export class PlayScene implements Scene {
     this.view.poke(app.now); this.eggs.stir(app.now);
     if (this.menu || this.book || this.s.won) { this.click(x, y); return; }
     for (const b of this.buttons) if (Math.hypot(x - b.x, y - b.y) < b.r * 1.4) { this.key(b.code, false); return; }
-    const t = this.tabletAt(x, y), h = this.view.pick(x, y);
+    const t = this.wordsAt(x, y), h = this.view.pick(x, y);
     if (h && !held && this.pointAt(h.x, h.y)) return;
     if (h && (t || held)) this.examineAt(h.x, h.y); else if (!held && !h) this.key("Space", false);
   }
 
-  /** A click or tap on hex (x, y): one beat, exactly as the keys would take it (false: it asks for none, and the caller may read a tablet there). */
+  /** A click or tap on hex (x, y): one beat, exactly as the keys would take it (false: it asks for none, and the caller may bring close a tablet or a crystal there). */
   private pointAt(x: number, y: number): boolean {
     this.view.poke(app.now); this.eggs.stir(app.now); this.held = false;
     const input = clickInput(this.s, x, y);
@@ -360,15 +408,25 @@ export class PlayScene implements Scene {
   }
   keyUp(_code: string) { /* nothing is held */ }
 
+  /** The key prompt at a point on the screen, if any. */
+  private hintAtPoint(x: number, y: number) { return this.hintBoxes.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); }
+  /** Press the key prompt there, as if it were its key. */
+  private hint(x: number, y: number): boolean {
+    const b = this.hintAtPoint(x, y);
+    if (b) this.key(b.code, false);
+    return !!b;
+  }
+
   click(x: number, y: number) {
     this.view.poke(app.now); this.eggs.stir(app.now);
     if (this.book) { this.book.click(x, y); return; }
     if (this.menu) { this.menu.click(x, y, app.w); return; }
     if (this.s.won) { if (app.now - this.wonAt > 0.7) this.leave(); return; }
     for (const b of this.buttons) if (Math.hypot(x - b.x, y - b.y) < b.r * 1.2) { this.key(b.code, false); return; }
+    if (this.hint(x, y)) return;
     const h = this.view.pick(x, y);
     if (h && this.pointAt(h.x, h.y)) return;
-    const t = this.tabletAt(x, y);
+    const t = this.wordsAt(x, y);
     if (t) this.examineAt(t.x, t.y);
   }
   /** A right click on a hex examines it. */
@@ -382,11 +440,15 @@ export class PlayScene implements Scene {
     if (q) this.book = new Examine({ kind: "inlay", q, x: -1, y: -1 }, { s: this.s, alien: this.view.alien, blank: this.view.blank }, () => (this.book = null));
   }
   wheel(dy: number) { this.menu?.wheel(dy); }
-  hover(x: number, y: number) { this.menu?.hover(x, y); this.aim = this.view.pick(x, y); }
+  hover(x: number, y: number) { this.menu?.hover(x, y); this.over = this.hintAtPoint(x, y)?.code ?? ""; this.aim = this.over ? null : this.view.pick(x, y); }
 
-  private leave() {
+  /** Let go of what the room holds, as it is left for good. */
+  private shut() {
     this.book?.dispose(); this.book = null;
     this.worker?.terminate(); this.worker = null;
+  }
+  private leave() {
+    this.shut();
     if (this.trial) { this.trial.back(this.s.won ? this.moves : null); return; }
     app.go(this.def.id.startsWith("F") ? new EndScene() : new MapScene(this.def.id, true));   // solving the Apex launches the ship
   }
@@ -409,8 +471,8 @@ export class PlayScene implements Scene {
       if (this.view.fitT(w - col * 2, h - up - down) > this.view.fitT(w - u * 48, h - top - bottom) * 1.04) side = col;
     }
     if (side) this.view.layout(side, sf.t + u * 30, w - side * 2, h - sf.t - u * 84, 0, dt);
-    else this.view.layout(u * 24 + beside * 0.72, top, w - u * 48 - beside * 1.72, h - top - bottom, touch && !this.inspect ? app.dpr * 30 : 0, dt);
-    this.view.draw(c, now, dt, this.inspect);
+    else this.view.layout(u * 24 + beside * 0.72, top, w - u * 48 - beside * 1.72, h - top - bottom, touch ? app.dpr * 30 : 0, dt);
+    this.view.draw(c, now, dt);
 
     // ---- sound follows the light
     for (const f of this.view.formed) audio.sentence(f);
@@ -437,7 +499,7 @@ export class PlayScene implements Scene {
     c.globalAlpha = intro;
     if (this.enteredAt < 0) this.enteredAt = now;
     if (this.hintAt < 0 && (this.resets >= 2 || this.effort >= 60 || now - this.enteredAt > 240)) this.hintAt = now;
-    const hinted = !!this.def.hint && save.hints && this.hintAt >= 0;
+    const hinted = !!this.def.hint && (save.hints || this.advised) && this.hintAt >= 0;
     if (side) {
       // the column: the floor in two small lines, the name in gold over as many lines as it needs, an ornament, the hint
       const cx = sf.l + side / 2, max = side - u * 56;
@@ -493,7 +555,8 @@ export class PlayScene implements Scene {
     // (in the very first room the keys that walk come first, on their own; these follow when he has the way of it)
     if (this.moves >= 6 && this.learntAt < 0) this.learntAt = now;
     const learnt = this.def.id !== "1-1" || app.input !== "keys" || s.won ? 1 : this.learntAt < 0 ? 0 : Math.min(1, (now - this.learntAt) / 1.5);
-    if (save.prompts && learnt > 0) { c.globalAlpha = learnt; keycaps(c, prompts(app.input), w - u * 28, h - u * 24, u, w - u * 200); c.globalAlpha = 1; }
+    this.hintBoxes = [];
+    if (save.prompts && learnt > 0) { c.globalAlpha = learnt; this.hintBoxes = keycaps(c, prompts(app.input), w - u * 28, h - u * 24, u, w - u * 200, app.input === "keys" && !this.menu && !this.book && !s.won ? this.over : ""); c.globalAlpha = 1; }
 
     // ---- buttons for mouse and touch
     const sa = app.safe, br = touch ? app.dpr * 19 : u * 20, bx = (i: number) => w - sa.r - u * 14 - br - i * br * 2.5;
@@ -610,8 +673,10 @@ export class PlayScene implements Scene {
   }
 }
 
-/** Key hints drawn as small key caps, right-aligned at x. */
-export function keycaps(c: C, items: [string, string][], x: number, y: number, u: number, maxW = 0) {
+/** Key hints drawn as small key caps, right-aligned at x; the one with the code `over` is lit, the mouse being on it.
+ *  Returns where each stands, so that it can be clicked. */
+export function keycaps(c: C, items: [string, string, string?][], x: number, y: number, u: number, maxW = 0, over = "") {
+  const boxes: { x: number; y: number; w: number; h: number; code: string }[] = [];
   c.textBaseline = "middle";
   if (maxW > 0) {
     // a long translation sets the row smaller rather than run it into the count of moves
@@ -623,20 +688,22 @@ export function keycaps(c: C, items: [string, string][], x: number, y: number, u
     if (total > maxW) u *= maxW / total;
   }
   for (let i = items.length - 1; i >= 0; i--) {
-    const key = items[i][0], label = upper(items[i][1]);
+    const key = items[i][0], label = upper(items[i][1]), right = x, on = !!over && items[i][2] === over;
     c.font = `500 ${u * 11}px ${FONT_DISPLAY}`;
     c.textAlign = "right";
-    c.fillStyle = "rgba(200,188,160,0.55)";
+    c.fillStyle = on ? "rgba(240,222,170,0.95)" : "rgba(200,188,160,0.55)";
     c.fillText(label, x, y + u * 0.5);
     x -= c.measureText(label).width + u * 7;
     c.font = `700 ${u * 10}px ${FONT_MONO}`;
     const kw = Math.max(u * 20, c.measureText(key).width + u * 12);
-    c.fillStyle = "rgba(240,212,138,0.07)"; c.strokeStyle = "rgba(240,212,138,0.4)"; c.lineWidth = Math.max(1, u);
+    c.fillStyle = `rgba(240,212,138,${on ? 0.2 : 0.07})`; c.strokeStyle = `rgba(240,212,138,${on ? 0.85 : 0.4})`; c.lineWidth = Math.max(1, u);
     c.beginPath(); c.roundRect(x - kw, y - u * 10, kw, u * 20, u * 4); c.fill(); c.stroke();
     c.fillStyle = "rgba(240,212,138,0.18)"; c.fillRect(x - kw + u * 3, y + u * 7, kw - u * 6, Math.max(1, u * 1.2));
     c.textAlign = "center"; c.fillStyle = "rgba(240,222,170,0.9)";
     c.fillText(key, x - kw / 2, y - u * 0.5);
+    boxes.push({ x: x - kw - u * 6, y: y - u * 16, w: right - (x - kw) + u * 12, h: u * 32, code: items[i][2] ?? "" });
     x -= kw + u * 18;
   }
+  return boxes;
 }
 

@@ -1,4 +1,4 @@
-import { ALL_LEVELS, gates } from "./levels";
+import { ALL_LEVELS, TIERS, gates, tierOpen } from "./levels";
 import { trimMap, type LevelDef } from "./core/level";
 import { wordNow } from "./core/oldrule";
 import { isDevBuild } from "./devmode";
@@ -176,16 +176,25 @@ const SAME = new Set(`
 `.split(",").map((t) => t.trim()));
 // Rooms rebuilt after the 2026-12-21 test build, for saves made before rooms carried a mark.
 const REBUILT = ["1-7", "1-8", "2-4", "2-5", "2-6", "3-4", "3-5", "3-6", "3-7", "4-2", "4-6", "4-8", "4-9", "5-3", "5-5", "5-7", "5-8", "5-9", "5-10"];
-/** A room whose puzzle has changed since this save last saw it counts as unsolved. */
+/**
+ * A room whose puzzle has changed since this save last saw it counts as unsolved, and its best score goes. A floor that
+ * was open stays open: where it would shut for want of such rooms, as many of them as it needs keep their solve.
+ */
 function forgetRebuilt() {
-  const old = save.marks;
+  const old = save.marks, all = gates.open, before = { ...save.solved }, gone: string[] = [];
   const marks: Record<string, string> = {};
   for (const d of ALL_LEVELS) {
     marks[d.id] = shape(d);
     // a mark from before marks were made this way cannot be compared: the room is taken as unchanged
     const was = old?.[d.id], changed = old ? was !== undefined && was.startsWith("v2:") && was !== marks[d.id] && !SAME.has(`${d.id} ${was.slice(3)} ${marks[d.id].slice(3)}`) : REBUILT.includes(d.id);
-    if (changed) { delete save.solved[d.id]; delete save.law[d.id]; }
+    if (changed) { if (d.id in save.solved) gone.push(d.id); delete save.solved[d.id]; delete save.law[d.id]; }
   }
+  gates.open = false;   // (floors opened by the setting are not floors reached)
+  if (gone.length) TIERS.forEach((t, n) => {
+    if (!tierOpen(n, before)) return;
+    for (const id of gone) if (!tierOpen(n, save.solved) && TIERS[n - 1].rooms.some((r) => r.id === id)) save.solved[id] = before[id];
+  });
+  gates.open = all;
   save.marks = marks;
   storeSave();
 }

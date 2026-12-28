@@ -47,7 +47,6 @@ async function boot() {
   const def = q.has("json") ? { id: "1-1", name: "Trial", ...JSON.parse(q.get("json")!) } : ALL_LEVELS.find((l) => l.id === q.get("room"));
   if (q.has("solved")) for (const id of q.get("solved")!.split(",")) save.solved[id] = 9;
   const first = q.has("intro") ? new IntroScene() : q.has("end") ? new EndScene() : def ? new PlayScene(def, q.get("moves") ?? "") : q.has("map") ? new MapScene(q.get("map") || null) : q.has("title") ? new TitleScene() : new SplashScene();
-  if (q.has("inspect")) first.key?.("Tab", false);
   app.start(canvas, first);
   // a room file Windows opened VYSE with (or hands over while it runs) opens in the puzzle designer (dev copies)
   const rooms = isDevBuild() ? (window as any).vyse?.rooms : null;

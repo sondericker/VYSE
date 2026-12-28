@@ -1656,7 +1656,7 @@ export class DesignerScene implements Scene, Host {
       const lx = room.x + u * 10, ly = room.y + probH + u * 6, lw = room.w - u * 20, lh = room.h - probH - panelH - u * 12;
       view.layout(lx, ly, lw, lh, 0, dt);
       this.fitDraft(view, lx, ly, lw, lh);
-      view.draw(c, now, dt, false);
+      view.draw(c, now, dt);
       if (!r) this.drawOverlay(c, view, now);
     } else this.text(c, "The room cannot be drawn.", room.x + room.w / 2, room.y + room.h / 2, 20, "#ff8a70", true, "center");
     if (!r) this.drawProblems(c, room);

@@ -164,6 +164,19 @@ describe("saves from before", () => {
     expect(Object.keys((await import("../src/save")).save.solved)).toEqual(["1-1", "1-n1"]);
     void save;
   });
+  it("lose their solve of a room rebuilt since, but not a floor they had reached", async () => {
+    const m = await import("../src/save"), { tierOpen } = await import("../src/levels");
+    const marks = { "1-6": "v2:ymrjyp", "2-3": "v2:r49b1d", "3-1": "v2:3nhrt" };
+    const some = (ids: string) => Object.fromEntries(ids.split(" ").map((id) => [id, 40]));
+    // seven rooms of floor 1: six are enough without 1-6, so 1-6 is to be done again
+    put({ solved: some("1-1 1-2 1-n1 1-4 1-5 1-n2 1-6 2-n1"), marks }); m.loadSave();
+    expect(["1-6" in m.save.solved, tierOpen(1, m.save.solved)]).toEqual([false, true]);
+    // six rooms on each floor, the rebuilt ones among them: the floors above stay open
+    put({ solved: some("1-1 1-2 1-n1 1-4 1-5 1-6 2-n1 2-1 2-2 2-3 2-4 2-8 3-1"), marks }); m.loadSave();
+    expect([tierOpen(1, m.save.solved), tierOpen(2, m.save.solved), "3-1" in m.save.solved]).toEqual([true, true, false]);
+    const kept = Object.keys(m.save.solved).length; m.loadSave();
+    expect(Object.keys(m.save.solved).length).toBe(kept);
+  });
   it("do not know the sign OPEN before it has been met", async () => {
     const m = await import("../src/save");
     put({ solved: { "1-1": 5 }, seen: ["I", "UP"], used: ["UP"], law: { "9-1": ["STATUE MUST WALK", "APEX MUST UP"] }, marks: {} });

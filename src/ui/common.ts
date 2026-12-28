@@ -203,8 +203,9 @@ export function wrapLines(c: C, text: string, max: number, first = max): string[
     const sp = m[1].length > 0 && parts.length > 0;
     const word = m[2];
     if (!/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(word)) { parts.push({ s: word, sp }); continue; }
-    // Chinese and Japanese: a piece per character, closing marks kept with the one before
-    const chars = [...word];
+    // Chinese and Japanese: a piece per character, closing marks kept with the one before, and a run of Latin letters
+    // or figures (VYSE, PUSH) kept whole
+    const chars = word.match(/[A-Za-z0-9\u00c0-\u024f'\u2019-]+|[\s\S]/gu) ?? [];
     chars.forEach((ch, i) => {
       if (i > 0 && NO_START.test(ch)) parts[parts.length - 1].s += ch;
       else parts.push({ s: ch, sp: i === 0 && sp });
@@ -396,6 +397,8 @@ export interface MenuItem {
   values?: () => string[];
   select?: () => void;
   adjust?: (d: number) => void;
+  /** A line of help, shown at the foot of the list while this line is chosen. */
+  note?: string;
 }
 
 /** A page that draws and drives itself in place of a menu's lines (the lists of the Controls page). */
@@ -585,6 +588,12 @@ export class Menu {
       }
       this.boxes.push({ y0: iy - step / 2, y1: iy + step / 2 });
     });
+    const note = this.items[this.index]?.note;
+    if (note) {
+      // close under the last line, inside the plate the title sets behind a page
+      body(c, u, 17, true); c.textAlign = "center"; c.fillStyle = "rgba(226,212,184,0.75)";
+      fillFit(c, t(note), cx, y + (this.items.length - 1) * step + u * 28, c.canvas.width - u * 60);
+    }
     if (this.keptFor !== this.items) { this.keptFor = this.items; this.kept = 0; }
     this.extent = this.kept = Math.max(this.kept, this.extent);
     this.lastExtent = this.extent;

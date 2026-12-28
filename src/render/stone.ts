@@ -144,6 +144,9 @@ function figure(c: C, k: number, x: number, y: number, u: number, act: number, n
   }
 }
 
+/** The bars of a grating, centred on (cx, cy). `hull`: ship's metal instead of bronze. */
+export function grating(c: C, cx: number, cy: number, T: number, hull: boolean) { Stone.prototype.grille.call({ metal: hull ? 1 : 0 } as Stone, c, cx, cy, T); }
+
 export class Stone {
   feats: Feat[] = [];
   /** Optional: which hexes are under water just now, so that nothing carved in the floor shines through it. */
@@ -266,6 +269,9 @@ export class Stone {
       if (this.sanct > 0) this.traces(c, cx, cy, T, x, y);
       if (this.sleep > 0) this.rime(c, cx, cy, T, x, y);
     }
+    // the dark floors are lifted, every tone by the same measure, so that they stand clear of the tops of their walls
+    const lift = Math.round(255 * (0.1 * this.sleep + 0.26 * this.engine + (this.h(x, y, 31) < this.metal * 1.12 - 0.04 ? 0.26 : 0.5) * Math.max(this.bridge, this.ship)));
+    if (lift > 0) { c.globalCompositeOperation = "color-dodge"; c.fillStyle = `rgb(${lift},${lift},${lift})`; c.fillRect(px - 1, py - 1, T + 2, T * 1.16 + 2); }
     c.restore();
   }
 
@@ -650,7 +656,8 @@ export class Stone {
       if (!broken && this.engine > 0) { const Q = this.rnd(x, y, 14); if (Q() < 0.45 * this.engine) this.seam(c, cx, cy, T, Q); }
     }
     if (this.sleep > 0 && !deep) { const Q = this.rnd(x, y, 15); if (Q() < (this.rim(x, y) ? 0.3 : 0.08) * this.sleep) this.coffin(c, cx, cy, T, Q); }
-    if (deep) { c.fillStyle = m < this.metal ? "rgba(2,5,12,0.42)" : "rgba(14,8,2,0.4)"; c.fillRect(px - 1, py - 1, T + 2, T * 1.16 + 2); }
+    // the tops are kept a good step darker than any floor, so that a wall is never taken for somewhere to walk
+    c.fillStyle = m < this.metal ? `rgba(2,5,12,${deep ? 0.56 : 0.46})` : `rgba(14,8,2,${deep ? 0.48 : 0.34})`; c.fillRect(px - 1, py - 1, T + 2, T * 1.16 + 2);
     if (open) this.lips(c, cx, cy, T, open);
     c.restore();
     for (const f of this.feats.splice(n0)) { f.top = true; if (!lip || f.y < cy / T + 0.02) this.feats.push(f); }
@@ -667,10 +674,10 @@ export class Stone {
   /** A light rim where the top of a wall ends above a floor. */
   private lips(c: C, cx: number, cy: number, T: number, open: boolean[]) {
     const p = corners(cx, cy, T * 0.985), metal = this.metal > 0.5;
-    c.lineCap = "butt"; c.lineWidth = Math.max(1.5, T * 0.045);
+    c.lineCap = "butt"; c.lineWidth = Math.max(2, T * 0.06);
     for (const d of [0, 3, 4, 5]) if (open[d]) {
       const a = p[(d + 1) % 6], b = p[(d + 2) % 6];
-      c.strokeStyle = metal ? `rgba(170,205,250,${d === 0 ? 0.2 : 0.42})` : `rgba(255,228,170,${d === 0 ? 0.24 : 0.5})`;
+      c.strokeStyle = metal ? `rgba(170,205,250,${d === 0 ? 0.45 : 0.75})` : `rgba(255,228,170,${d === 0 ? 0.45 : 0.75})`;
       c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
     }
   }
