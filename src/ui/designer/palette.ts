@@ -86,7 +86,7 @@ export const KINDS: Record<string, KindInfo> = {
   },
   plate: { label: "Plate", group: "Mechanisms", fields: ["name"], base: { word: "A" }, tip: "A pressure plate: gates of its name open while every plate of that name has something resting on it." },
   gate: { label: "Gate", group: "Mechanisms", fields: ["name"], base: { word: "A" }, tip: "Shut across the way (blocking light too) until every plate of its name is pressed. With no such plate it never opens." },
-  door: { label: "Door", group: "Mechanisms", fields: [], tip: "Open by itself: shut only while a sentence says DOOR IS SHUT, and then it blocks walking and light." },
+  door: { label: "Door", group: "Mechanisms", fields: [], tip: "Open by itself: shut only while a sentence says DOOR IS CLOSED, and then it blocks walking and light." },
   portal: { label: "Portal", group: "Mechanisms", fields: ["name"], base: { word: "A" }, tip: "What comes onto it stands on its twin (same name) if the twin is clear. Light passes through too." },
   well: { label: "Well", group: "Mechanisms", fields: ["name"], base: { word: "A" }, tip: "A hole: you come out beyond its twin (same name). Light falls through. With no twin it blocks the way." },
   water: { label: "Water", group: "Elements", fields: [], tip: "Low and harmless by itself: you can walk in. It drowns only when WATER IS DEVOURS. A hot thing in it boils it; cold or sliding ice freezes it." },

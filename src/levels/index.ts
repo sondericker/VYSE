@@ -38,6 +38,9 @@ type Solved = Record<string, number>;
 
 /** The floor number a player sees (TIERS index 0 is Floor 1, and its rooms are 1-1, 1-2 ...). */
 export const floorNo = (n: number): number => n + 1;
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+/** The number over the door of a floor's room i (from 0), on the map and in the room. */
+export const doorNo = (i: number): string => ROMAN[i] ?? String(i + 1);
 export const tierOf = (id: string): Tier => TIERS.find((t) => t.rooms.some((r) => r.id === id)) ?? TIERS[0];
 
 /** A floor is open when enough of the one below is solved, and any room it insists on. */

@@ -23,7 +23,7 @@ handed over to be placed in the pyramid. The designer never writes into the game
 ```json
 {
   "format": "vyse-room",
-  "version": 4,
+  "version": 5,
   "room": { "id": "2-1", "name": "The Antechamber", "map": ["#####", "#@.>#", "#####"], "legend": {}, "carved": ["VYSE IS I"] },
   "artPreview": 1,
   "floorLaw": [],
@@ -38,7 +38,7 @@ handed over to be placed in the pyramid. The designer never writes into the game
 | Field | What it is |
 | --- | --- |
 | `format` | Always `"vyse-room"`. This is how the designer recognises the file. |
-| `version` | The file layout's version, now `4`. A newer designer may add fields; an older one refuses a file whose version is higher than its own. Version 2 (24 December 2026): room codes count floors from 1, as the game shows them (`1-5` is the fifth room of Floor 1). A version 1 file's codes (`room.id`, `source`) counted from 0 and are moved over when it opens (`0-5` becomes `1-5`). Version 3 (26 December 2026): the first floor in its new order. Version 4 (27 December 2026): a stair is the way out by nature and the sign `UP` is now `OPEN`. In an older file that carved `STAIR IS UP` the carving is dropped; in one that did not, the stairs start chained (`"stair chained"`); every other `UP` becomes `OPEN`. |
+| `version` | The file layout's version, now `5`. Version 5 (28 December 2026): the sign `SHUT` is `CLOSED`, and it, not `STOP`, bars a stair; what is told `STOP` cannot move. An older file is put into these words as it opens. A newer designer may add fields; an older one refuses a file whose version is higher than its own. Version 2 (24 December 2026): room codes count floors from 1, as the game shows them (`1-5` is the fifth room of Floor 1). A version 1 file's codes (`room.id`, `source`) counted from 0 and are moved over when it opens (`0-5` becomes `1-5`). Version 3 (26 December 2026): the first floor in its new order. Version 4 (27 December 2026): a stair is the way out by nature and the sign `UP` is now `OPEN`. In an older file that carved `STAIR IS UP` the carving is dropped; in one that did not, the stairs start chained (`"stair chained"`); every other `UP` becomes `OPEN`. |
 | `room` | The room itself: a `LevelDef` exactly as in `src/levels/floorN.ts` (`id`, `name`, `map`, `legend`, `carved`, `mural`, `hint`, `discovery`, `type`, `first`, `required`, `exam`, `mapRoom`, `rail`, `every`). The map and legend use the same letters as the game's rooms. Carvings with `@x,y` are floor inlays. |
 | `artPreview` | The floor, counted from 0 inside the file (0 is Floor 1, 8 is Floor 9, 9 the Apex), whose stone and art the room was shown in while it was designed. **A preview only.** It does not say where the room goes: it can be switched at any time in the designer (Q / E, or the Art row), and the art will usually be set again when the room is placed in the pyramid. |
 | `floorLaw` | White sentences that hold on the room's floor (as `LAW` in `tests/shortest.ts`), such as `"SAND MUST WALK"`. Empty for most rooms. |

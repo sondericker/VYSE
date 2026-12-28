@@ -66,6 +66,15 @@ const pick = (o: any, keys: readonly string[]) => Object.fromEntries(keys.filter
 const freshProgress = () => ({ ...pick(fresh(), PROGRESS), time: 0, savedAt: undefined, marks: undefined, ids: IDS });
 /** Rooms where the sign OPEN stands. */
 const opens = () => ALL_LEVELS.filter((d) => Object.values(d.legend ?? {}).some((t) => t.includes("tablet OPEN"))).map((d) => d.id);
+/** A save from when the sign CLOSED was SHUT: the same sign, with a new picture. */
+function unshut(p: any): any {
+  if (!p || typeof p !== "object") return p;
+  const q = { ...p }, word = (l: string[]) => [...new Set(l.map((s) => (s === "SHUT" ? "CLOSED" : s)))];
+  if (p.seen) q.seen = word(p.seen);
+  if (p.used) q.used = word(p.used);
+  if (p.names && "SHUT" in p.names) { q.names = { ...p.names }; delete q.names.SHUT; }   // a name for the old picture would not fit the new one
+  return q;
+}
 /** A save from when the sign OPEN was UP: the sign is known if it would have been met by now, and is unknown again if not. */
 function reworded(p: any): any {
   if (!p || typeof p !== "object") return p;
@@ -81,7 +90,7 @@ function reworded(p: any): any {
   return q;
 }
 /** Progress kept with older room codes (src/ids.ts) or the older sign, moved to those of now; anything else as it is. */
-const renumbered = (p: any): any => reworded(recoded(p));
+const renumbered = (p: any): any => unshut(reworded(recoded(p)));
 function recoded(p: any): any {
   if (!p || typeof p !== "object" || (p.ids ?? 1) >= IDS) return p;
   const q = { ...p, ids: IDS }, from = p.ids ?? 1;
@@ -152,27 +161,31 @@ function shape(d: LevelDef): string {
 /**
  * On 27 December 2026 the stair became the way out by nature and the sign UP became OPEN: nearly every room is written
  * otherwise, and only 1-7 and 6-6 play otherwise. (9-6 has one
- * mirror turned, and keeps its solve: it opens the last stair.) For the rest: the room, its mark from before, its mark
+ * mirror turned, and keeps its solve: it opens the last stair.) On 28 December SHUT became CLOSED, on stairs as on
+ * doors: the last lines. For the rest: the room, its mark from before, its mark
  * now. A solve under the first counts as long as the room still has the second (a room rebuilt later is unsolved again).
  */
 const SAME = new Set(`
-  1-1 eo2cey gm5h7u, 1-2 srqwob opcd47, 1-n1 fegimp 1rcq9hh, 1-3 m89wpn svznx3, 1-4 hfge6n f0rk2z, 1-5 m1nq4q 1ec5m56,
-  1-n2 16bwmtf 18mzmpb, 1-6 1w19g1r ymrjyp, 1-8 7l060m 1gq87pa, 2-n1 1i4fc87 ylr857, 2-1 wo2mew 1qin3c4, 2-2 tz8ku0 mtn1p0,
-  2-3 1hkyvs5 r49b1d, 2-4 iu5u3o 6nslm0, 2-5 ljgntu 3xzgde, 2-6 11inyci w33s4q, 2-7 acqpm3 wczns7, 2-8 1x8o544 jplrfs,
-  3-1 1k4ae2x 3nhrt, 3-2 175sxrg tn76sg, 3-3 1uu5hds 12v4j2k, 3-4 1qjclkr 1lp2idc, 3-5 13ub1z4 alvy3w, 3-n1 pe1c4o 1s8o7r8,
-  3-6 186mut2 1ts3ldq, 3-7 1eir1ae hg4c0e, 3-8 1mojxb0 inb5x4, 3-9 1rs2cbc u8tfck, 4-1 137738g crrju0, 4-4 gtgbdo k61fbw,
-  4-2 zv7wcd 17mm9ad, 4-5 vzzito o458uk, 4-7 1fuza21 amwz4f, 4-6 6cnpz7 1cfnc3n, 4-n1 1osbs6g q1bl6o, 4-3 5z946l 19qyihx,
-  4-8 14xn5bh 1jfgxd3, 4-9 v4hrk9 8kiful, 5-1 6h6t3n 197nz6r, 5-2 1wp5tpb zegi2r, 5-4 1ss7959 1s2k075, 5-7 1ii37n0 1wuzstc,
+  1-1 eo2cey gm5h7u, 1-2 srqwob opcd47, 1-n1 fegimp 1rcq9hh, 1-3 m89wpn 14v1hwr, 1-4 hfge6n f0rk2z, 1-5 m1nq4q 1ec5m56,
+  1-n2 16bwmtf 1o8zkzj, 1-6 1w19g1r ymrjyp, 1-8 7l060m 1gq87pa, 2-n1 1i4fc87 ylr857, 2-1 wo2mew 1qin3c4, 2-2 tz8ku0 1id91si,
+  2-3 1hkyvs5 r49b1d, 2-4 iu5u3o 6nslm0, 2-5 ljgntu 3xzgde, 2-6 11inyci w33s4q, 2-7 acqpm3 q3tu4d, 2-8 1x8o544 jplrfs,
+  3-1 1k4ae2x 3nhrt, 3-2 175sxrg tn76sg, 3-3 1uu5hds 12v4j2k, 3-4 1qjclkr 1c8xy7q, 3-5 13ub1z4 1h9615e, 3-n1 pe1c4o 1s8o7r8,
+  3-6 186mut2 1ts3ldq, 3-7 1eir1ae 1arodsu, 3-8 1mojxb0 inb5x4, 3-9 1rs2cbc u8tfck, 4-1 137738g crrju0, 4-4 gtgbdo 1abvwdi,
+  4-2 zv7wcd oa1uzf, 4-5 vzzito o458uk, 4-7 1fuza21 amwz4f, 4-6 6cnpz7 1cfnc3n, 4-n1 1osbs6g q1bl6o, 4-3 5z946l 19qyihx,
+  4-8 14xn5bh 1jfgxd3, 4-9 v4hrk9 1jcthq3, 5-1 6h6t3n 197nz6r, 5-2 1wp5tpb zegi2r, 5-4 1ss7959 1s2k075, 5-7 1ii37n0 1rmm0hw,
   5-3 19og1y pkj82o, 5-8 1ayzsvn 9fssod, 5-5 18dddi6 5ro4mu, 5-9 119pc9k 17s0714, 5-n2 1anej9n 16grcg7,
-  5-n1 yjicu0 167bqws, 5-10 1geghkk 1kutmmk, 6-n4 17uamjx 10qmgpp, 6-4 1010vk7 1ajvhsn, 6-1 oypof5 rwjfgx,
+  5-n1 yjicu0 167bqws, 5-10 1geghkk 1kutmmk, 6-n4 17uamjx 1vycfbl, 6-4 1010vk7 1ajvhsn, 6-1 oypof5 rwjfgx,
   6-2 1avdcd4 1y6o680, 6-n2 eo92hf 1dfi8fj, 6-3 1lenwtb 1x56v4f, 6-n3 185f7p6 1goc7rq, 6-5 gl5wy iv9yes,
   6-n5 1aum616 1f7ch5q, 6-n1 1mfdt51 cl132r, 6-7 145pok4 1hecfhw, 7-1 1duc5r 13yksiz, 7-2 zz1fve 1fehz56,
   7-n10 16iog9a 15mqb8m, 7-4 139b931 ooao0t, 7-n1 1cz0kf0 1gjpljy, 7-3 vi61zi e0s94p, 7-n2 139vb8o cfk2y4,
-  7-5 cnb9a7 1ccz1vv, 7-n5 1ko5o5y 7pvvvg, 7-n4 ngr53k 1y4byns, 7-6 1p9rto1 1qx29u1, 8-1 1x3qsbo dz02f8, 8-2 xgvhq1 o4qi9l,
-  8-5 anmem0 ak8068, 8-3 149tgxk 1e6zg7o, 8-n1 2t4zmh 1bufxh9, 8-4 nnaxik 8og0rk, 8-n2 1szoour 1ongr7b,
+  7-5 cnb9a7 1ccz1vv, 7-n5 1ko5o5y 1qndw9q, 7-n4 ngr53k 16oqgtu, 7-6 1p9rto1 1qx29u1, 8-1 1x3qsbo 129ru2m, 8-2 xgvhq1 o4qi9l,
+  8-5 anmem0 ak8068, 8-3 149tgxk 1e6zg7o, 8-n1 2t4zmh 1bufxh9, 8-4 nnaxik 8og0rk, 8-n2 1szoour 1itaffr,
   8-n4 1mpdnvg 1x9d3pg, 8-6 hwrk71 1phypx, 8-n5 9gs1z2 34k9oa, 8-7 h6xz5f 1qa99lj, 9-1 11qqtjn pxk8ej, 9-2 swzfzf 105yjqs,
-  9-4 zjxwqa 1l1io6y, 9-n1 wp1h47 n48n06, 9-3 1ppn4jf 1v75ggb, 9-n4 e144rz 1oh47op, 9-6 rsrucs x2l6ag, 9-5 a10ize 81vfs9,
+  9-4 zjxwqa 1l1io6y, 9-n1 wp1h47 n48n06, 9-3 1ppn4jf 1v75ggb, 9-n4 e144rz 1tnvoqx, 9-6 rsrucs x2l6ag, 9-5 a10ize 81vfs9,
   F-1 599xi4 1kw2qeh,
+  1-3 svznx3 14v1hwr, 1-n2 18mzmpb 1o8zkzj, 1-6 18n9nry 17dvt4u, 2-2 mtn1p0 1id91si, 2-7 wczns7 q3tu4d, 3-4 1lp2idc 1c8xy7q, 3-5 alvy3w 1h9615e,
+  3-7 hg4c0e 1arodsu, 4-4 k61fbw 1abvwdi, 4-2 17mm9ad oa1uzf, 4-9 8kiful 1jcthq3, 5-7 1wuzstc 1rmm0hw, 6-n4 10qmgpp 1vycfbl, 7-n5 7pvvvg 1qndw9q,
+  7-n4 1y4byns 16oqgtu, 8-1 dz02f8 129ru2m, 8-n2 1ongr7b 1itaffr, 9-n4 1oh47op 1tnvoqx,
 `.split(",").map((t) => t.trim()));
 // Rooms rebuilt after the 2026-12-21 test build, for saves made before rooms carried a mark.
 const REBUILT = ["1-7", "1-8", "2-4", "2-5", "2-6", "3-4", "3-5", "3-6", "3-7", "4-2", "4-6", "4-8", "4-9", "5-3", "5-5", "5-7", "5-8", "5-9", "5-10"];

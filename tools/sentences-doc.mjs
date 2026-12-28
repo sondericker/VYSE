@@ -110,21 +110,22 @@ const N = {
   "STATUE MUST PUSH": "MUST beats the carving: the statue can be shoved after all.",
   "VYSE MUST PUSH": "I MUST be shoveable.",
   // STOP
-  "STAIR IS STOP": "The stair becomes a wall. You cannot step onto it.",
+  "STAIR IS STOP": "The stair stays where it is, whatever else I am.",
   "SHADOW IS STOP": "Every shadow is a wall on dry floor and a bridge over water, and the crocodile in shadow eats nothing. Light makes shadows behind tall things, so moving the light moves the walls.",
   "STONE IS STOP": "The casing stones are walls, as cut in the stone.",
   "STONE IS NOT STOP": "Take STOP from the casing stone and it cracks away for good.",
   "VYSE IS NOT STOP": "Nothing solid about me.",
   "WALKER IS NOT STOP": "The jackal stops being solid.",
   "CRYSTAL IS NOT STOP": "The crystal stops being solid.",
-  // SHUT
-  "DOOR IS SHUT": "The door closes and nothing gets through, not me, not light. Cut the beam and it opens. It cannot close on someone standing in it.",
-  "DOOR IS NOT SHUT": "The door stands open, even though the carving says SHUT. Green wins.",
-  "ROCK IS SHUT": "A rock that is SHUT stands like a closed door: solid, and tall to the light.",
-  "VYSE IS SHUT": "SHUT on me: I count as a closed door, solid in the way.",
-  "STEAM IS SHUT": "Steam that is SHUT stands solid like a closed door.",
-  "ROCK IS NOT SHUT": "Green on a rock that was never SHUT: nothing to see.",
-  "VYSE IS NOT SHUT": "Green on me: I was never SHUT, so nothing changes.",
+  // CLOSED
+  "DOOR IS CLOSED": "The door closes and nothing gets through, not me, not light. Cut the beam and it opens. It cannot close on someone standing in it.",
+  "STAIR IS CLOSED": "The chain hangs across the stair, and it is no way out. Cut the beam and the chain is gone.",
+  "DOOR IS NOT CLOSED": "The door stands open, even though the carving says CLOSED. Green wins.",
+  "ROCK IS CLOSED": "A rock that is CLOSED stands like a closed door: solid, and tall to the light.",
+  "VYSE IS CLOSED": "CLOSED on me: I count as a closed door, solid in the way.",
+  "STEAM IS CLOSED": "Steam that is CLOSED stands solid like a closed door.",
+  "ROCK IS NOT CLOSED": "Green on a rock that was never CLOSED: nothing to see.",
+  "VYSE IS NOT CLOSED": "Green on me: I was never CLOSED, so nothing changes.",
   // TALL
   "SCARAB IS TALL": "The beetle stands tall: it stops light and cannot pass under bars.",
   "VYSE IS TALL": "I am tall anyway, so nothing to see.",
@@ -190,12 +191,12 @@ const N = {
   "WOOD IS FLOAT": "A crate floats by nature, so the word changes nothing for it; but standing in the beam, it is what the sentence names.",
   "ICE IS NOT PUSH": "The ice will not budge while the green holds.",
   "WATER PULSES DEVOURS": "The river is the crocodile on one step and shallow the next.",
-  "WALKER IS STOP": "The jackal was solid already, so nothing changes.",
-  "VYSE IS STOP": "I am a wall to whatever else moves.",
+  "WALKER IS STOP": "The jackal stands where it is until the sentence ends.",
+  "VYSE IS STOP": "I cannot move, whatever I try, until the light is off me.",
   "LIGHT IS STOP": "Every lit hex is a wall on dry floor and a bridge over water. Move the light and the walls move with it.",
   "LIGHT IS HOT": "Every lit hex is hot: ice there melts and wood chars. It does not boil the water, though.",
   "SHADOW IS COLD": "Every shadow is cold: the water it falls on freezes, and stays frozen after the shade moves on, unless something warms it.",
-  "DOOR IS ECHO": "What red light tells the door stays true three steps after: cut DOOR IS SHUT and the door opens three steps later.",
+  "DOOR IS ECHO": "What red light tells the door stays true three steps after: cut DOOR IS CLOSED and the door opens three steps later.",
 };
 const SKIP = new Set(["TORCH BECOMES TORCH", "ROCK BECOMES ROCK"]);   // (the two below, seen after the change)
 const evRooms = (key) => H.event?.[key]?.rooms ?? [];
@@ -203,7 +204,7 @@ const EXTRA = [ // real sentences the harvest saw only after the change had happ
   { k: "ROCK BECOMES TORCH", src: ["light"], touch: true, rooms: evRooms("ROCK becomes TORCH"), wander: false },
   { k: "WALKER BECOMES ROCK", src: ["light"], touch: true, rooms: evRooms("WALKER becomes ROCK"), wander: false },
 ].filter((x) => x.rooms.length && !M.some((m) => m.k === x.k));
-const SIGN_ORDER = ["I","OPEN","PUSH","STOP","SHUT","TALL","CLEAR","FLOAT","DEVOURS","WALK","HOT","COLD","GLOW","ECHO","TURN"];
+const SIGN_ORDER = ["I","OPEN","PUSH","STOP","CLOSED","TALL","CLEAR","FLOAT","DEVOURS","WALK","HOT","COLD","GLOW","ECHO","TURN"];
 const sentences = [...M.filter((m) => !SKIP.has(m.k)), ...EXTRA].map((m) => {
   const parts = m.k.split(" ");
   const subj = parts[0], obj = parts[parts.length - 1], verb = parts.slice(1, -1).join(" ");
@@ -226,7 +227,7 @@ function sentenceRow(s) {
 
 // ---------------------------------------------------------------- part 3: clashes
 const CLASH = [
-  { first: "2-4", icons: ["DOOR", "red", "SHUT", "green", "SHUT"], say: "DOOR IS SHUT (cut in stone) + DOOR IS NOT SHUT (green)", res: "door-open", note: "The stone says SHUT, the green light says NOT. Green is read after: the door stands open. Cut the green and it shuts again." },
+  { first: "2-4", icons: ["DOOR", "red", "CLOSED", "green", "CLOSED"], say: "DOOR IS CLOSED (cut in stone) + DOOR IS NOT CLOSED (green)", res: "door-open", note: "The stone says CLOSED, the green light says NOT. Green is read after: the door stands open. Cut the green and it shuts again." },
   { first: "2-4", icons: ["STAIR", "green", "OPEN"], say: "an open stair + STAIR IS NOT OPEN (green)", res: "stair", note: "Green beats nature too: an open stair is chained until the green beam is broken." },
   { first: "2-6", icons: ["VYSE", "red", "I", "green", "I"], say: "VYSE IS I (stone) + VYSE IS NOT I (green)", res: "vyse-asleep", note: "Even the first carving gives way to green: I am not me while the light holds, so something else has to walk." },
   { first: "6-3", icons: ["WATER", "red", "DEVOURS", "green", "DEVOURS"], say: "WATER IS DEVOURS (stone) + WATER IS NOT DEVOURS (green)", res: "water", note: "Green on the river beats the carving: the crocodile is gone and the water is safe to wade." },
@@ -235,7 +236,7 @@ const CLASH = [
   { first: "8-1", icons: ["STATUE", "green", "WALK", "white", "WALK"], say: "STATUE IS NOT WALK (stone) + STATUE MUST WALK (white)", res: "statue", note: "MUST is read last of all, so it beats IS NOT, carved or lit: the statue walks." },
   { first: "8-4", icons: ["STATUE", "green", "PUSH", "white", "PUSH"], say: "STATUE IS NOT PUSH (stone) + STATUE MUST PUSH (white)", res: "statue", note: "The same again: MUST beats the carved NOT, and the statue can be shoved." },
   { first: "8-2", icons: ["STAIR", "green", "OPEN"], say: "an open stair + STAIR IS NOT OPEN (stone)", res: "stair", note: "The floor says NOT, so the stair is chained. Bury the NOT under sand and it is open again." },
-  { first: "2-5", icons: ["DOOR", "red", "SHUT", "green", "SHUT"], say: "DOOR IS SHUT (stone) + DOOR IS NOT SHUT (green, through the doorway)", res: "door-shut", note: "The green beam runs through the door itself. Open, the beam passes and says NOT SHUT… so the door shuts, blocks the beam, and opens again. Light and words never agree, so the door flips every step." },
+  { first: "2-5", icons: ["DOOR", "red", "CLOSED", "green", "CLOSED"], say: "DOOR IS CLOSED (stone) + DOOR IS NOT CLOSED (green, through the doorway)", res: "door-shut", note: "The green beam runs through the door itself. Open, the beam passes and says NOT CLOSED… so the door shuts, blocks the beam, and opens again. Light and words never agree, so the door flips every step." },
 ];
 const clashSeen = (first) => Object.entries(H.clash).filter(([, h]) => h.rooms.includes(first)).length > 0;
 
@@ -262,8 +263,8 @@ const FX = [
   ["CRYSTAL is pushed", ["vyse", "C:red"], "Shoved the crystal, and its whole sentence swung round with it."],
   ["GATE opens", ["plate-held", "gate-open"], "Something standing on the plate holds the gate open. Step off and it shuts."],
   ["GATE closes", ["plate", "gate-shut"], "Nothing on the plate: the gate shuts."],
-  ["DOOR opens", ["door-shut", "door-open"], "Cut the beam that says SHUT and the door opens at once."],
-  ["DOOR closes", ["door-open", "door-shut"], "Light says SHUT and the door closes, unless someone is standing in the doorway."],
+  ["DOOR opens", ["door-shut", "door-open"], "Cut the beam that says CLOSED and the door opens at once."],
+  ["DOOR closes", ["door-open", "door-shut"], "Light says CLOSED and the door closes, unless someone is standing in the doorway."],
   ["grille smashed under SCARAB", ["scarab", "G:TALL", "floor"], "Got TALL while under the grating, so it broke it. The bars are gone for good."],
   ["grille smashed under COAL+STEAM", ["water", "steam", "floor"], "Water in a grating boiled to steam, which is tall, and burst the bars."],
   ["MIRROR is pushed", ["vyse", "mirror"], "Shoved a mirror: the light now bends somewhere else."],
@@ -467,7 +468,7 @@ const tokSubj = (x) => (!NOUN_TAB.has(x.subj) || (x.touch && !x.src.includes("ca
 const tokObj = (x) => ((x.verb === "TAKES" || x.verb === "GIVES") && !NOUN_TAB.has(x.obj) ? PIECE[x.obj] ?? x.obj.toLowerCase() : "T:" + x.obj);
 // each CLASH entry (by index) and the harvest clashes that show it
 const CLASH_MATCH = [
-  (k) => k.startsWith("DOOR SHUT: IS NOT + carved IS") && !k.includes("paradox"),
+  (k) => k.startsWith("DOOR CLOSED: IS NOT + carved IS") && !k.includes("paradox"),
   (k) => k.startsWith("STAIR OPEN: IS NOT"),
   (k) => k.startsWith("VYSE I: IS NOT + carved IS"),
   (k) => k.startsWith("WATER DEVOURS: IS NOT"),
@@ -476,15 +477,15 @@ const CLASH_MATCH = [
   (k) => k.startsWith("STATUE WALK:") && k.includes("MUST"),
   (k) => k.startsWith("STATUE PUSH:") && k.includes("MUST"),
   (k) => k.startsWith("STAIR OPEN: carved IS NOT"),
-  (k) => k.startsWith("DOOR SHUT:") && k.includes("paradox"),
+  (k) => k.startsWith("DOOR CLOSED:") && k.includes("paradox"),
 ];
 const clashRooms = (i) => [...new Set(Object.entries(H.clash).filter(([k]) => CLASH_MATCH[i](k.replace(" ~", ""))).flatMap(([, h]) => h.rooms))];
 // the notebook shows one clash of each kind: the first of each slot's candidates the player has seen
 const CLASH_SLOTS = [[0, 1, 3, 4], [2], [5], [6, 7], [9]];
 // and one sentence for each verb, the first candidate seen
 const VERB_CANDIDATES = {
-  "IS": ["ROCK IS PUSH", "STAIR IS OPEN", "DOOR IS SHUT", "SCARAB IS TALL", "VYSE IS FLOAT", "STATUE IS WALK"],
-  "IS NOT": ["WATER IS NOT DEVOURS", "DOOR IS NOT SHUT", "VYSE IS NOT I", "ROCK IS NOT I", "STAIR IS NOT OPEN", "COAL IS NOT HOT"],
+  "IS": ["ROCK IS PUSH", "STAIR IS OPEN", "DOOR IS CLOSED", "SCARAB IS TALL", "VYSE IS FLOAT", "STATUE IS WALK"],
+  "IS NOT": ["WATER IS NOT DEVOURS", "DOOR IS NOT CLOSED", "VYSE IS NOT I", "ROCK IS NOT I", "STAIR IS NOT OPEN", "COAL IS NOT HOT"],
   "PULSES": ["VYSE PULSES FLOAT", "SLEEPER PULSES WALK"],
   "BECOMES": ["ROCK BECOMES STAIR", "ROCK BECOMES WATER", "ROCK BECOMES TORCH", "WALKER BECOMES ROCK"],
   "GIVES": ["VYSE GIVES ICE"],

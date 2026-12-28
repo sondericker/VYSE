@@ -275,7 +275,7 @@ function detect(before: State, after: State, ev: Event[], input: Input): Set<str
     // a socket holding against PUSH, a word told to stand still
     if (e.socket && has(e, Q.PUSH)) f.add("grammar.socket");
     // doors and gates, decided after everything
-    if (e.kind === "door" && has(e, Q.SHUT)) f.add(e.closed ? "grammar.shut" : "grammar.held");
+    if (e.kind === "door" && has(e, Q.CLOSED)) f.add(e.closed ? "grammar.shut" : "grammar.held");
     if (e.kind === "gate") { const b = byId(before, e.id); if (b && b.closed !== e.closed) f.add("grammar.plates"); }
   }
   for (const m of after.sentences) if (m.formed) {

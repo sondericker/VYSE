@@ -1,6 +1,6 @@
 /** Shortest solutions, by the solver. All agree with the design document except 4-9, where it says 34. */
 export const SHORTEST: Record<string, number> = {
-  "1-1": 8, "1-2": 14, "1-3": 27, "1-4": 7, "1-5": 10, "1-6": 22, "1-7": 30, "1-8": 27, "1-n1": 19, "1-n2": 17, "1-n3": 11,
+  "1-1": 8, "1-2": 14, "1-3": 27, "1-4": 7, "1-5": 10, "1-6": 22, "1-7": 30, "1-8": 26, "1-n1": 19, "1-n2": 16, "1-n3": 12,
   "2-1": 12, "2-2": 18, "2-3": 21, "2-4": 26, "2-5": 22, "2-6": 25, "2-7": 30, "2-8": 22, "2-n1": 12,
   "3-1": 19, "3-2": 24, "3-3": 29, "3-4": 25, "3-5": 24, "3-6": 45, "3-7": 29, "3-8": 11, "3-9": 26, "3-n1": 39,
   "4-1": 10, "4-2": 43, "4-3": 31, "4-4": 22, "4-5": 24, "4-6": 38, "4-7": 18, "4-8": 17, "4-9": 38, "4-n1": 40,
@@ -18,7 +18,7 @@ export const SLOW = ["1-8", "2-7", "2-8", "3-5", "4-9", "5-5", "5-7", "5-10", "6
 
 /** A shortest solution of each slow room, as the solver found it and the design document prints it. */
 export const KNOWN: Record<string, string> = {
-  "1-8": "NE NE NE E SW E E E E SE SE SW NW W W W SW W NE NW W W NE W W W W",
+  "1-8": "NE NE NE E E E E E E SE SE SW W SW W W W W NW W W NE W W W W",
   "2-7": "E E SE SE SE SE E NW NE W W NW SW E E E E NE E NE SE E SW SE SW NW E NE E E",
   "2-8": "E SW SW E E E SW W W W W NE NW W SE NE E E W E E E",
   "3-5": "SE E SE E W E W SW W NW SW E SE NE E NE E NE SE E E E NE NE",

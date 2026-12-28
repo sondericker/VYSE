@@ -26,7 +26,7 @@ export const FLOOR7: LevelDef[] = [
       N: "mirror 1",
       A: "crystal red NE socket",
       d: "tablet DOOR",
-      k: "tablet SHUT",
+      k: "tablet CLOSED",
       S: "tablet SHADOW",
       C: "crystal red E socket",
       K: "tablet STOP",
@@ -182,7 +182,7 @@ export const FLOOR7: LevelDef[] = [
     map: [
       "      ### ##    ",
       "######..##i#### ",
-      "#L....=S=...RK.#",
+      "#LR...=S=....K.#",
       "#..@...........#",
       "#..#######.....#",
       "##.....=.======t",

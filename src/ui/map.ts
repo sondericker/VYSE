@@ -3,7 +3,7 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { Ent } from "../core/sim";
 import { Q } from "../core/words";
-import { TIERS, Tier, roomOpen, tierOpen, floorNo } from "../levels";
+import { TIERS, Tier, roomOpen, tierOpen, doorNo, floorNo } from "../levels";
 import { drawEnt } from "../render/sprites";
 import { hallLife } from "../render/critters/scenes";
 import { visitor } from "../render/critters/anubis";
@@ -36,7 +36,6 @@ const CEIL = 30, FLOOR = 178, HALL_MAX = 700;
 const ZOOM = 1.3, DOOR = 1.3;
 /** The rock under the lowest floor, down to the ground the pyramid stands on. */
 const BASE = 14;
-const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
 const bandTop = (n: number) => CAP + (TIERS.length - 1 - n) * BH;
 const floorY = (n: number) => bandTop(n) + FLOOR;
@@ -1022,7 +1021,7 @@ export class MapScene implements Scene {
     spacedLeft(c, hallName, nx + tw + u * 22, y0 + u * 14.5, u * 2.2 * fit(c, hallName, Math.max(end, x1 - u * 38) - nx - tw - u * 22, u * 2.2));
 
     // numerals under the doors: drawn after the stairs, which would otherwise cover one where a flight comes up
-    tier.rooms.forEach((_, j) => this.numerals.push({ x: dxs[j], y: yF + u * 20, n: ROMAN[j] ?? String(j + 1), on: here && j === this.r }));
+    tier.rooms.forEach((_, j) => this.numerals.push({ x: dxs[j], y: yF + u * 20, n: doorNo(j), on: here && j === this.r }));
   }
   /** The doors' numerals, gathered as the halls are drawn and put on last. */
   private numerals: { x: number; y: number; n: string; on: boolean }[] = [];
@@ -1244,7 +1243,7 @@ export class MapScene implements Scene {
     c.textAlign = "left";
     c.font = `600 ${u * 10.5}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.92);
     // i18n: over the chosen room's name: {n} is a Roman numeral
-    const where = upper(t("Floor {n}", { n: floorNo(tier.n) })) + "  ·  " + upper(t(tier.name)) + "  ·  " + upper(t("Chamber {n}", { n: ROMAN[this.r] ?? this.r + 1 }));
+    const where = upper(t("Floor {n}", { n: floorNo(tier.n) })) + "  ·  " + upper(t(tier.name)) + "  ·  " + upper(t("Chamber {n}", { n: doorNo(this.r) }));
     spacedLeft(c, where, tx, sy + u * 26, u * 2.2 * fit(c, where, (narrow ? w - u * 30 : w - u * 230) - tx, u * 2.2));
     c.globalAlpha = k;
     const slide = (1 - k) * u * 8;

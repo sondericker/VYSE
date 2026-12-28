@@ -96,13 +96,21 @@ export function drawScene(c: C, s: Sign, x: number, y: number, w: number, h: num
     // he is the one who walks
     case "I": { ground(); const q = Math.sin(t * 0.8) * 0.4, d = Math.cos(t * 0.8) < 0 ? -1 : 1; mark(-0.95, -0.42, Math.PI); mark(0.95, -0.42, 0); man(p, q, 0, { stride: Math.abs(q) * 3.2 }, d); break; }
     case "PUSH": ground(); man(p, -0.72 + go * 0.62, 0, { stride: steps, reach: 1 }, 1, 0.12); rock(p, 0.0 + go * 0.62, 0); mark(0.98, -0.82, 0); break;
-    // he walks into it, and it does not mind
-    case "STOP": { ground(); const b = Math.sin(kit.clamp((u - 0.42) / 0.12) * Math.PI) * 0.08, a = kit.ease(0.1, 0.42, u); man(p, -0.95 + a * 0.55 - b, 0, { stride: a > 0 && a < 1 ? a * 2 : 0, halt: a, reach: a > 0.9 ? 1 : 0 }, 1, -b); rock(p, 0.42, 0, 1.2); ink(p, "M-.02 -.86V-.02", RED, 3.4); break; }
-    // the chain across the steps parts, and up he goes
-    case "OPEN": {
+    // the hand goes up in front of him, and he cannot take another step however he is urged on
+    case "STOP": {
+      ground(); const a = kit.ease(0.06, 0.4, u), up = kit.ease(0.32, 0.42, u), urge = up > 0.98 && u < 0.92 ? Math.max(0, Math.sin(u * 60)) : 0;
+      man(p, -1.0 + a * 0.75 + urge * 0.012, 0, { stride: a > 0 && a < 1 ? a * 2.4 : 0, halt: a });
+      const g0 = c.globalAlpha; c.globalAlpha = g0 * (0.25 + 0.75 * urge); mark(0.12, -0.36, 0); c.globalAlpha = g0 * up;
+      at(p, 0.78, -0.52, () => { fill(p, "M0 -.38L.33 -.19V.19L0 .38L-.33 .19V-.19Z", RED); ink(p, "M0 -.32L.275 -.16V.16L0 .32L-.275 .16V-.16Z", WHITE, 1.2);
+        fill(p, "M-.12 .2V-.12Q-.12 -.15 -.095 -.15Q-.07 -.15 -.07 -.12V-.19Q-.07 -.22 -.04 -.22Q-.01 -.22 -.01 -.19V-.2Q-.01 -.23 .02 -.23Q.05 -.23 .05 -.2V-.16Q.05 -.19 .08 -.19Q.11 -.19 .11 -.16V.02L.17 -.05Q.2 -.07 .215 -.045L.11 .2Z", WHITE); }, 0.6 + 0.4 * up);
+      c.globalAlpha = g0; break;
+    }
+    // the chain across the steps parts, and up he goes; or it swings up and hangs there, and he may stand and look
+    case "OPEN": case "CLOSED": {
+      const shut = s === "CLOSED";
       ground(-1.3, 0); for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? "#e9c979" : OCHRE; c.fillRect(-0.05 + i * 0.27, -0.1 * (i + 1), 1.3 - i * 0.27, 0.1 * (i + 1)); }
       ink(p, "M-.05 0V-.1H.22V-.2H.49V-.3H.76V-.4H1.25V0Z");
-      const near = kit.ease(0.04, 0.2, u), off = kit.ease(0.34, 0.48, u), climb = kit.ease(0.46, 0.86, u), q = -1.0 + near * 0.52 + climb * 1.45, step = Math.min(4, Math.max(0, Math.floor((q + 0.1) / 0.27) + 1));
+      const near = kit.ease(0.04, 0.2, u), off = shut ? 1 - kit.ease(0.08, 0.22, u) : kit.ease(0.34, 0.48, u), climb = shut ? 0 : kit.ease(0.46, 0.86, u), q = -1.0 + near * 0.52 + climb * 1.45, step = Math.min(4, Math.max(0, Math.floor((q + 0.1) / 0.27) + 1));
       for (const k of [-0.35, 0, 0.35]) at(p, 1.02, -0.62, () => { c.globalAlpha *= 0.3 + 0.7 * off; ink(p, "M0 -.12V-.3", OCHRE, 2.4); }, 1, 1, k);
       const post = (px: number, py: number) => { fill(p, `M${px - 0.035} ${py}V${py - 0.36}H${px + 0.035}V${py}Z`, BROWN); kit.dot(c, px, py - 0.38, 0.05, RED); };
       post(0.66, -0.3);
@@ -114,11 +122,9 @@ export function drawScene(c: C, s: Sign, x: number, y: number, w: number, h: num
         const xx = x0 + (x1 - x0) * off, yy = y0 + (y1 - y0) * off;
         c.lineWidth = p.lw * 1.5; c.strokeStyle = LINE; c.fillStyle = OCHRE; c.beginPath(); c.ellipse(xx, yy, i % 2 ? 0.036 : 0.03, i % 2 ? 0.024 : 0.012, off * 1.2 * sg, 0, TAU); c.fill(); c.stroke();
       }
-      const pop = Math.sin(kit.clamp((u - 0.33) / 0.1) * Math.PI); if (pop > 0) for (const k of [-0.7, 0, 0.7]) at(p, 0.25, -0.5, () => { c.globalAlpha *= pop; ink(p, "M0 -.1V-.22", RED, 2.2); }, 1, 1, k);
+      const pop = Math.sin(kit.clamp((u - 0.33) / 0.1) * Math.PI); if (pop > 0 && !shut) for (const k of [-0.7, 0, 0.7]) at(p, 0.25, -0.5, () => { c.globalAlpha *= pop; ink(p, "M0 -.1V-.22", RED, 2.2); }, 1, 1, k);
       break;
     }
-    case "SHUT": { ground(); const a = kit.ease(0.05, 0.35, u); man(p, -0.95 + a * 0.4, 0, { stride: a > 0 && a < 1 ? a * 2 : 0, halt: a });
-      fill(p, "M.02 0V-.96H1.02V0H.9V-.84H.14V0Z", OCHRE); fill(p, "M.14 0V-.84H.52V0Z", BROWN); fill(p, "M.52 0V-.84H.9V0Z", BROWN); ink(p, "M.27 -.8V-.04M.39 -.8V-.04M.65 -.8V-.04M.77 -.8V-.04", "rgba(77,36,19,.5)", 0.8); fill(p, "M.34 -.46H.7V-.38H.34Z", WHITE); ink(p, "M.46 -.48V-.36M.52 -.5V-.34M.58 -.48V-.36", RED, 1.8); break; }
     // low, the ray goes over it; tall, it stands in the way
     case "TALL": { ground(); const k = go; sun(p, -1.12, -0.52); ray(p, -0.98, k > 0.75 ? -0.12 : 1.3, -0.52); if (k > 0.75) { c.fillStyle = "rgba(42,26,18,.32)"; c.fillRect(0.3, -0.64, 1.0, 0.24); }
       at(p, 0.08, 0, () => scarab(p, 0, 0, k), 1, 1 + k * 0.3); break; }

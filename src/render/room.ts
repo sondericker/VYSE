@@ -1,7 +1,7 @@
 // Draws one chamber: hex stone, darkness, the sentences of light, the things on the floor and the small life of the place.
 import { RULES } from "../core/rules";
 import { type Dir, ROW, VX, VY, hexDist, hexX, hexY, stepX, stepY } from "../core/hex";
-import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, bodyTall, buried, clone, has, isFlat, isPush, isRooted, isTall, isWayOut, leader, step, tileAt } from "../core/sim";
+import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, bodyTall, buried, clone, has, isFlat, isPush, isRooted, isStopped, isTall, isWayOut, leader, step, tileAt } from "../core/sim";
 import { SUN } from "./deeper";
 import { Color, NOUN_KIND, Q, Sign, TAKES_SIGN, isSign } from "../core/words";
 import { save } from "../save";
@@ -545,12 +545,6 @@ export class RoomView {
       } else if (e.t === "win") {
         this.winAt = now; this.winX = e.x; this.winY = e.y;
         this.burst(e.x, e.y, 80, "rgba(255,222,140,0.95)", 3, { glow: true, life: 1.4, size: 0.05 });
-        // a barred stair that came to him: its plaque tips off, with a puff of old dust and a few flakes of ochre
-        if (this.s.ents.some((b: Ent) => b.kind === "stair" && !b.dead && b.x === e.x && b.y === e.y && has(b, Q.STOP))) {
-          this.burst(e.x, e.y, 16, "rgba(170,70,46,0.9)", 2.0, { grav: 6, up: 1.2, size: 0.035, life: 0.9 });
-          this.burst(e.x, e.y, 18, "rgba(214,190,140,0.45)", 0.8, { life: 1.1, size: 0.08, up: 0.3 });
-          this.shake = 1;
-        }
       }
     }
   }
@@ -707,8 +701,7 @@ export class RoomView {
     const look = (e: Ent, v: Vis): Look => {
       const d = Math.hypot(hexX(e.x, e.y) - v.x, hexY(e.y) - v.y);
       const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y && !isFlat(o));
-      const broke = e.kind === "stair" && this.winAt >= 0 && e.x === this.winX && e.y === this.winY ? now - this.winAt : undefined;
-      const L: Look = { t: now, alpha: v.alpha, lit: lit.get(e.id), blank: this.blank, open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held, broke, ...this.ambient.look(s, e, now) };
+      const L: Look = { t: now, alpha: v.alpha, lit: lit.get(e.id), blank: this.blank, open: v.open, moving: d > 0.01 && d < 1 ? 1 - d : 0, held, ...this.ambient.look(s, e, now) };
       // the deeper world: what it has just done, and what the light and the cold are doing to it
       const a = this.acts.get(e.id); if (a && now - a.at < 3) { L.act = a.act; L.since = now - a.at; }
       if (e.kind === "crystal") L.reads = this.wordAt.has(e.id);
@@ -1105,7 +1098,7 @@ export class RoomView {
       if (e.dead || e.sealed) continue;
       const v = this.vis.get(e.id)!, x = o + (v.x + 0.5) * LM, y = o + (v.y + HEX_H / 2) * LM;
       if (has(e, Q.GLOW) || e.kind === "barque") glow(x, y, LM * 2.4, [255, 206, 112], 0.85);
-      else if (e.kind === "torch") glow(x, y, LM * 2, BEAM_RGB[e.color ?? "white"], 0.5);
+      else if (e.kind === "torch") glow(x, y, LM * 1.9, BEAM_RGB[e.color ?? "white"], 0.42);
       else if (e.kind === "shaft") glow(x, y, LM * 2.4, SUN, 0.6);
       else if (has(e, Q.HOT)) glow(x, y, LM * 1.6, [255, 130, 50], 0.45);
       else if (e.kind === "stair" && isWayOut(e)) glow(x, y, LM * 1.7, [255, 215, 120], 0.45);
@@ -1153,14 +1146,15 @@ export class RoomView {
       // how far the shade runs before a wall: up to two and a half hexes
       let n = 0, x = q.x, y = q.y;
       while (n < 3) { const nx = stepX(x, y, q.din), ny = stepY(y, q.din); const t = tileAt(s, nx, ny); if (t === WALL || t === VOID) break; x = nx; y = ny; n++; }
-      const len = Math.min(2.5, n + 0.45) * T; if (len < T * 0.5) continue;
+      // a stair lies open in the floor: its shade starts at its far edge, and leaves the steps to be seen
+      const from = e.kind === "stair" ? T * 0.49 : 0, len = Math.min(2.5, n + 0.45) * T; if (len < T * 0.5 + from) continue;
       const v = this.vis.get(e.id), cx = this.ox + ((v?.x ?? hexX(q.x, q.y)) + 0.5) * T, cy = this.oy + ((v?.y ?? hexY(q.y)) + HEX_H / 2) * T;
       const dx = VX[q.din], dy = VY[q.din], px = -dy, py = dx, w0 = T * 0.34, w1 = T * 0.5;
       const g = c.createLinearGradient(cx, cy, cx + dx * len, cy + dy * len);
       g.addColorStop(0, `rgba(10,6,2,${0.72 * kindle})`); g.addColorStop(0.6, `rgba(10,6,2,${0.36 * kindle})`); g.addColorStop(1, "rgba(12,7,3,0)");
       c.save(); c.fillStyle = g; c.beginPath();
-      c.moveTo(cx + px * w0, cy + py * w0); c.lineTo(cx + dx * len + px * w1, cy + dy * len + py * w1);
-      c.lineTo(cx + dx * len - px * w1, cy + dy * len - py * w1); c.lineTo(cx - px * w0, cy - py * w0); c.closePath(); c.fill();
+      c.moveTo(cx + dx * from + px * w0, cy + dy * from + py * w0); c.lineTo(cx + dx * len + px * w1, cy + dy * len + py * w1);
+      c.lineTo(cx + dx * len - px * w1, cy + dy * len - py * w1); c.lineTo(cx + dx * from - px * w0, cy + dy * from - py * w0); c.closePath(); c.fill();
       // and the light splashes on the face it hits
       const col = q.half === "fire" ? [255, 150, 60] as RGB : this.sunny(q) ? SUN : q.half === "plain" ? [255, 236, 190] as RGB : BEAM_RGB[q.color];
       const fx = cx - dx * T * 0.28, fy = cy - dy * T * 0.28, r = T * (0.3 + 0.03 * Math.sin(now * 9 + q.src));
@@ -1257,7 +1251,7 @@ export class RoomView {
         c.globalCompositeOperation = "source-over"; c.strokeStyle = rgba(col, 0.2 * a * Math.min(1, (this.alien - 0.6) * 8)); c.lineWidth = T * band * 0.85; path(); c.stroke();
         c.globalCompositeOperation = "lighter";
       }
-      const g = plain || fire ? 1 : gain(q.color);
+      const g = plain ? 0.82 : fire ? 1 : gain(q.color);   // (a lamp's plain light, a little softer)
       c.strokeStyle = rgba(col, 0.1 * a * g); c.lineWidth = T * (band + 0.2); path(); c.stroke();
       c.strokeStyle = rgba(col, (tip ? 0.24 : 0.2) * a * g); c.lineWidth = T * band; path(); c.stroke();
       if (seeks) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = (q.half === "base" ? 1 : -1) * now * T * 0.2; }
@@ -1361,9 +1355,9 @@ export class RoomView {
   /** The core line, in its colour's own texture, so that no two verbs need telling apart by hue. */
   private texture(c: C, q: Seg, p: number[], col: RGB, a: number, now: number, w: number, path: () => void) {
     const T = this.T, on = q.formed;
-    c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 50)) as RGB, (q.color === "green" ? 0.72 : 0.95) * a); c.lineWidth = T * w;
+    c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 50)) as RGB, (q.color === "green" ? 0.72 : q.half === "plain" ? 0.82 : 0.95) * a); c.lineWidth = T * w;
     const along = (step: number, f: (x: number, y: number, ux: number, uy: number) => void) => { for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; for (let d = step / 2; d < L; d += step) f(ax + ux * d, ay + uy * d, ux, uy); } };
-    if (!on || q.half === "plain" || q.color === "red" || q.color === "fire" || q.color === "clear") { path(); c.stroke(); if (on) { c.strokeStyle = `rgba(255,255,255,${0.7 * a})`; c.lineWidth = Math.max(1, T * w * 0.3); path(); c.stroke(); } return; }
+    if (!on || q.half === "plain" || q.color === "red" || q.color === "fire" || q.color === "clear") { path(); c.stroke(); if (on) { c.strokeStyle = `rgba(255,255,255,${(q.half === "plain" ? 0.5 : 0.7) * a})`; c.lineWidth = Math.max(1, T * w * 0.3); path(); c.stroke(); } return; }
     if (q.color === "green") along(T * 0.125, (x, y) => { c.beginPath(); c.arc(x, y, T * w * 0.75, 0, TAU); c.fill(); });
     else if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "base" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
     else if (q.color === "magenta") { c.lineWidth = T * w * 1.7; path(); c.stroke(); c.globalCompositeOperation = "source-over"; c.strokeStyle = "rgba(40,6,34,0.85)"; c.lineWidth = T * w * 0.75; path(); c.stroke(); c.globalCompositeOperation = "lighter"; }
@@ -1424,8 +1418,8 @@ export class RoomView {
     for (const g of this.s.segs) if (!this.s.ents.some((e) => e.id === g.src && e.sealed) && Math.abs(this.cx(g.x, g.y) - x) < w / 2 && Math.abs(this.cy(g.y) - y) < h / 2) sum += 0.5;
     return sum;
   }
-  /** What is I and fixed where it is tries to go too: it strains that way, and stays. */
-  strain(dir: Dir) { for (const e of this.s.ents) if (!e.dead && !e.sealed && has(e, Q.I) && isRooted(e)) { const v = this.vis.get(e.id); if (v && v.bump < 0.2) { v.bump = 0.75; v.bdir = dir; } } }
+  /** What is I and fixed where it is, or told to STOP, tries to go too: it strains that way, and stays. */
+  strain(dir: Dir) { for (const e of this.s.ents) if (!e.dead && !e.sealed && has(e, Q.I) && (isRooted(e) || isStopped(e))) { const v = this.vis.get(e.id); if (v && v.bump < 0.2) { v.bump = 0.75; v.bdir = dir; } } }
   /** Where he went out, on the screen. */
   get wonAt(): [number, number] { return [this.cx(this.winX, this.winY), this.cy(this.winY)]; }
 

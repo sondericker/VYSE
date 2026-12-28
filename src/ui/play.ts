@@ -5,7 +5,7 @@ import { LevelDef, buildState } from "../core/level";
 import { DIR_OF, Dir, stepX, stepY } from "../core/hex";
 import { Input, State, clone, has, isFlat, isRooted, stateKey, step, tileAt } from "../core/sim";
 import { Color, Q, isSign } from "../core/words";
-import { TIERS, Tier, tierOf, floorNo } from "../levels";
+import { TIERS, Tier, tierOf, doorNo, floorNo } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
 import { FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
@@ -276,8 +276,6 @@ export class PlayScene implements Scene {
     if (this.doorKey() !== doors) audio.sfx("door");
     if (this.s.won) {
       audio.sfx("win"); this.wonAt = app.now; this.finish();
-      // a barred stair that came to him: its beams snap
-      if (this.s.ents.some((b) => b.kind === "stair" && !b.dead && has(b, Q.STOP) && this.s.ents.some((v) => v !== b && !v.dead && has(v, Q.I) && v.x === b.x && v.y === b.y))) audio.sfx("smash");
     }
   }
 
@@ -500,12 +498,14 @@ export class PlayScene implements Scene {
     if (this.enteredAt < 0) this.enteredAt = now;
     if (this.hintAt < 0 && (this.resets >= 2 || this.effort >= 60 || now - this.enteredAt > 240)) this.hintAt = now;
     const hinted = !!this.def.hint && (save.hints || this.advised) && this.hintAt >= 0;
+    // the number over its door on the map; a room on trial in the designer has none
+    const at = this.trial ? -1 : this.tier.rooms.findIndex((r) => r.id === this.def.id), room = at < 0 ? [] : [upper(t("Chamber {n}", { n: doorNo(at) }))];
     if (side) {
-      // the column: the floor in two small lines, the name in gold over as many lines as it needs, an ornament, the hint
+      // the column: the floor and the room's number in small lines, the name in gold over as many lines as it needs, an ornament, the hint
       const cx = sf.l + side / 2, max = side - u * 56;
       let y = sf.t + u * 120;
       c.font = `600 ${u * 12}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.85);
-      for (const line of [upper(t("Floor {n}", { n: floorNo(this.tier.n) })), upper(t(this.tier.name))]) { spaced(c, line, cx, y, u * 3.5 * fit(c, line, max, u * 3.5)); y += u * 22; }
+      for (const line of [upper(t("Floor {n}", { n: floorNo(this.tier.n) })), upper(t(this.tier.name)), ...room]) { spaced(c, line, cx, y, u * 3.5 * fit(c, line, max, u * 3.5)); y += u * 22; }
       y += u * 26;
       const size = u * 30, tsp = u * 5;
       c.font = `600 ${size}px ${FONT_DISPLAY}`;
@@ -527,7 +527,7 @@ export class PlayScene implements Scene {
     } else {
       c.font = `600 ${u * 12}px ${FONT_DISPLAY}`;
       c.fillStyle = rgba("#7fd9cc", 0.85);
-      const where = upper(t("Floor {n}", { n: floorNo(this.tier.n) })) + "  ·  " + upper(t(this.tier.name));
+      const where = upper(t("Floor {n}", { n: floorNo(this.tier.n) })) + "  ·  " + [upper(t(this.tier.name)), ...room].join("  ·  ");
       spaced(c, where, w / 2, u * 30 + drop, u * 3.5 * fit(c, where, w - u * 40, u * 3.5));
       c.font = `600 ${u * (narrow ? 23 : 32)}px ${FONT_DISPLAY}`;
       c.fillStyle = GOLD; c.shadowColor = rgba(GOLD, 0.5); c.shadowBlur = u * 16;

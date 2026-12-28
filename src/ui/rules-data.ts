@@ -50,14 +50,16 @@ export const SENTENCES: RuleRow[][] = [
   [
     { id: "s:IS", icons: ["T:ROCK","C:red","T:PUSH"], color: "red", say: ["ROCK","IS","PUSH"], note: tk("Walk into the rock and it slides one hex. Without PUSH it will not budge."), rooms: ["1-2","1-n1","1-3","1-6","1-8","2-1","2-2","2-3","3-1","3-2","3-3","3-4","3-7","3-9","4-1","4-2","4-4","4-5","4-6","4-n1","4-8","4-9","5-3","5-4","6-n2","5-7","5-8","5-9","6-4","6-n5","6-6","7-1","7-2","9-3"] },
     { id: "s:IS", icons: ["T:STAIR","C:red","T:OPEN"], color: "red", say: ["STAIR","IS","OPEN"], note: tk("A chained stair opens while the light says so, and is the way out. Cut the beam and the chain is back."), rooms: ["1-n1","1-6","1-7","2-1","4-6","4-7","4-8","5-1","5-3","5-8","6-3","6-n3","6-5","6-n5","6-n1","7-1","7-3","7-n1","7-n10","7-n2","7-n5","7-n4","9-3","9-6","9-n1","9-n4"] },
-    { id: "s:IS", icons: ["T:DOOR","C:red","T:SHUT"], color: "red", say: ["DOOR","IS","SHUT"], note: tk("The door closes and nothing gets through, not me, not light. Cut the beam and it opens. It cannot close on someone standing in it."), rooms: ["2-2","2-7","3-4","3-5","4-2","4-4","4-9","6-n4","7-n5","7-n4","8-1"] },
+    { id: "s:IS", icons: ["T:DOOR","C:red","T:CLOSED"], color: "red", say: ["DOOR","IS","CLOSED"], note: tk("The door closes and nothing gets through, not me, not light. Cut the beam and it opens. It cannot close on someone standing in it."), rooms: ["2-2","2-7","3-4","3-5","4-2","4-4","4-9","6-n4","7-n5","7-n4","8-1"] },
+    { id: "s:IS", icons: ["T:STAIR","C:red","T:CLOSED"], color: "red", say: ["STAIR","IS","CLOSED"], note: tk("The chain hangs across the stair, and it is no way out. Cut the beam and the chain is gone."), rooms: ["1-3","1-n2","1-6","2-7","3-7","9-n4"] },
+    { id: "s:IS", icons: ["vyse","C:red","T:STOP"], color: "red", say: ["VYSE","IS","STOP"], note: tk("I cannot move, whatever I try, until the light is off me. The same goes for anything else that is told to STOP."), rooms: ["1-n3"] },
     { id: "s:IS", icons: ["scarab","C:red","T:TALL"], color: "red", say: ["SCARAB","IS","TALL"], note: tk("The beetle stands tall: it stops light and cannot pass under bars."), rooms: ["2-5","2-6"] },
     { id: "s:IS", icons: ["vyse","C:red","T:FLOAT"], color: "red", say: ["VYSE","IS","FLOAT"], note: tk("I float. I walk out on the water and nothing eats me."), rooms: ["4-1","4-2","5-4","7-4","7-n1","7-5","7-6"] },
     { id: "s:IS", icons: ["T:STATUE","C:red","T:WALK"], color: "red", say: ["STATUE","IS","WALK"], note: tk("The statue walks by itself, one hex each step, and turns round when it meets a wall."), rooms: ["4-3","4-8","4-9","7-n10","9-1"] },
   ],
   [
     { id: "s:IS NOT", icons: ["T:WATER","C:green","T:DEVOURS"], color: "green", say: ["WATER","IS NOT","DEVOURS"], note: tk("Green on the river: the crocodile is gone and the water is shallow. I wade straight through."), rooms: ["6-n3","7-3","7-n2","7-n4"] },
-    { id: "s:IS NOT", icons: ["door-shut","C:green","T:SHUT"], color: "green", say: ["DOOR","IS NOT","SHUT"], note: tk("The door stands open, even though the carving says SHUT. Green wins."), rooms: ["3-4","3-5","6-n4"] },
+    { id: "s:IS NOT", icons: ["door-shut","C:green","T:CLOSED"], color: "green", say: ["DOOR","IS NOT","CLOSED"], note: tk("The door stands open, even though the carving says CLOSED. Green wins."), rooms: ["3-4","3-5","6-n4"] },
     { id: "s:IS NOT", icons: ["vyse","C:green","T:I"], color: "green", say: ["VYSE","IS NOT","I"], note: tk("I am not me any more. VYSE stands like a statue and something else must do the walking."), rooms: ["3-6","6-6","7-6"] },
     { id: "s:IS NOT", icons: ["rock","C:green","T:I"], color: "green", say: ["ROCK","IS NOT","I"], note: tk("Green takes I from the rock, even though the carving says it."), rooms: ["3-6","3-8","4-6"] },
     { id: "s:IS NOT", icons: ["T:STAIR","C:green","T:OPEN"], color: "green", say: ["STAIR","IS NOT","OPEN"], note: tk("Green puts the chain across the stair. Climb it and nothing happens."), rooms: ["3-4","9-2","9-n1","9-5"] },
@@ -92,7 +94,7 @@ export const SENTENCES: RuleRow[][] = [
 /** One slot for each kind of clash; the first candidate seen is shown. */
 export const CLASHES: RuleRow[][] = [
   [
-    { id: "c:0", icons: ["T:DOOR","C:red","T:SHUT","+","C:green","T:SHUT","=","door-open"], note: tk("The stone says SHUT, the green light says NOT. Green is read after: the door stands open. Cut the green and it shuts again."), rooms: ["3-4","6-n4"] },
+    { id: "c:0", icons: ["T:DOOR","C:red","T:CLOSED","+","C:green","T:CLOSED","=","door-open"], note: tk("The stone says CLOSED, the green light says NOT. Green is read after: the door stands open. Cut the green and it shuts again."), rooms: ["3-4","6-n4"] },
     { id: "c:0", icons: ["stair-open","+","C:green","T:OPEN","=","stair"], note: tk("Green beats nature too: an open stair is chained until the green beam is broken."), rooms: ["3-4"] },
     { id: "c:0", icons: ["T:WATER","C:red","T:DEVOURS","+","C:green","T:DEVOURS","=","water"], note: tk("Green on the river beats the carving: the crocodile is gone and the water is safe to wade."), rooms: ["6-n3","7-3","7-n2","7-n4"] },
     { id: "c:0", icons: ["T:STONE","C:red","T:STOP","+","C:green","T:STOP","=","stone"], note: tk("Green beats the carving, and a casing stone without STOP cracks away."), rooms: ["F-1"] },
@@ -108,7 +110,7 @@ export const CLASHES: RuleRow[][] = [
     { id: "c:3", icons: ["T:STATUE","C:green","T:PUSH","+","C:white","T:PUSH","=","statue"], note: tk("The same again: MUST beats the carved NOT, and the statue can be shoved."), rooms: ["9-4","9-5"] },
   ],
   [
-    { id: "c:4", icons: ["T:DOOR","C:red","T:SHUT","+","C:green","T:SHUT","=","door-shut"], note: tk("The green beam runs through the door itself. Open, the beam passes and says NOT SHUT… so the door shuts, blocks the beam, and opens again. Light and words never agree, so the door flips every step."), rooms: ["3-5"] },
+    { id: "c:4", icons: ["T:DOOR","C:red","T:CLOSED","+","C:green","T:CLOSED","=","door-shut"], note: tk("The green beam runs through the door itself. Open, the beam passes and says NOT CLOSED… so the door shuts, blocks the beam, and opens again. Light and words never agree, so the door flips every step."), rooms: ["3-5"] },
   ],
 ];
 /** One slot for each effect; the first candidate seen is shown. */
@@ -117,7 +119,7 @@ export const EFFECTS: RuleRow[][] = [
     { id: "e:0", icons: ["vyse","C:red-speaking"], note: tk("Stepped into the beam: the sentence is about me now."), rooms: ["1-3","1-4","1-5","1-6","1-7","1-8","2-2","2-4","2-5","2-6","3-1","3-2","3-3","3-4","3-5","3-n1","3-7","3-9","4-1","4-2","4-3","4-8","4-9","5-7","5-9","7-2","7-4","7-n1","7-5","7-6","8-4","8-6","9-1","9-4","9-5","F-1"] },
   ],
   [
-    { id: "e:1", icons: ["rock","C:red-speaking"], note: tk("A thing standing in the beam is named by it: that one thing only, not every rock."), rooms: ["1-3","1-4","1-5","1-n2","1-6","1-7","1-8","2-n1","2-2","2-4","2-5","2-6","2-7","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-6","4-n1","4-8","4-9","5-1","5-5","5-7","5-8","5-9","5-10","6-n5","7-1","7-2","7-4","7-n1","7-5","7-6","8-4","8-n2","8-6","9-1","9-4","9-5","9-6","F-1"] },
+    { id: "e:1", icons: ["rock","C:red-speaking"], note: tk("A thing standing in the beam is named by it: that one thing only, not every rock."), rooms: ["1-3","1-4","1-5","1-n2","1-6","1-7","1-n3","1-8","2-n1","2-2","2-4","2-5","2-6","2-7","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-6","4-n1","4-8","4-9","5-1","5-5","5-7","5-8","5-9","5-10","6-n5","7-1","7-2","7-4","7-n1","7-5","7-6","8-4","8-n2","8-6","9-1","9-4","9-5","9-6","F-1"] },
   ],
   [
     { id: "e:2", icons: ["C:red-speaking","vyse","T:PUSH"], note: tk("Something standing between the crystal and its word cuts the sentence: it says nothing."), rooms: ["1-3","1-5","1-n2","1-6","2-3","2-5","2-7","3-1","3-4","3-6","3-7","4-3","4-4","4-6","4-7","4-8","5-5","6-n1","7-3","7-n1","7-n10","7-n4","8-1","8-5","8-6","8-7","9-6","F-1"] },
@@ -135,7 +137,7 @@ export const EFFECTS: RuleRow[][] = [
     { id: "e:5", icons: ["vyse","T:ROCK"], note: tk("The word tablets shove like rocks. Move the word and the crystal reads a different word."), rooms: ["1-2","1-3","1-5","1-7","1-8","2-2","2-4","2-5","2-6","2-7","2-8","3-2","3-4","3-5","3-n1","3-7","3-9","4-2","4-3","4-4","4-9","5-5","7-3","7-4","7-5","8-2","5-n2","8-n2","8-n4","8-6","8-n5","9-1","9-n1","9-n4","9-3","9-6","F-1"] },
   ],
   [
-    { id: "e:6", icons: ["door-open","door-shut"], note: tk("Light says SHUT and the door closes, unless someone is standing in the doorway."), rooms: ["2-7","3-4","3-5","8-1"] },
+    { id: "e:6", icons: ["door-open","door-shut"], note: tk("Light says CLOSED and the door closes, unless someone is standing in the doorway."), rooms: ["2-7","3-4","3-5","8-1"] },
   ],
   [
     { id: "e:7", icons: ["plate-held","gate-open"], note: tk("Something standing on the plate holds the gate open. Step off and it shuts."), rooms: ["2-n1","2-1","2-2","2-3","2-4","2-5","2-8","3-1","3-5","3-n1","3-6","3-8","4-3","6-n2","5-n1","5-9","8-2","5-n2","8-3","8-n2","8-5","8-7","9-1","9-3","9-4"] },

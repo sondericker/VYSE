@@ -1,12 +1,12 @@
 // A stair is the way out by nature. A chained one is not, until something says it IS OPEN.
 import { beforeEach, describe, expect, it } from "vitest";
 import { LevelDef, buildState } from "../src/core/level";
-import { fromUp, speaksUp } from "../src/core/oldrule";
+import { fromShut, fromUp, roomNow, speaksUp } from "../src/core/oldrule";
 import { clone, has, isWayOut, stateKey, step } from "../src/core/sim";
 import { parseMoves, solve } from "../src/core/solver";
 import { Q } from "../src/core/words";
 import { ALL_LEVELS } from "../src/levels";
-import { draftFromUp, emptyDraft, fromDef, fromFile, parsePart, serialize, toDef, toFile } from "../src/ui/designer/model";
+import { draftFromShut, draftFromUp, emptyDraft, fromDef, fromFile, parsePart, serialize, toDef, toFile } from "../src/ui/designer/model";
 
 const LEGEND = { C: "crystal red E socket", G: "crystal green E socket", O: "tablet OPEN socket", S: "tablet STAIR socket", X: "stair chained" };
 const room = (map: string[], carved: string[] = [], legend: Record<string, string> = {}) =>
@@ -79,7 +79,7 @@ describe("the way out", () => {
     }
   });
   it("is nothing else: OPEN opens no door and makes no rock a way out", () => {
-    const s = room(["######", "#D@o.#", "######"], ["DOOR IS OPEN", "DOOR IS SHUT", "ROCK IS OPEN", "ROCK IS NOT STOP"]);
+    const s = room(["######", "#D@o.#", "######"], ["DOOR IS OPEN", "DOOR IS CLOSED", "ROCK IS OPEN", "ROCK IS NOT STOP"]);
     expect(the(s, "door").closed).toBe(true);
     the(s, "rock").x = 2; step(s, "wait");
     expect(s.won).toBe(false);
@@ -139,9 +139,36 @@ describe("rooms from before 27 December 2026", () => {
     const kept2 = fromDef(carved, 1); draftFromUp(kept2);
     expect(toDef(kept2).carved).toEqual(["VYSE IS I", "STAIR IS NOT OPEN @2,1"]);
   });
+  it("say CLOSED where they said SHUT, and of a stair where they said STOP", () => {
+    const v4: LevelDef = { ...old, map: ["######", "#@.>.#", "#.SCU#", "######"], legend: { S: "tablet DOOR", C: "crystal red E", U: "tablet SHUT socket" }, carved: ["VYSE IS I", "STAIR IS STOP", "ROCK IS STOP", "DOOR IS NOT SHUT @2,1"], mural: ["SHUT"] };
+    const now = fromShut(v4);
+    expect([now.legend?.U, now.carved, now.mural]).toEqual(["tablet CLOSED socket", ["VYSE IS I", "STAIR IS CLOSED", "ROCK IS STOP", "DOOR IS NOT CLOSED @2,1"], ["CLOSED"]]);
+    expect(now.legend?.[">"]).toBeUndefined();                          // its stair was open by nature already
+    expect(roomNow(v4)).toEqual(now); expect(roomNow(now)).toBe(now);
+    const f = { ...toFile(fromDef(now, 1)), version: 4, room: v4 };
+    expect(toDef(fromFile(f)).carved).toEqual(now.carved);
+    const kept = fromDef(v4, 1); draftFromShut(kept);
+    expect(stateKey(buildState(toDef(kept)))).toBe(stateKey(buildState(now)));
+  });
   it("write a chained stair back as it was read", () => {
     expect(serialize(parsePart("stair chained"))).toBe("stair chained");
     expect(emptyDraft(0, 7, 7).carved).toEqual(["VYSE IS I"]);
+  });
+});
+
+describe("STOP and CLOSED", () => {
+  const room = (map: string[], carved: string[], legend = {}) => clone(buildState({ id: "t", name: "t", map, legend, carved: ["VYSE IS I", ...carved] } as LevelDef));
+  it("what is told to STOP cannot move, by key, by push or by itself", () => {
+    const s = room(["######", "#@...#", "#.>..#", "######"], ["VYSE IS STOP", "STAIR IS I"]); step(s, 0);
+    expect([the(s, "vyse").x, the(s, "stair").x]).toEqual([1, 3]);
+    const p = room(["######", "#@o..#", "######"], ["ROCK IS PUSH", "ROCK IS STOP"]); step(p, 0);
+    expect([the(p, "vyse").x, the(p, "rock").x]).toEqual([1, 2]);
+    const w = room(["######", "#k...#", "#@...#", "######"], ["STATUE IS WALK", "STATUE IS STOP"], { k: "statue E" }); step(w, "wait");
+    expect(the(w, "statue").x).toBe(1);
+  });
+  it("a stair that is CLOSED is no way out, and one that is only STOP is", () => {
+    const c = room(["#####", "#@>.#", "#####"], ["STAIR IS CLOSED", "STAIR IS OPEN"]); step(c, 0); expect(c.won).toBeFalsy();
+    const o = room(["#####", "#@>.#", "#####"], ["STAIR IS STOP"]); step(o, 0); expect(o.won).toBe(true);
   });
 });
 
@@ -176,6 +203,12 @@ describe("saves from before", () => {
     expect([tierOpen(1, m.save.solved), tierOpen(2, m.save.solved), "3-1" in m.save.solved]).toEqual([true, true, false]);
     const kept = Object.keys(m.save.solved).length; m.loadSave();
     expect(Object.keys(m.save.solved).length).toBe(kept);
+  });
+  it("know CLOSED by its old name SHUT, and keep the rooms that only changed words", async () => {
+    const m = await import("../src/save");
+    put({ solved: { "1-3": 30, "1-n2": 20, "2-7": 31, "1-8": 40 }, seen: ["I", "SHUT"], used: ["SHUT"], names: { SHUT: "Bolt", I: "Me" }, marks: { "1-3": "v2:m89wpn", "1-n2": "v2:18mzmpb", "2-7": "v2:wczns7", "1-8": "v2:1gq87pa" } });
+    m.loadSave();
+    expect([Object.keys(m.save.solved), m.save.seen, m.save.used, m.save.names]).toEqual([["1-3", "1-n2", "2-7"], ["I", "CLOSED"], ["CLOSED"], { I: "Me" }]);
   });
   it("do not know the sign OPEN before it has been met", async () => {
     const m = await import("../src/save");

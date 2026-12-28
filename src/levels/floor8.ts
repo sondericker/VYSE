@@ -146,8 +146,8 @@ export const FLOOR8: LevelDef[] = [
     newRules: ["sun", "cinder", "glass"],
     lawSlot: true,
     hint: "Only the beetle will touch it.",
-    discovery: "The coal is too hot for your hands, and only the scarab will roll it, straight at the sun and past the sand that hides STAIR IS STOP. A stone pushed into a coal moves it, and a coal that drops into water goes out as a cinder you can carry. So set the stone beside the lane as you let the scarab go, run round behind it, and shove it in behind the coal the turn the coal has passed the brazier and lit it: the coal tips into the pool and the stone stops the scarab. Roll the cinder round to the brazier, where it catches again and fuses the sand over STAIR IS OPEN.",
-    carved: ["VYSE IS I", "STAIR IS OPEN @4,6", "STAIR IS STOP @10,2"],
+    discovery: "The coal is too hot for your hands, and only the scarab will roll it, straight at the sun and past the sand that hides STAIR IS CLOSED. A stone pushed into a coal moves it, and a coal that drops into water goes out as a cinder you can carry. So set the stone beside the lane as you let the scarab go, run round behind it, and shove it in behind the coal the turn the coal has passed the brazier and lit it: the coal tips into the pool and the stone stops the scarab. Roll the cinder round to the brazier, where it catches again and fuses the sand over STAIR IS OPEN.",
+    carved: ["VYSE IS I", "STAIR IS OPEN @4,6", "STAIR IS CLOSED @10,2"],
     map: [
       " #############",
       "#............#",

@@ -23,7 +23,7 @@ import { isUpdated, updateRoom } from "../../localrooms";
 import { Host, closeSheet, downloadText, openAbout, openChoice, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPopulate, openPrompt, PopulateChoice, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
 import { drawPiece, drawTile, iconOf } from "./icons";
 import {
-  Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, draftFromUp, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
+  Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, draftFromShut, draftFromUp, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
   parseRooms, problems, resize, roomOf, toDef, toFile, toTS, tryBuild,
 } from "./model";
 import { Entry, FieldId, GROUPS, PALETTE, colorsFor, fieldsFor, kindLabel } from "./palette";
@@ -31,14 +31,14 @@ import type { PopulateSays } from "./populate.worker";
 import type { SolveSays } from "./solve.worker";
 import { PadBtn, PadReader, padName } from "./pad";
 
-import { fromUp, speaksUp } from "../../core/oldrule";
+import { roomNow } from "../../core/oldrule";
 import { IDS, renumber } from "../../ids";
 
-/** A room pasted as text carries no date: one that speaks of UP is from before stairs were open by nature. */
-const pasted = (d: LevelDef) => (speaksUp(d) ? fromUp(d) : d);
+/** A room pasted as text carries no date: it is put into the words of now by the words it uses. */
+const pasted = roomNow;
 const STORE = "vyse.designer.v1";
 interface Saved { d: Draft; at: number; file?: string | null }
-interface Store { drafts: Record<string, Saved>; last?: string; ids?: number; open?: boolean }
+interface Store { drafts: Record<string, Saved>; last?: string; ids?: number; open?: boolean; closed?: boolean }
 const loadStore = (): Store => {
   try {
     const s: Store = { drafts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") };
@@ -47,10 +47,12 @@ const loadStore = (): Store => {
     if (from < IDS) for (const v of Object.values(s.drafts)) { v.d.id = renumber(v.d.id, from); if (v.d.origin) v.d.origin = renumber(v.d.origin, from); }
     // and those from when a stair had to be told it was UP take the words of now
     if (!s.open) { for (const v of Object.values(s.drafts)) draftFromUp(v.d); s.open = true; }
+    // and from when CLOSED was SHUT
+    if (!s.closed) { for (const v of Object.values(s.drafts)) draftFromShut(v.d); s.closed = true; }
     return s;
   } catch { return { drafts: {} }; }
 };
-const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify({ ...s, ids: IDS, open: true })); } catch { /* full or private: drafts live only in memory */ } };
+const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify({ ...s, ids: IDS, open: true, closed: true })); } catch { /* full or private: drafts live only in memory */ } };
 
 interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string>; saveAs?(name: string, text: string): Promise<string | null>; openAny?(): Promise<{ path: string; text: string } | null>; opened?(): Promise<{ path: string; text: string } | null>; onOpen?(fn: (f: { path: string; text: string }) => void): void }
 const roomsApi = (): RoomsApi | null => (window as any).vyse?.rooms ?? null;

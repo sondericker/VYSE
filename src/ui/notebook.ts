@@ -45,9 +45,9 @@ const usedSign = (s: string) => devNotebook() || save.used.includes(s);
 const READING: Record<Sign, string> = {
   I: tk("A seated man. Myself, I had supposed; yet it sits quite as well upon a beetle. Whoever wears it goes where I would go."),
   PUSH: tk("A hand. What it touches will be shoved, and no complaint from the masonry."),
-  STOP: tk("A walled enclosure. Solid; one does not argue with it."),
+  STOP: tk("A raised hand. What is told to stop stays where it is, whoever pushes. I have been told it myself, and could not lift a boot."),
   OPEN: tk("A chain, parted in the middle. Where it is said, the stair drops its own, and up I go."),
-  SHUT: tk("A door bolt. Say it and the door stands there. Unsay it, and one doubts there ever was a door."),
+  CLOSED: tk("A chain, hung across the way. Say it of a stair and there it hangs. Say it of a door and the door is shut. Unsay it, and one may pass."),
   TALL: tk("An obelisk. The thing is no larger to look at, and yet the light can no longer step over it."),
   CLEAR: tk("An empty window. Weighty as ever to the hand, and nothing at all to the light."),
   FLOAT: tk("A boat. I have watched a granite block ride the river like a duck. I shall not be believed."),

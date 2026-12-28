@@ -269,7 +269,7 @@ export const BEHAVIOR: Record<string, Behavior> = {
   door: {
     what: "Low and open by itself. Shut, it is solid and tall: it blocks walking and light.",
     does: "Nothing.",
-    reacts: "It is shut only while a sentence says DOOR IS SHUT (carved or in light). It never shuts on something standing in it.",
+    reacts: "It is shut only while a sentence says DOOR IS CLOSED (carved or in light). It never shuts on something standing in it.",
     tips: "A door with no sentence on it stands open.",
   },
   portal: {
@@ -346,7 +346,7 @@ export const BEHAVIOR: Record<string, Behavior> = {
     what: "A word in stone: tall, solid, pushable by hand unless socketed. It always blocks light.",
     does: "Nothing by itself.",
     reacts: "A crystal's tip reads a noun tablet as its subject; a crystal's base reads a sign tablet (IS, IS NOT, PULSES, MUST) or a noun tablet (BECOMES, GIVES, TAKES). A sign tablet at the tip is not read.",
-    tips: "A tablet told STOP by a sentence can no longer be pushed, unless it is also told PUSH.",
+    tips: "A tablet told STOP by a sentence can no longer be pushed.",
   },
 
   // ---------------------------------------------------------------- the field nouns
@@ -364,9 +364,9 @@ export const BEHAVIOR: Record<string, Behavior> = {
   // ---------------------------------------------------------------- the signs
   "tablet:I": { what: "The sign I.", does: "Whatever is I moves with the keys.", reacts: "Things that cannot move stay put: socketed things, gates, doors, eyes and the apex." },
   "tablet:PUSH": { what: "The sign PUSH.", does: "Lets a thing be pushed.", reacts: "A socket still holds it fast. Hot things cannot be pushed by hand. A pivot mirror that is PUSH slides instead of turning." },
-  "tablet:STOP": { what: "The sign STOP.", does: "Makes a thing solid: it cannot be walked into.", reacts: "A thing that is pushable by nature (a tablet, crystal, crate, ice, sand) and is told STOP can no longer be pushed, unless it is also told PUSH. A stone without STOP cracks away." },
-  "tablet:OPEN": { what: "The sign OPEN.", does: "Takes the chain off a stair, or opens the Apex, for as long as the sentence holds.", reacts: "Said of anything else it does nothing: a door opens when nothing says it is SHUT." },
-  "tablet:SHUT": { what: "The sign SHUT.", does: "A shut thing is solid and blocks light.", reacts: "Nothing shuts on something standing in it. Not just doors: ROCK IS SHUT works too." },
+  "tablet:STOP": { what: "The sign STOP.", does: "Whatever a sentence tells to STOP cannot move: not by the keys if it is I, not by walking, not by a push. It is solid too, but a stair can still be stepped onto.", reacts: "VYSE IS STOP freezes him until the sentence ends. A stone without STOP cracks away." },
+  "tablet:OPEN": { what: "The sign OPEN.", does: "Takes the chain off a stair, or opens the Apex, for as long as the sentence holds.", reacts: "CLOSED beats it. Said of anything else it does nothing: a door opens when nothing says it is CLOSED." },
+  "tablet:CLOSED": { what: "The sign CLOSED.", does: "Puts the chain across a stair, so that it is no way out, and shuts a door. Anything else that is CLOSED is solid and blocks light.", reacts: "A door never shuts on something standing in it. A chained stair can still be walked over." },
   "tablet:TALL": { what: "The sign TALL.", does: "A tall thing blocks light and cannot cross grilles or lintels.", reacts: "A thing that becomes tall on a grille smashes it." },
   "tablet:CLEAR": { what: "The sign CLEAR.", does: "Light passes through a clear thing.", reacts: "It is still tall to grilles. Tablets always block light." },
   "tablet:FLOAT": { what: "The sign FLOAT.", does: "A floating thing rides devouring water instead of being swallowed.", reacts: "A hot thing that floats does not boil the water. Crocodiles do not eat it." },

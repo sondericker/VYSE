@@ -14,15 +14,15 @@ export const VERB: Record<string, string> = {
 export const TAKES_SIGN = new Set<Color>(["red", "green", "yellow", "white"]);
 
 export const Q = {
-  I: 1, PUSH: 2, STOP: 4, OPEN: 8, SHUT: 16, TALL: 32, CLEAR: 64, FLOAT: 128, DEVOURS: 256,
+  I: 1, PUSH: 2, STOP: 4, OPEN: 8, CLOSED: 16, TALL: 32, CLEAR: 64, FLOAT: 128, DEVOURS: 256,
   WALK: 512, HOT: 1024, DEADLY: 2048, GLOW: 4096, COLD: 8192, ECHO: 16384, TURN: 32768, UNTURN: 65536,
 } as const;
 export type Sign = keyof typeof Q;
 export const SIGNS = Object.keys(Q) as Sign[];
 
-/** The hieroglyph of each sign (simplified Gardiner). OPEN (a parted chain) and the ship's own signs have none: they are drawn. */
+/** The hieroglyph of each sign (simplified Gardiner). OPEN (a parted chain), CLOSED (a whole one) and the ship's own signs have none: they are drawn. */
 export const GLYPH: Partial<Record<Sign, string>> = {
-  I: "\u{13000}", PUSH: "\u{130a7}", STOP: "\u{13285}", SHUT: "\u{13283}", TALL: "\u{13276}",
+  I: "\u{13000}", PUSH: "\u{130a7}", STOP: "\u{13285}", TALL: "\u{13276}",
   FLOAT: "\u{1329b}", DEVOURS: "\u{1318a}", WALK: "\u{130bb}", HOT: "\u{132ae}",
   DEADLY: "\u{13197}", GLOW: "\u{131f3}",
 };

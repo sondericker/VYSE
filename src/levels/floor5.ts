@@ -7,8 +7,8 @@ export const FLOOR5: LevelDef[] = [
   {
     id: "6-n4", name: "The Dyer", type: "lesson", first: true,
     hint: "Ask it again in another light.",
-    discovery: "A clear crystal has no colour of its own: it speaks in the colour of the lamp that wakes it. Under the red lamp it says DOOR IS SHUT, which the carving under the room says anyway, so taking the red light away opens nothing. The same crystal under the green lamp says DOOR IS NOT SHUT. The red lamp stands against the grille, in the only row that reaches the crystal, and shades any lamp behind it: bring the green one into the row and push the red one out of it.",
-    carved: ["VYSE IS I", "TORCH IS PUSH", "DOOR IS SHUT"],
+    discovery: "A clear crystal has no colour of its own: it speaks in the colour of the lamp that wakes it. Under the red lamp it says DOOR IS CLOSED, which the carving under the room says anyway, so taking the red light away opens nothing. The same crystal under the green lamp says DOOR IS NOT CLOSED. The red lamp stands against the grille, in the only row that reaches the crystal, and shades any lamp behind it: bring the green one into the row and push the red one out of it.",
+    carved: ["VYSE IS I", "TORCH IS PUSH", "DOOR IS CLOSED"],
     map: [
       " ###########    ",
       "#.........###   ",
@@ -27,7 +27,7 @@ export const FLOOR5: LevelDef[] = [
       N: "torch E green",
       C: "crystal clear NE socket",
       O: "tablet DOOR socket",
-      S: "tablet SHUT socket",
+      S: "tablet CLOSED socket",
     },
   },
   {

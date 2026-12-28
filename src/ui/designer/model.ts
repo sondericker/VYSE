@@ -3,7 +3,7 @@
 import { renumber } from "../../ids";
 import { LevelDef, buildState, parseCarving } from "../../core/level";
 import { DIR_NAMES, DIR_OF } from "../../core/hex";
-import { fromUp, wordNow } from "../../core/oldrule";
+import { barNow, fromShut, fromUp, wordNow } from "../../core/oldrule";
 import { State, has, isTall, isFlat } from "../../core/sim";
 import { Q, isNoun, isSign } from "../../core/words";
 
@@ -482,7 +482,7 @@ export function tryBuild(d: Draft): { s: State | null; def: LevelDef; error: str
 // ---------------------------------------------------------------- the puzzle file
 
 export const FILE_FORMAT = "vyse-room";
-export const FILE_VERSION = 4;   // the room-code numbering (src/ids.ts) the file is in: an older file's codes are moved over. Before 4, stairs went by UP (src/core/oldrule.ts)
+export const FILE_VERSION = 5;   // the room-code numbering (src/ids.ts) the file is in: an older file's codes are moved over. Before 4, stairs went by UP; before 5, CLOSED was SHUT (src/core/oldrule.ts)
 
 /** A room as a self-contained puzzle file (.vyse; .vyse.json before): see docs/puzzle-file-format.md. */
 export interface PuzzleFile {
@@ -514,7 +514,8 @@ export const isPuzzleFile = (v: any): v is PuzzleFile => !!v && typeof v === "ob
 /** The file's room in the codes and the words of now. */
 export function roomOf(f: PuzzleFile): LevelDef {
   const from = f.version ?? 1;
-  return from < FILE_VERSION ? fromUp({ ...f.room, id: renumber(f.room.id ?? "", from) }, f.floorLaw) : f.room;
+  if (from >= FILE_VERSION) return f.room;
+  return fromShut(from < 4 ? fromUp({ ...f.room, id: renumber(f.room.id ?? "", from) }, f.floorLaw) : f.room);
 }
 
 /** A draft kept from before stairs were open by nature: put into the words of now, in place. */
@@ -527,12 +528,18 @@ export function draftFromUp(d: Draft) {
   }
 }
 
+/** A draft kept from when the sign CLOSED was SHUT: the same. */
+export function draftFromShut(d: Draft) {
+  d.carved = d.carved.map(barNow); d.law = d.law.map(barNow); d.mural = d.mural.map((m) => (m === "SHUT" ? "CLOSED" : m));
+  for (const row of d.cells) for (const c of row) for (const p of c.items) if (p.kind === "tablet" && p.word === "SHUT") { p.word = "CLOSED"; p.raw = c.ch = undefined; }
+}
+
 export function fromFile(f: PuzzleFile): Draft {
   if (!isPuzzleFile(f)) throw new Error("not a VYSE room file");
   if (f.version > FILE_VERSION) throw new Error(`made by a newer designer (version ${f.version})`);
   const from = f.version ?? 1, old = from < FILE_VERSION;
-  const law = f.floorLaw ?? [], d = fromDef(roomOf(f), Math.max(0, Math.min(9, Math.round(+f.artPreview) || 0)), old ? law.filter((t) => t !== "STAIR IS UP").map(wordNow) : law);
-  d.origin = (old && f.source ? renumber(f.source, from) : f.source) ?? undefined;
+  const law = f.floorLaw ?? [], d = fromDef(roomOf(f), Math.max(0, Math.min(9, Math.round(+f.artPreview) || 0)), old ? law.filter((t) => t !== "STAIR IS UP").map(wordNow).map(barNow) : law);
+  d.origin = (from < 4 && f.source ? renumber(f.source, from) : f.source) ?? undefined;
   d.notes = f.notes ?? "";
   d.solve = f.solve ?? undefined;
   d.created = f.created; d.modified = f.modified;

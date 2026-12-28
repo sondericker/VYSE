@@ -85,7 +85,7 @@ export const FLOOR4: LevelDef[] = [
     id: "5-7", name: "The Vigil", type: "twist",
     hint: "A light can keep itself lit.",
     discovery: "GLOW wakes the sleeping crystals beside a thing. The only way to the door runs through the torch light, so walking up to it puts the GLOW crystal to sleep and the door shuts: something glowing must sit against that crystal to keep it awake. The rock in the beam glows by touch, but push it out of the beam and the ROCK tablet behind it names every rock: both rocks glow, one keeps the vigil, one opens the door. Free the sign too early and the rock parked by the green crystal wakes it: ROCK IS NOT PUSH.",
-    carved: ["VYSE IS I", "ROCK IS PUSH", "DOOR IS SHUT"],
+    carved: ["VYSE IS I", "ROCK IS PUSH", "DOOR IS CLOSED"],
     map: [
       " ##############",
       "#.......RXP...#",
@@ -105,7 +105,7 @@ export const FLOOR4: LevelDef[] = [
       L: "tablet GLOW socket",
       K: "tablet ROCK socket",
       S: "tablet DOOR socket",
-      U: "tablet SHUT socket",
+      U: "tablet CLOSED socket",
       R: "tablet ROCK socket",
       P: "tablet PUSH socket",
       T: "torch NW white",

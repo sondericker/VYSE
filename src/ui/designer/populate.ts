@@ -202,7 +202,7 @@ class Maker {
       [L >= 1 ? 2 : 0, () => this.weight(lock, b, at)],
       [L >= 2 ? (L === 2 ? 3 : 1) : 0, () => {
         if (this.spoken.has("DOOR")) return false;
-        at.push({ kind: "door", dir: 0 }); this.carve("DOOR IS SHUT"); need("DOOR", "green", "SHUT"); return true;
+        at.push({ kind: "door", dir: 0 }); this.carve("DOOR IS CLOSED"); need("DOOR", "green", "CLOSED"); return true;
       }],
       [L >= 2 ? 1 : 0, () => block("green", "STOP", stones)],
       [L >= 4 ? 1.5 : 0, () => block("blue", "WOOD", ["rock", "statue"])],

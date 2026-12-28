@@ -30,6 +30,7 @@ export interface Ent {
   step?: number;          // barque: where it is along the rail
   back?: boolean;         // barque: going back along an open rail
   closed?: boolean;       // gate, door: across the way now
+  told?: boolean;         // a sentence says it is STOP: it cannot move (written by applyLaw)
   chained?: boolean;      // stair: not open by nature, a chain hangs across it until something says it IS OPEN
   echo?: number[];        // ECHO: turns left for each quality
   watch?: boolean;        // eye: drawn with a pupil, it turns toward whatever is I
@@ -138,9 +139,11 @@ export function bodyTall(e: Ent): boolean {
 export function isTall(e: Ent): boolean {
   return e.kind === "tablet" || e.kind === "stair" || (bodyTall(e) && !has(e, Q.CLEAR));   // stairs rise: they always stop light, though feet walk onto them
 }
-/** Is this the way out now? A stair is, while it is OPEN: by nature, or while something says so if it is chained. So is
+/** Is this the way out now? A stair is, while it is OPEN: by nature, or while something says so if it is chained; and nothing is while something says it is CLOSED. So is
  *  the capstone, which only words can open. OPEN does nothing to anything else. */
-export const isWayOut = (e: Ent): boolean => (e.kind === "stair" || e.kind === "apex") && has(e, Q.OPEN);
+export const isWayOut = (e: Ent): boolean => (e.kind === "stair" || e.kind === "apex") && has(e, Q.OPEN) && !has(e, Q.CLOSED);
+/** Told to STOP: it stands where it is, whoever pushes it and whoever's name it bears, until the sentence ends. */
+export const isStopped = (e: Ent): boolean => !!e.told;
 /** Built in or held fast: being I does not make it walk (nor, on screen, open its eyes). */
 export const isRooted = (e: Ent) => !!e.socket || e.kind === "gate" || e.kind === "door" || e.kind === "eye" || e.kind === "apex";
 /** Whom a click sends, the W and S keys lean by and the view follows: VYSE while he is I, else the first thing that is I and can walk. Everything else that is I
@@ -150,14 +153,12 @@ export function leader(s: State): Ent | undefined {
   return all.find((e) => e.kind === "vyse") ?? all.find((e) => !isRooted(e)) ?? all[0];
 }
 export function isSolid(e: Ent): boolean {
-  return has(e, Q.STOP) || !!e.closed;
+  return (has(e, Q.STOP) && e.kind !== "stair") || !!e.closed;   // feet always find the steps of a stair
 }
 /** Loose glass can be pushed by hand, like the crystals. A mirror needs a rail or a pivot. */
 const isOptic = (e: Ent) => e.kind === "prism" || e.kind === "combiner" || e.kind === "splitter" || e.kind === "filter" || (e.kind === "mirror" && (e.rail !== undefined || !!e.pivot));
 export function isPush(e: Ent): boolean {
   if (e.socket || (!has(e, Q.PUSH) && !isOptic(e))) return false;
-  // a word told to stand still stands still, though a stone told to move does
-  if (has(e, Q.PUSH) && !(e.given & Q.PUSH) && e.given & Q.STOP) return false;
   return true;
 }
 
@@ -504,7 +505,7 @@ export const buried = (s: State, r: Carving) => !!r.at && s.ents.some((o) => !o.
 /** Read every sentence and write what each thing is. */
 function applyLaw(s: State): void {
   const even = s.turn % 2 === 0;
-  for (const e of s.ents) { e.props = natureOf(e); e.neg = 0; e.given = 0; }
+  for (const e of s.ents) { e.props = natureOf(e); e.neg = 0; e.given = 0; e.told = undefined; }
   s.shadeQ = 0;
   s.litQ = 0;
   const must: Clause[] = [], minus: Clause[] = [];
@@ -529,6 +530,8 @@ function applyLaw(s: State): void {
     if (a.noun === "LIGHT") { s.litQ! &= ~q; continue; }
     for (const e of s.ents) if (!e.dead && refHits(e, a)) { e.props &= ~q; e.given &= ~q; e.neg |= q; }
   }
+  // told to stand still, in so many words (being solid, passed on by GIVES or TAKES, does not hold anything down)
+  for (const e of s.ents) if (e.given & Q.STOP) e.told = true;
   // GIVES and TAKES pass on what things are by now
   const pass = s.sentences.filter((m) => m.formed && (m.color === "magenta" || m.color === "cyan"));
   if (pass.length) {
@@ -549,7 +552,7 @@ function applyLaw(s: State): void {
   }
   for (const e of s.ents) {
     if (e.kind === "gate") e.closed = !platesDown(s, e.word) && !held(s, e);
-    else e.closed = has(e, Q.SHUT) && !held(s, e);
+    else e.closed = e.kind !== "stair" && has(e, Q.CLOSED) && !held(s, e);   // (a stair that is CLOSED has its chain up: isWayOut)
   }
 }
 
@@ -616,7 +619,7 @@ const wet = (s: State, x: number, y: number) => s.ents.some((o) => !o.dead && o.
 
 /** Can this thing step that way? hands: it is I, so what it pushes it pushes with bare hands. */
 function canMove(s: State, e: Ent, dir: number, hands: boolean, depth = 0): boolean {
-  if (depth > 30) return false;
+  if (depth > 30 || isStopped(e)) return false;
   const to = landing(s, e.x, e.y, dir);
   if (!to) return false;
   const t = tileAt(s, to.x, to.y);
@@ -1214,6 +1217,7 @@ export function stateKey(s: State): string {
     k += e.props.toString(36);
     if (e.closed) k += "c";
     if (e.chained) k += "h";
+    if (e.told) k += "t";
     if (e.burning) k += "!";
     if (e.out) k += "x";
     if (e.bask) k += "b" + e.bask;
