@@ -142,21 +142,34 @@ export function drawFlame(c: C, x: number, y: number, r: number, t: number, seed
 
 
 // ---------------------------------------------------------------------------------------- rock
-interface RockShape { o: number[]; i: number[]; tone: string[]; lit: boolean[] }
+interface Chip { x: number; y: number; r: number; pts: number[]; tone: string }
+interface RockShape { o: number[]; i: number[]; tone: string[]; lit: boolean[]; chips: Chip[]; crack: number[][]; top: [string, string] }
 const ROCKS = new Map<number, RockShape>();
 const ROCK_N = 9;
 const ROCK_DARK: RGB = [92, 80, 66], ROCK_LIGHT: RGB = [205, 192, 170];
 
+/** How a boulder has split: each a line from near its top down its front, sometimes with a branch. */
+const ROCK_CRACKS = [
+  [[0, 0, 0.06, 0.09, 0.035, 0.15, 0.1, 0.26], [0.06, 0.09, 0.13, 0.11]],
+  [[0.02, 0.02, 0.0, 0.1, 0.05, 0.16, 0.03, 0.27]],
+  [[-0.04, 0.01, 0.03, 0.06, 0.05, 0.14, 0.13, 0.19], [0.05, 0.14, 0.01, 0.21]],
+  [[0.05, 0.05, 0.02, 0.12, 0.08, 0.18, 0.07, 0.25], [0.02, 0.12, -0.05, 0.14]],
+  [[0, 0.03, 0.07, 0.07, 0.12, 0.15]],
+];
+
+/** One boulder. Every rock is the same stone, but its outline, build, crack and rubble are its own, and stay its own. */
 function rockShape(id: number): RockShape {
   let s = ROCKS.get(id);
   if (s) return s;
   const o: number[] = [], inn: number[] = [], tone: string[] = [], lit: boolean[] = [];
-  const px = -0.06, py = -0.1; // the top of the boulder, towards the light
+  const v = (k: number) => hash(id * 17.31 + k * 5.77) - 0.5; // this rock's own leanings
+  const px = -0.06 + 0.07 * v(1), py = -0.1 + 0.05 * v(2); // the top of the boulder, towards the light
+  const wide = 1.05 + 0.1 * v(3), high = 0.88 + 0.12 * v(4), turn = 0.6 * v(5), shade = 0.1 * v(6);
   for (let k = 0; k < ROCK_N; k++) {
-    const a = (k / ROCK_N) * TAU + (hash(id * 7.3 + k) - 0.5) * 0.32;
-    const r = 0.335 + 0.06 * hash(id * 13.7 + k * 3.1);
-    const ux = Math.cos(a) * r * 1.05;
-    const uy = Math.min(0.31, 0.03 + Math.sin(a) * r * 0.88);
+    const a = (k / ROCK_N) * TAU + turn + (hash(id * 7.3 + k) - 0.5) * 0.36;
+    const r = 0.325 + 0.075 * hash(id * 13.7 + k * 3.1);
+    const ux = Math.cos(a) * r * wide;
+    const uy = Math.min(0.31, 0.03 + Math.sin(a) * r * high);
     o.push(ux, uy);
     const f = 0.4 + 0.16 * hash(id * 5.1 + k * 1.7);
     inn.push(px + (ux - px) * f, py + (uy - py) * f);
@@ -166,10 +179,28 @@ function rockShape(id: number): RockShape {
     const mx = (o[k * 2] + o[k2 * 2]) / 2 - px, my = (o[k * 2 + 1] + o[k2 * 2 + 1]) / 2 - py;
     const len = Math.hypot(mx, my) || 1;
     const b = -(mx * 0.62 + my * 0.78) / len; // 1 = faces the light
-    tone.push(mixRGB(ROCK_DARK, ROCK_LIGHT, clamp01(0.42 + 0.5 * b + (hash(id + k * 9.7) - 0.5) * 0.12)));
+    tone.push(mixRGB(ROCK_DARK, ROCK_LIGHT, clamp01(0.42 + shade + 0.5 * b + (hash(id + k * 9.7) - 0.5) * 0.12)));
     lit.push(b > 0.25);
   }
-  s = { o, i: inn, tone, lit };
+  // rubble at its foot: two to five chips, in one or two loose heaps, wherever this one happened to shed them
+  const chips: Chip[] = [], many = 2 + Math.floor(hash(id * 11.9 + 3) * 4), heap = 0.1 + 0.8 * hash(id * 4.7 + 1);
+  for (let k = 0; k < many; k++) {
+    const u = k % 3 === 2 ? 1 - heap : heap;
+    const a = (Math.max(-0.04, Math.min(1.04, u + (hash(id * 6.1 + k * 3.7) - 0.5) * 0.4))) * Math.PI;
+    const r = 0.018 + 0.026 * hash(id * 8.3 + k * 2.9) ** 1.5, sides = 5 + Math.floor(hash(id + k * 6.3) * 2), pts: number[] = [];
+    for (let j = 0; j < sides; j++) {
+      const q = (j / sides) * TAU + hash(id * 2.7 + k) * 3, w = 0.85 + 0.4 * hash(id * 9.1 + k * 7.7 + j);
+      pts.push(Math.cos(q) * r * w * 1.2, Math.sin(q) * r * w * 0.85);
+    }
+    const out = 0.375 + 0.045 * hash(id * 5.9 + k * 8.1);
+    chips.push({ x: Math.cos(a) * out, y: 0.17 + Math.sin(a) * (out - 0.2), r, pts, tone: mixRGB([150, 137, 116], [186, 173, 150], hash(id * 3.7 + k)) });
+  }
+  chips.sort((m, n) => m.y - n.y);
+  // its crack: one of a few ways to split, sometimes the other way round
+  const flip = hash(id * 12.7) < 0.5 ? -1 : 1, size = 0.85 + 0.3 * hash(id * 2.9), x0 = flip * 0.01 + 0.1 * v(7), y0 = -0.07 + 0.05 * v(8);
+  const crack = ROCK_CRACKS[Math.floor(hash(id * 14.3 + 2) * ROCK_CRACKS.length)].map((l) => l.map((n, k) => (k % 2 ? y0 + n * size : x0 + flip * n * size)));
+  const top: [string, string] = [mixRGB([214, 203, 180], [236, 227, 208], 0.55 + 4 * shade), mixRGB([170, 157, 132], [192, 179, 154], 0.5 + 4 * shade)];
+  s = { o, i: inn, tone, lit, chips, crack, top };
   ROCKS.set(id, s);
   return s;
 }
@@ -182,13 +213,15 @@ function rock(c: C, e: Ent, x: number, y: number, T: number) {
   c.lineJoin = "round"; c.lineCap = "round";
   // a little rubble at its foot
   c.strokeStyle = OUT; c.lineWidth = lw * 0.55;
-  for (let k = 0; k < 3; k++) {
-    const px = x + T * [-0.33, 0.34, 0.25][k] + (hash(e.id * 3 + k) - 0.5) * T * 0.05, py = y + T * (0.33 + 0.035 * hash(e.id + k * 5));
-    const pr = T * (k === 2 ? 0.022 : 0.038);
-    c.fillStyle = "#a99c86";
-    c.beginPath(); c.ellipse(px, py, pr * 1.25, pr * 0.85, 0.3, 0, TAU); c.fill(); c.stroke();
+  for (const h of s.chips) {
+    const hx = x + h.x * T, hy = y + h.y * T;
+    c.fillStyle = "rgba(24,12,0,0.28)";
+    c.beginPath(); c.ellipse(hx + T * 0.008, hy + h.r * T * 0.7, h.r * T * 1.4, h.r * T * 0.6, 0, 0, TAU); c.fill();
+    c.fillStyle = h.tone;
+    c.beginPath(); for (let j = 0; j < h.pts.length; j += 2) c.lineTo(hx + h.pts[j] * T, hy + h.pts[j + 1] * T);
+    c.closePath(); c.stroke(); c.fill();
     c.fillStyle = "rgba(255,250,235,0.5)";
-    c.beginPath(); c.ellipse(px - pr * 0.3, py - pr * 0.25, pr * 0.5, pr * 0.3, 0.3, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(hx - h.r * T * 0.3, hy - h.r * T * 0.25, h.r * T * 0.5, h.r * T * 0.28, 0.3, 0, TAU); c.fill();
   }
   const sil = () => {
     c.beginPath();
@@ -213,7 +246,7 @@ function rock(c: C, e: Ent, x: number, y: number, T: number) {
     c.closePath();
   };
   const g = c.createLinearGradient(x - T * 0.25, y - T * 0.3, x + T * 0.15, y + T * 0.1);
-  g.addColorStop(0, "#e2d8c2"); g.addColorStop(1, "#b5a88f");
+  g.addColorStop(0, s.top[0]); g.addColorStop(1, s.top[1]);
   c.fillStyle = g; top(); c.fill();
   // facet edges: a dark line everywhere, a light one where the edge catches the light
   c.strokeStyle = rgba(OUT, 0.22); c.lineWidth = Math.max(0.75, lw * 0.4);
@@ -230,14 +263,11 @@ function rock(c: C, e: Ent, x: number, y: number, T: number) {
   c.stroke();
   // a crack, pits and pale flecks
   c.save(); sil(); c.clip();
-  const cx0 = x + T * (0.02 + 0.06 * hash(e.id * 2.3)), cy0 = y - T * 0.07;
+  const split = (l: number[], d: number) => { for (let k = 0; k < l.length; k += 2) (k ? c.lineTo(x + (l[k] + d) * T, y + (l[k + 1] + d * 0.4) * T) : c.moveTo(x + (l[k] + d) * T, y + (l[k + 1] + d * 0.4) * T)); };
   c.strokeStyle = rgba(OUT, 0.5); c.lineWidth = Math.max(0.75, lw * 0.45);
-  c.beginPath(); c.moveTo(cx0, cy0); c.lineTo(cx0 + T * 0.06, cy0 + T * 0.09); c.lineTo(cx0 + T * 0.035, cy0 + T * 0.15);
-  c.lineTo(cx0 + T * 0.1, cy0 + T * 0.26);
-  c.moveTo(cx0 + T * 0.06, cy0 + T * 0.09); c.lineTo(cx0 + T * 0.13, cy0 + T * 0.11);
-  c.stroke();
+  c.beginPath(); for (const l of s.crack) split(l, 0); c.stroke();
   c.strokeStyle = "rgba(255,250,235,0.35)";
-  c.beginPath(); c.moveTo(cx0 + T * 0.012, cy0 + T * 0.005); c.lineTo(cx0 + T * 0.072, cy0 + T * 0.095); c.stroke();
+  c.beginPath(); split(s.crack[0].slice(0, 4), 0.012); c.stroke();
   for (let k = 0; k < 9; k++) {
     const a = hash(e.id * 1.9 + k * 4.1) * TAU, r = Math.sqrt(hash(e.id * 3.3 + k * 2.3)) * T * 0.3;
     const px = x + Math.cos(a) * r, py = y + T * 0.02 + Math.sin(a) * r * 0.85;
@@ -1188,7 +1218,8 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   // under it: heat, its own light, the gold of being I
   const hot = has(e, Q.HOT) && !SELF_HOT.has(e.kind);
   if (hot) heatBase(c, x, y, T, L.t, e.id);
-  if (given(Q.GLOW)) glow(c, x, y, T * 0.8, [255, 244, 200], 0.5 + 0.08 * Math.sin(L.t * 2.2));
+  const lamp = given(Q.GLOW) && !flat && !L.icon;
+  if (given(Q.GLOW)) { glow(c, x, y, T * 1.05, [255, 206, 96], 0.8 + 0.1 * Math.sin(L.t * 2.2)); glow(c, x, y, T * 0.62, [255, 244, 200], 0.6); }
   if (I && e.kind !== "vyse") glow(c, x, y + T * 0.1, T * 0.6, [255, 214, 110], 0.26 + 0.06 * Math.sin(L.t * 2.4));
   if (!flat && !L.icon) {
     if (given(Q.FLOAT)) { shadow(c, x, y + T * 0.03, T, 0.26, 0.22); y -= T * (0.045 + 0.022 * Math.sin(L.t * 1.9 + e.id)); }
@@ -1233,7 +1264,7 @@ export function drawEnt(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
     case "croc": croc(c, e, x, y, T, L); break;
     case "glass": glassSlab(c, e, x, y, T, L); break;
   } };
-  if (hot && !L.icon) heated(c, x, y, T, L.t, e.id, body); else body(c);
+  if (hot && !L.icon) heated(c, x, y, T, L.t, e.id, body); else if (lamp) glowing(c, x, y, T, L.t, e.id, body); else body(c);
   if (hot && !L.icon) { heatBase(c, x0, y0, T, L.t, e.id, true); shimmer(c, x0, y0, T, L.t, e.id); }
   if (!e.sealed) ownEyes(c, e, x, y, T, L);
   if (!L.icon) for (let i = 0; i < 4; i++) {
@@ -1285,6 +1316,24 @@ function heatBase(c: C, x: number, y: number, T: number, t: number, id: number, 
 
 /** Draws the thing through a scratch canvas, then reddens it from the foot up, inside its own outline. */
 function heated(c: C, x: number, y: number, T: number, t: number, id: number, draw: (c: C) => void) {
+  tinted(c, x, y, T, draw, (o, n, _cx, cy, s) => {
+    const p = 0.82 + 0.18 * Math.sin(t * 2.1 + id), g = o.createLinearGradient(0, cy + T * 0.46 * s, 0, cy - T * 0.62 * s);
+    g.addColorStop(0, `rgba(255,84,20,${0.78 * p})`); g.addColorStop(0.3, `rgba(214,40,8,${0.42 * p})`); g.addColorStop(0.65, `rgba(170,40,20,${0.12 * p})`); g.addColorStop(1, "rgba(170,40,20,0)");
+    o.fillStyle = g; o.fillRect(0, 0, n, n);
+  });
+}
+
+/** A thing that has been told to GLOW is lit from within, like a lamp of alabaster: pale at the heart, gold to its edge. */
+function glowing(c: C, x: number, y: number, T: number, t: number, id: number, draw: (c: C) => void) {
+  tinted(c, x, y, T, draw, (o, n, cx, cy, s) => {
+    const p = 0.92 + 0.08 * Math.sin(t * 2.2 + id), g = o.createRadialGradient(cx, cy, 0, cx, cy, T * 0.5 * s);
+    g.addColorStop(0, `rgba(255,252,226,${0.86 * p})`); g.addColorStop(0.4, `rgba(255,226,130,${0.72 * p})`); g.addColorStop(1, `rgba(255,176,48,${0.5 * p})`);
+    o.fillStyle = g; o.fillRect(0, 0, n, n);
+  });
+}
+
+/** Draws the thing through a scratch canvas and paints over it inside its own outline: (cx, cy) is its middle there, s pixels a unit. */
+function tinted(c: C, x: number, y: number, T: number, draw: (c: C) => void, paint: (o: CanvasRenderingContext2D, n: number, cx: number, cy: number, s: number) => void) {
   const { M, s, dx, dy } = device(c, x, y), half = T * 1.5 * s;
   const ox = Math.floor(dx - half), oy = Math.floor(dy - half), n = Math.ceil(half * 2) + 2;
   if (!heatCv) heatCv = document.createElement("canvas");
@@ -1295,10 +1344,7 @@ function heated(c: C, x: number, y: number, T: number, t: number, id: number, dr
   o.setTransform(new DOMMatrix([1, 0, 0, 1, -ox, -oy]).multiply(M)); o.globalAlpha = c.globalAlpha;
   draw(o);
   o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = "source-atop";
-  const p = 0.82 + 0.18 * Math.sin(t * 2.1 + id), by = dy - oy + T * 0.46 * s, ty = dy - oy - T * 0.62 * s;
-  const g = o.createLinearGradient(0, by, 0, ty);
-  g.addColorStop(0, `rgba(255,84,20,${0.78 * p})`); g.addColorStop(0.3, `rgba(214,40,8,${0.42 * p})`); g.addColorStop(0.65, `rgba(170,40,20,${0.12 * p})`); g.addColorStop(1, "rgba(170,40,20,0)");
-  o.fillStyle = g; o.fillRect(0, 0, n, n);
+  paint(o, n, dx - ox, dy - oy, s);
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.drawImage(heatCv, 0, 0, n, n, ox, oy, n, n); c.restore();
 }
 

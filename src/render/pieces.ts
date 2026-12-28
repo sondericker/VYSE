@@ -8,6 +8,7 @@ import { BEAM, BEAM_RGB, FONT_HIERO, rgba } from "./theme";
 import { aid, colorMark } from "./colorAid";
 import { C, Look, OUT, RGB, TAU, drawFlame, glint, glow, hash, outline, rr, shadow } from "./sprites";
 import { aten } from "./deeper";
+import { hatPose, pebble, pebbleAt, saucer, stool, teaTime, teacup, watchFace } from "./eggs";
 
 /**
  * What the room being drawn tells its pieces: how far up the pyramid it is (0..1, as a tier's `alien`), and where
@@ -70,10 +71,10 @@ const VYSE: Record<string, [RGB, RGB]> = Object.fromEntries(Object.entries({
   hat: ["#2b2430", "#3c3939"], hatL: ["#5b4f66", "#5a5656"], band: ["#d8a13c", "#79736a"], trou: ["#e6d6ab", "#948c7f"], hair: ["#9a5a2c", "#7a716a"], hairL: ["#cf8a4c", "#958b81"],
   scarf: ["#2f9c98", "#6a7270"], scarfD: ["#1c6166", "#4b5251"], shirt: ["#fff6e2", "#a59d92"], brass: ["#f7cf6b", "#8d857a"], boot: ["#3a241a", "#332f2d"],
 }).map(([k, [a, b]]) => [k, [parse(a), parse(b)]]));
-const enum Act { None, Look, Watch, Hat, Brow, Whisker, Glare, Shift, Peer, Torch, Shiver, Swat, Yawn, Sneeze, Doze }
+const enum Act { None, Look, Watch, Hat, Brow, Whisker, Glare, Shift, Peer, Torch, Shiver, Swat, Yawn, Sneeze, Doze, Pebble, Twirl, Rewatch, Tea }
 const IDLE = [Act.Look, Act.Watch, Act.Look, Act.Hat, Act.Whisker, Act.Look, Act.Brow];
 // ---- idle business chosen by Ambient (ambient.ts runIdle): the name it sends in Look.idle
-const ACTS: Record<string, Act> = { look: Act.Look, watch: Act.Watch, hat: Act.Hat, brow: Act.Brow, whisker: Act.Whisker, shift: Act.Shift, peer: Act.Peer, torch: Act.Torch, shiver: Act.Shiver, swat: Act.Swat, yawn: Act.Yawn, sneeze: Act.Sneeze, doze: Act.Doze };
+const ACTS: Record<string, Act> = { look: Act.Look, watch: Act.Watch, hat: Act.Hat, brow: Act.Brow, whisker: Act.Whisker, shift: Act.Shift, peer: Act.Peer, torch: Act.Torch, shiver: Act.Shiver, swat: Act.Swat, yawn: Act.Yawn, sneeze: Act.Sneeze, doze: Act.Doze, pebble: Act.Pebble, twirl: Act.Twirl, rewatch: Act.Rewatch, tea: Act.Tea };
 /** What he can still do with his back to us; anything else becomes a look round. */
 const BACK_OK = new Set([Act.Look, Act.Hat, Act.Shift, Act.Torch, Act.Swat, Act.Shiver, Act.Doze, Act.Yawn]);
 
@@ -100,8 +101,9 @@ function gaitFor(id: number, at: string) {
 
 export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const w = L.will ?? (has(e, Q.I) ? 1 : 0), t = L.t, m = L.moving ?? 0, push = ease(0, 1, L.push ?? 0), bump = Math.sin((L.bump ?? 0) * Math.PI), land = L.land ?? 0;
-  const s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, back = e.dir >= 4, prof = e.dir === 0 || e.dir === 3, lw = line(T), lx = -s;
+  const s = e.dir === 2 || e.dir === 3 || e.dir === 4 ? -1 : 1, prof = e.dir === 0 || e.dir === 3, lw = line(T), lx = -s;
   const col = (k: string, a = 1) => rgba(mix(VYSE[k][1], VYSE[k][0], w), a);
+  let back = e.dir >= 4, turned = 1;
   // what he does when nobody asks anything of him
   let act = Act.None, k = 0, u = 0;
   const st = L.still ?? t + e.id * 1.7;
@@ -110,7 +112,9 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     // ---- idle: Ambient picks what and when; a key press clears it at once, so he is never slow to answer
     if (L.idle && w > 0.9 && !m && !push && !bump) {
       act = ACTS[L.idle] ?? Act.None; u = L.idleU ?? 0; len = L.idleLen ?? 3.1;
-      if (back && !BACK_OK.has(act)) act = Act.Look;
+      // the rare things (eggs.ts) are done facing us: with his back turned he swings round first, and back again after
+      if (act >= Act.Pebble) { const q = Math.min(u, len - u) / 0.2; if (back && q < 1) turned = Math.max(0.08, Math.abs(Math.cos(q * Math.PI))); if (back && q > 0.5) back = false; }
+      else if (back && !BACK_OK.has(act)) act = Act.Look;
       k = ease(0, act === Act.Swat || act === Act.Sneeze ? 0.15 : 0.35, u) * (1 - ease(len - 0.4, len, u));
     }
   } else if (w > 0.9 && !m && !push && !bump && st > 2.2) {
@@ -127,6 +131,12 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const dzJerk = act === Act.Doze ? Math.sin(clamp((u - (len - 0.8)) / 0.5) * Math.PI) : 0; // and he wakes with a start
   const snz = act === Act.Sneeze ? (u < 1 ? -0.16 * ease(0.1, 1, u) : lerp(-0.16, 0.22, ease(1, 1.07, u)) * (1 - ease(1.2, 2.1, u))) : 0;
   const snBurst = act === Act.Sneeze ? Math.sin(clamp((u - 1) / 0.45) * Math.PI) : 0;
+  // ---- the rare ones: a pebble on his hat, the hat tossed, the watch that runs backwards, tea
+  const rare = act >= Act.Pebble && !back, tea = rare && act === Act.Tea ? teaTime(u, len) : null, sit = tea ? tea.sit : 0;
+  const span = (a0: number, a1: number, b0: number, b1: number) => ease(a0, a1, u) * (1 - ease(b0, b1, u));
+  const upLook = !rare ? 0 : act === Act.Pebble ? span(0.75, 1.0, 1.6, 1.9) : act === Act.Twirl ? span(0.5, 0.7, 1.25, 1.35) : 0, bow = rare && act === Act.Twirl ? span(1.42, 1.62, 1.85, 2.08) : 0;
+  const ear = rare && act === Act.Rewatch ? span(3.3, 3.6, 4.3, 4.6) : 0, wag = rare && act === Act.Rewatch ? span(2.7, 2.8, 3.15, 3.25) * Math.sin(u * 44) : 0;
+  const knock = rare && act !== Act.Tea ? Math.sin(clamp((u - (act === Act.Pebble ? 0.55 : act === Act.Twirl ? 1.29 : 99)) / 0.22) * Math.PI) : 0;
   const swing = act === Act.Swat ? u * 15 : 0, yo = act === Act.Yawn ? Math.sin(clamp((u - 0.2) / (len - 0.6)) * Math.PI) : 0, shv = A(Act.Shiver);
   // his gait: every step is his own, drawn at random when he sets off for a new hex, and he tries not to repeat
   // himself: no gait twice running, and the rarer ones not again within a few steps. Mostly a jaunty strut, now and
@@ -146,23 +156,25 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
   const bob2 = roll2 < 0.15 ? flair : 0, tug = roll2 >= 0.15 && roll2 < 0.3 ? flair : 0, heel = roll2 >= 0.3 && roll2 < 0.45 ? flair : 0;
   const hop = (skip ? Math.abs(Math.sin(m * TAU)) * 0.06 : Math.sin(m * Math.PI) * 0.055 * (sneak ? 0.35 : march ? 0.6 : 1))
     + walking * Math.abs(Math.sin(m * TAU)) * 0.018 * prance + kick * 0.03 + heel * Math.max(0, Math.sin(after * 22)) * 0.022;
-  const stride = Math.sin(m * TAU), br = Math.sin(t * (w > 0.5 ? 2.1 : 0.9)) * 0.007, sink = (1 - w) * 0.05 + push * 0.03 + land * 0.05 + sneak * Math.sin(m * Math.PI) * 0.05;
+  const stride = Math.sin(m * TAU), br = Math.sin(t * (w > 0.5 ? 2.1 : 0.9)) * 0.007, sink = (1 - w) * 0.05 + push * 0.03 + land * 0.05 + sneak * Math.sin(m * Math.PI) * 0.05 + sit * 0.075 + knock * 0.02;
   const sway = walking * (stride * 0.045 * prance - kick * 0.18);
   const lean = push * 0.2 + m * (1 - m) * 0.3 * (1 - silly) * (1 - march) * (1 + sneak) - bump * 0.24 - A(Act.Glare) * 0.08 + (1 - w) * 0.05 + sway - settle * 0.07
-    + A(Act.Shift) * 0.05 * Math.sin(u * 2.3) + A(Act.Peer) * 0.08 * Math.sign(pd || 1) + shv * Math.sin(t * 52) * 0.012 + snBurst * 0.07 + A(Act.Swat) * Math.sin(swing * 0.7) * 0.035 + dzDroop * 0.035;
-  const glance = act === Act.Look ? k * (u < 1.5 ? -1 : 0.6) : act === Act.Glare ? -0.4 * k : act === Act.Peer ? k * (pd >= 0 ? 0.9 : -1) : act === Act.Torch ? k * Math.sin(u * 1.9) * 0.9 : 0;
+    + A(Act.Shift) * 0.05 * Math.sin(u * 2.3) + A(Act.Peer) * 0.08 * Math.sign(pd || 1) + shv * Math.sin(t * 52) * 0.012 + snBurst * 0.07 + A(Act.Swat) * Math.sin(swing * 0.7) * 0.035 + dzDroop * 0.035 + bow * 0.16 - sit * 0.03;
+  const glance = act === Act.Look ? k * (u < 1.5 ? -1 : 0.6) : act === Act.Glare ? -0.4 * k : act === Act.Peer ? k * (pd >= 0 ? 0.9 : -1) : act === Act.Torch ? k * Math.sin(u * 1.9) * 0.9 : rare && act === Act.Pebble ? -0.9 * span(1.9, 2.3, 4.0, 4.4) : tea ? sit * (1 - tea.sip) * (1 - tea.look) * Math.sin(u * 0.75) * 0.7 : 0;
   shadow(c, x, y + T * 0.015, T, 0.27 - hop * 0.8, 0.36);
   if (w > 0.5) glow(c, x + s * T * 0.27, y - T * 0.2, T * 0.75, [255, 176, 82], 0.3 + 0.04 * Math.sin(t * 13) + 0.03 * Math.sin(t * 7.3));
-  unit(c, x, y - hop * T, T, s, () => {
+  unit(c, x, y - hop * T, T, s * turned, () => {
+    if (tea) stool(c, tea.fold, OUT, lw);
     const lag = -Math.sin(m * Math.PI) * 0.085 + bump * 0.06 + settle * 0.06, fl = Math.sin(t * 2.7) * 0.008 * w + (m ? Math.sin(t * 24) * 0.014 : 0);
     // legs and boots stay where they are planted; the rest leans over them
     const reach = 1 + walking * 0.4 * prance;
     const fA = -0.062 + stride * 0.075 * reach - push * 0.13 + kick * 0.32, fB = 0.062 - stride * 0.075 * reach + push * 0.03, hip = 0.17 + sink;
-    for (const [hx, fx, lift, high] of [[-0.05, fA, Math.max(0, stride), kick], [0.05, fB, Math.max(0, -stride), 0]]) {
+    for (const [hx, fx, lift, high] of [[-0.05, lerp(fA, 0.17, sit), Math.max(0, stride), kick], [0.05, lerp(fB, 0.105, sit), Math.max(0, -stride), 0]]) {
       // a strutting knee comes up and forward; the high kick goes up straight-legged, toe to the ceiling
       const knee = lift * walking * (1 - silly) * (1 - march) * 0.06 * prance;
-      const fy = 0.335 - lift * (0.03 + walking * 0.06 * prance) * (1 - high) - high * 0.34, kx = (hx + fx) / 2 + 0.018 + sink * 0.4 + knee * 1.6 - high * 0.01;
-      const ky = (hip + fy) / 2 - knee * 0.6;
+      const seat = (0.02 - hx) * 0.4;   // sat down: his knees come forward, one a little before the other
+      const fy = 0.335 - lift * (0.03 + walking * 0.06 * prance) * (1 - high) - high * 0.34, kx = lerp((hx + fx) / 2 + 0.018 + sink * 0.4 + knee * 1.6 - high * 0.01, 0.23 + seat, sit);
+      const ky = lerp((hip + fy) / 2 - knee * 0.6, 0.17, sit);
       const leg = (wd: number, f: string) => { c.strokeStyle = f; c.lineWidth = wd; c.beginPath(); c.moveTo(hx, hip); c.quadraticCurveTo(kx, ky, fx, fy); c.stroke(); };
       leg(0.078 + lw * 2, OUT); leg(0.078, col("trou"));
       // the boot points its toe as it swings, and points it at the sky in a high kick
@@ -172,7 +184,8 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     }
     c.translate(0, 0.33); c.rotate(lean); c.translate(0, -0.33 + sink);
     const H = { x: 0.012 + (prof ? 0.012 : 0) + A(Act.Watch) * 0.012 + (1 - w) * 0.02, y: -0.2 - br * 1.4 + A(Act.Watch) * 0.014 + (1 - w) * 0.035 + land * 0.02 + shv * 0.014 - yo * 0.01, r: A(Act.Watch) * 0.16 + (1 - w) * 0.3 + glance * -0.05 - bump * 0.12 - A(Act.Whisker) * 0.08 - walking * 0.06 - kick * 0.1
-      - yo * 0.14 + dzNod - dzJerk * 0.1 + snz + A(Act.Swat) * Math.sin(u * 17) * 0.07 + shv * Math.sin(t * 61) * 0.025 - A(Act.Torch) * 0.05 + A(Act.Peer) * 0.05 };
+      - yo * 0.14 + dzNod - dzJerk * 0.1 + snz + A(Act.Swat) * Math.sin(u * 17) * 0.07 + shv * Math.sin(t * 61) * 0.025 - A(Act.Torch) * 0.05 + A(Act.Peer) * 0.05
+      - upLook * 0.17 + A(Act.Rewatch) * 0.13 - ear * 0.3 + (tea ? tea.look * 0.12 - tea.sip * 0.1 : 0) + (rare && act === Act.Pebble ? -0.1 * span(1.9, 2.3, 4.0, 4.4) : 0) };
     // where the hands are: the torch hand in front, the free hand wherever it is wanted
     let th = { x: lerp(0.262, 0.275, push) + bump * 0.05 - flourish * 0.05, y: lerp(0.045, -0.1, push) + br - bump * 0.08 + (1 - w) * 0.13 + Math.abs(stride) * -0.012 - flourish * 0.13 - bob2 * 0.06 + march * stride * 0.02 };
     // idle: the torch held up high to see by; drooping as he dozes; bobbing as he flails; held in close when cold
@@ -185,7 +198,15 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     go(H.x - 0.03 + Math.sin(u * 5) * 0.05, H.y - 0.055, A(Act.Brow)); go(H.x + 0.085 + Math.sin(u * 9) * 0.008, H.y + 0.045, A(Act.Whisker)); go(H.x + 0.075, H.y - 0.065, A(Act.Glare));
     // idle: hugging himself; flailing round his head at the flies; a long stretch with the yawn; a knuckle under the nose
     go(0.05, 0.035, shv); go(H.x + Math.cos(swing) * 0.21, H.y - 0.13 + Math.sin(swing) * 0.15, A(Act.Swat)); go(H.x - 0.2, H.y - 0.17, yo * k); go(H.x + 0.075, H.y + 0.035, A(Act.Sneeze) * ease(1.25, 1.6, u));
-    const front = push > 0.3 || tip > 0.3 || (act !== Act.None && act !== Act.Look && act !== Act.Shift && act !== Act.Peer && act !== Act.Torch && act !== Act.Doze && k > 0.3), hatUp = dzJerk * 0.05 + snBurst * 0.06 + A(Act.Swat) * Math.abs(Math.sin(u * 17)) * 0.015 + bump * 0.12 + tip * 0.035 + (act === Act.Hat ? k * 0.05 * Math.sin(clamp((u - 0.4) / 1.7) * Math.PI) : 0);
+    // the rare ones: his hand goes where the hat, the watch or the cup is
+    const hat = rare ? hatPose(L.idle!, u, H) : null, cup = { x: 0.125, y: 0.125 }, dial = { x: lerp(0.045, H.x - 0.15, ear) + wag * 0.012, y: lerp(0.0, H.y + 0.05, ear) };
+    if (rare) {
+      if (act === Act.Twirl) go(H.x - 0.19, H.y - 0.13, span(0.05, 0.25, 1.3, 1.6));
+      if (act === Act.Pebble) { go(H.x - 0.14, H.y - 0.07, span(1.35, 1.7, 4.8, 5.2)); if (hat) go(hat.x - 0.05 * Math.cos(hat.r), hat.y + 0.03 - 0.05 * Math.sin(hat.r), hat.off); }
+      if (act === Act.Rewatch) go(dial.x - 0.05, dial.y + 0.07, A(Act.Rewatch));
+      if (tea) { cup.x = lerp(lerp(cup.x, H.x + 0.022, tea.sip), 0.1, tea.look); cup.y = lerp(lerp(cup.y, H.y + 0.13, tea.sip), -0.02, tea.look); go(cup.x - 0.064, cup.y - 0.03, Math.max(tea.cup, span(0.95, 1.2, len - 1.6, len - 1.2))); }
+    }
+    const front = push > 0.3 || tip > 0.3 || (act !== Act.None && act !== Act.Look && act !== Act.Shift && act !== Act.Peer && act !== Act.Torch && act !== Act.Doze && k > 0.3), hatUp = dzJerk * 0.05 + snBurst * 0.06 + A(Act.Swat) * Math.abs(Math.sin(u * 17)) * 0.015 + bump * 0.12 + tip * 0.035 - knock * 0.018 + (act === Act.Hat ? k * 0.05 * Math.sin(clamp((u - 0.4) / 1.7) * Math.PI) : 0);
     const arm = (sx: number, sy: number, h: { x: number; y: number }, bend: number, f: string) => {
       const dx = h.x - sx, dy = h.y - sy, l = Math.hypot(dx, dy) || 1, b = bend * Math.max(0.02, 0.24 - l) * 1.2, ex = (sx + h.x) / 2 - (dy / l) * b, ey = (sy + h.y) / 2 + (dx / l) * b;
       const p = (wd: number, cl: string) => { c.strokeStyle = cl; c.lineWidth = wd; c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(ex, ey, h.x, h.y); c.stroke(); };
@@ -207,7 +228,7 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     const hem = (px: number, q: number) => px + (lag + fl) * q;
     const coat = new Path2D(back
       ? `M-.105 -.1Q0 -.135 .105 -.1C.155 -.065 .125 .02 .12 .07L${hem(0.185, 0.8)} .255Q${hem(0.1, 1)} .285 ${hem(0.012, 1)} .27L0 .13L${hem(-0.012, 1.2)} .27Q${hem(-0.1, 1.2)} .29 ${hem(-0.19, 1.5)} .255L-.12 .07C-.125 .02 -.155 -.065 -.105 -.1Z`
-      : `M-.105 -.1Q0 -.135 .105 -.1C.155 -.065 .125 .02 .12 .07L${hem(0.17, 0.8)} .245Q${hem(0.12, 0.8)} .272 ${hem(0.075, 0.8)} .25L.035 .1L-.02 .1L${hem(-0.06, 1.2)} .26Q${hem(-0.12, 1.4)} .29 ${hem(-0.195, 1.6)} .255L-.12 .07C-.125 .02 -.155 -.065 -.105 -.1Z`);
+      : `M-.105 -.1Q0 -.135 .105 -.1C.155 -.065 .125 .02 .12 .07L${hem(0.17, 0.8) - sit * 0.03} ${0.245 - sit * 0.1}Q${hem(0.12, 0.8)} ${0.272 - sit * 0.1} ${hem(0.075, 0.8)} ${0.25 - sit * 0.1}L.035 .1L-.02 .1L${hem(-0.06, 1.2)} ${0.26 - sit * 0.09}Q${hem(-0.12, 1.4)} ${0.29 - sit * 0.08} ${hem(-0.195, 1.6)} ${0.255 - sit * 0.05}L-.12 .07C-.125 .02 -.155 -.065 -.105 -.1Z`);
     if (!back) shape(c, "M-.06 -.1H.08L.075 .17Q.01 .2 -.055 .17Z", grad(c, 0, -0.1, 0, 0.19, col("shirt"), col("trou")), lw);
     shape(c, coat, grad(c, lx * 0.17, -0.08, -lx * 0.17, 0.1, col("coatL"), col("coat"), col("coatD")), lw);
     c.save(); c.clip(coat);
@@ -238,15 +259,15 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       const wh = grad(c, 0, -0.06, 0, 0.11, col("hair"), col("hairL"));
       const chop = (q: number, o: number) => { c.fillStyle = wh; c.strokeStyle = OUT; c.lineWidth = lw * 0.6; const p = new Path2D(`M${q * 0.098 + o} -.07Q${q * 0.155 + o} .02 ${q * 0.118 + o} .1Q${q * 0.06 + o} .115 ${q * 0.05 + o * 1.3} .062Q${q * 0.078 + o} .03 ${q * 0.066 + o} -.05Z`); c.fill(p); c.stroke(p); };
       chop(-1, fx * 0.5); chop(1, fx * 0.25);
-      const blink = w < 0.5 || (t * 0.31 + e.id * 0.13) % 1 > 0.97 || bump > 0.5 || A(Act.Brow) > 0.6 || A(Act.Swat) > 0.5 || yo > 0.35 || dzDroop > 0.3 || (act === Act.Sneeze && u > 0.6 && u < 1.4), gz = L.gaze ? L.gaze[0] * s : 0, gy = L.gaze ? L.gaze[1] : 0, look = glance * 0.012 + gz * 0.008;
-      const down = A(Act.Watch) * 0.012, ey = -0.012 + down, EX = [fx - 0.036, fx + 0.038];
+      const blink = w < 0.5 || (t * 0.31 + e.id * 0.13) % 1 > 0.97 || bump > 0.5 || A(Act.Brow) > 0.6 || A(Act.Swat) > 0.5 || yo > 0.35 || knock > 0.4 || (tea && tea.sip > 0.7) || dzDroop > 0.3 || (act === Act.Sneeze && u > 0.6 && u < 1.4), gz = L.gaze ? L.gaze[0] * s : 0, gy = L.gaze ? L.gaze[1] : 0, look = glance * 0.012 + gz * 0.008;
+      const down = (A(Act.Watch) + A(Act.Rewatch) * (1 - ear) + (tea ? tea.look : 0)) * 0.012 - upLook * 0.012, ey = -0.012 + down, EX = [fx - 0.036, fx + 0.038];
       dot(c, fx - 0.06, 0.03, 0.018, `rgba(226,96,70,${0.3 * w})`, 0.012); dot(c, fx + 0.066, 0.03, 0.016, `rgba(226,96,70,${0.3 * w})`, 0.012);
       for (const q of EX) {
         if (blink) { c.strokeStyle = OUT; c.lineWidth = lw * 0.55; c.beginPath(); c.arc(q, ey - 0.004, 0.014, 0.3, Math.PI - 0.3); c.stroke(); continue; }
         dot(c, q, ey, 0.02, "#fffdf4", 0.021); dot(c, q + look + 0.004, ey + 0.002 + down * 0.5 + gy * 0.006, 0.0125, "#23160c", 0.0155); dot(c, q + look, ey - 0.005, 0.004, "#fff");
       }
       // eyebrows say what he thinks of it
-      const up = bump * 0.022 + A(Act.Look) * 0.008 + (L.wake ?? 0) * 0.016 + dzJerk * 0.03 + (act === Act.Sneeze && u < 1 ? 0.018 * k : 0) + A(Act.Peer) * 0.01, cross = push * 0.014 - up * 0.3; c.strokeStyle = col("hair"); c.lineWidth = lw * 0.75;
+      const up = bump * 0.022 + A(Act.Look) * 0.008 + (L.wake ?? 0) * 0.016 + dzJerk * 0.03 + (act === Act.Sneeze && u < 1 ? 0.018 * k : 0) + A(Act.Peer) * 0.01 + upLook * 0.012 + (rare && act === Act.Rewatch ? 0.02 * span(0.5, 0.8, 2.6, 3) : 0) + (tea ? tea.look * 0.014 : 0), cross = push * 0.014 - up * 0.3; c.strokeStyle = col("hair"); c.lineWidth = lw * 0.75;
       c.beginPath(); c.moveTo(EX[0] - 0.02, ey - 0.034 - up); c.lineTo(EX[0] + 0.016, ey - 0.036 - up + cross); c.moveTo(EX[1] - 0.016, ey - 0.036 - up + cross); c.lineTo(EX[1] + 0.02, ey - 0.034 - up); c.stroke();
       const nx = fx + (prof ? 0.02 : 0.006) + glance * 0.01; dot(c, nx, 0.02, 0.0185, col("skinD"), 0.0165); dot(c, nx - 0.003 * s, 0.0155, 0.0145, col("skin"), 0.012);
       const cu = Math.sin(t * 2.1) * 0.003 + A(Act.Whisker) * 0.014 * (1 + Math.sin(u * 9)); // the ends curl when he twirls them
@@ -257,19 +278,46 @@ export function vyse(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       if (bump > 0.4) dot(c, nx, 0.086, 0.014, "#5b1c14");
     }
     // the hat
-    c.translate(-0.002, -0.066 - hatUp + (1 - w) * 0.03); c.rotate(-0.05 + bump * 0.25 - (act === Act.Hat ? k * 0.08 * Math.sin(u * 4) : 0) + (1 - w) * 0.05);
-    shape(c, "M-.098 0C-.092 -.08 -.1 -.17 -.118 -.212Q0 -.25 .118 -.212C.1 -.17 .092 -.08 .098 0Z", grad(c, lx * 0.12, 0, -lx * 0.12, 0, col("hat"), col("hatL"), col("hat"), col("hat")), lw);
-    c.fillStyle = col("hatL"); c.beginPath(); c.ellipse(0, -0.213, 0.112, 0.019, 0, 0, TAU); c.fill();
-    c.fillStyle = col("band"); c.fill(D("M-.097 -.01C-.096 -.03 -.095 -.045 -.095 -.06Q0 -.045 .095 -.06C.095 -.045 .096 -.03 .097 -.01Z"));
-    c.strokeStyle = OUT; c.lineWidth = lw * 0.5; c.stroke(D("M-.095 -.06Q0 -.045 .095 -.06"));
-    shape(c, "M-.175 -.018Q-.16 .03 0 .032Q.16 .03 .175 -.018Q.12 .004 0 .005Q-.12 .004 -.175 -.018Z", grad(c, lx * 0.17, 0, -lx * 0.17, 0, col("hatL"), col("hat")), lw * 0.9);
+    const hatArt = () => {
+      shape(c, "M-.098 0C-.092 -.08 -.1 -.17 -.118 -.212Q0 -.25 .118 -.212C.1 -.17 .092 -.08 .098 0Z", grad(c, lx * 0.12, 0, -lx * 0.12, 0, col("hat"), col("hatL"), col("hat"), col("hat")), lw);
+      c.fillStyle = col("hatL"); c.beginPath(); c.ellipse(0, -0.213, 0.112, 0.019, 0, 0, TAU); c.fill();
+      c.fillStyle = col("band"); c.fill(D("M-.097 -.01C-.096 -.03 -.095 -.045 -.095 -.06Q0 -.045 .095 -.06C.095 -.045 .096 -.03 .097 -.01Z"));
+      c.strokeStyle = OUT; c.lineWidth = lw * 0.5; c.stroke(D("M-.095 -.06Q0 -.045 .095 -.06"));
+      shape(c, "M-.175 -.018Q-.16 .03 0 .032Q.16 .03 .175 -.018Q.12 .004 0 .005Q-.12 .004 -.175 -.018Z", grad(c, lx * 0.17, 0, -lx * 0.17, 0, col("hatL"), col("hat")), lw * 0.9);
+      // the pebble, while it lies on the crown of it
+      if (rare && act === Act.Pebble) { const p = pebbleAt(u, H); if (p?.on) pebble(c, 0.012, -0.222 + p.y, 1, OUT, lw); }
+    };
+    if (!hat) { c.translate(-0.002, -0.066 - hatUp + (1 - w) * 0.03); c.rotate(-0.05 + bump * 0.25 - (act === Act.Hat ? k * 0.08 * Math.sin(u * 4) : 0) + (1 - w) * 0.05); hatArt(); }
+    else {
+      // bare-headed for once: his hair as a hat leaves it, flat, with one lock that never would lie down
+      shape(c, "M-.1 -.022C-.116 -.13 .116 -.13 .1 -.022Q.088 -.066 .03 -.07Q-.04 -.06 -.075 -.062Q-.094 -.05 -.1 -.022Z", grad(c, -0.1, -0.1, 0.1, 0, col("hairL"), col("hair")), lw * 0.8);
+      c.strokeStyle = OUT; c.lineWidth = 0.014 + lw; c.beginPath(); c.moveTo(-0.01, -0.095); c.quadraticCurveTo(0.0, -0.135, 0.032, -0.132); c.stroke(); c.strokeStyle = col("hairL"); c.lineWidth = 0.014; c.stroke();
+    }
     c.restore();
     // idle: the swish of his hand round his head as he flails
     if (A(Act.Swat) > 0.3) { c.strokeStyle = `rgba(255,248,228,${0.55 * A(Act.Swat)})`; c.lineWidth = 0.012; c.beginPath(); c.ellipse(H.x, H.y - 0.13, 0.21, 0.15, 0, swing - 1.3, swing - 0.25); c.stroke(); }
     // idle: breath smoking in the cold; the drop he flicks off his brow
     if (!back && shv > 0.05) for (let i = 0; i < 2; i++) { const p = (t * 0.6 + i / 2) % 1; dot(c, H.x + 0.12 + p * 0.09, H.y + 0.06 - p * 0.06, 0.014 + p * 0.03, `rgba(232,242,255,${0.32 * (1 - p) * shv})`, 0.01 + p * 0.022); }
     if (act === Act.Brow && u > 1.6 && u < 2.5) { const p = u - 1.6; dot(c, fh.x - 0.03 - p * 0.05, fh.y + 0.02 + p * p * 0.5, 0.011, `rgba(170,225,245,${0.9 * (1 - p / 0.9)})`, 0.015); }
+    if (rare) {
+      if (hat) {
+        // off his head, on its way to his hand or through the air
+        const bx = H.x + Math.sin(H.r) * 0.066, by = H.y - Math.cos(H.r) * 0.066;
+        c.save(); c.translate(lerp(bx, hat.x, hat.off), lerp(by, hat.y, hat.off)); c.rotate(lerp(H.r - 0.05, hat.r, hat.off));
+        hatArt(); c.restore();
+      }
+      const p = act === Act.Pebble ? pebbleAt(u, { x: H.x, y: H.y - 0.285 }) : null;
+      if (p && !p.on) { if (u < 3) pebble(c, p.x, p.y, p.a, OUT, lw); else { c.save(); c.translate(0, 0.33); c.rotate(-lean); c.translate(0, -0.33 - sink); pebble(c, p.x, p.y, p.a, OUT, lw); c.restore(); } }
+      if (act === Act.Rewatch) {
+        c.strokeStyle = col("brass"); c.lineWidth = lw * 0.6; c.beginPath(); c.moveTo(0.012, 0.085); c.quadraticCurveTo(lerp(0.0, dial.x, k) - 0.05, lerp(0.13, dial.y + 0.16, k), lerp(-0.045, dial.x, k), lerp(0.105, dial.y - 0.1 * k, k)); c.stroke();
+      }
+      if (tea) saucer(c, 0.135, 0.128, tea.cup, OUT, lw);
+    }
     if (!back) { torch(); arm(0.115, -0.045, th, 1, s > 0 ? col("coatD") : col("coat")); if (front) arm(lerp(-0.105, 0.02, push), lerp(-0.045, -0.02, push), fh, 1, col("coat")); }
+    if (rare && act === Act.Rewatch && k > 0.25) watchFace(c, dial.x, dial.y, 0.08 * ease(0.25, 0.9, k), u, OUT, lw, new Date());
+    // his thumb over the rim of it
+    if (rare && act === Act.Rewatch && k > 0.6) for (const [wd, cl] of [[0.034 + lw * 1.6, OUT], [0.034, col("skin")]] as const) { c.strokeStyle = cl; c.lineWidth = wd; c.lineCap = "round"; c.beginPath(); c.moveTo(dial.x - 0.076, dial.y + 0.074); c.lineTo(dial.x - 0.06, dial.y + 0.056); c.stroke(); }
+    if (tea) teacup(c, cup.x, cup.y, -0.22 * tea.sip - tea.tip, tea.cup, tea.tea, t, OUT, lw);
     if (A(Act.Watch) > 0.4) { const qx = fh.x + 0.012, qy = fh.y + 0.03; dot(c, qx, qy, 0.036, OUT); dot(c, qx, qy, 0.028, "#f7cf6b"); dot(c, qx, qy, 0.02, "#fffbe8"); c.strokeStyle = OUT; c.lineWidth = lw * 0.35; c.beginPath(); c.moveTo(qx, qy); c.lineTo(qx + Math.sin(t * 2) * 0.014, qy - Math.cos(t * 2) * 0.014); c.stroke(); }
     // effort, and the bump that puts stars in his eyes
     if (push > 0.6) for (let i = 0; i < 2; i++) { const p = (t * 1.6 + i / 2) % 1; dot(c, H.x - 0.1 - p * 0.09, H.y - 0.06 - Math.sin(p * Math.PI) * 0.06, 0.011, `rgba(170,225,245,${1 - p})`, 0.016); }
@@ -287,7 +335,7 @@ export function spark(c: C, x: number, y: number, T: number, k: number, seed: nu
 
 // ---------------------------------------------------------------------------------------- stair
 
-/** What closes a stair that is not UP, in a hex 1 wide: a bronze chain hung across the steps with a round "closed" sign
+/** What closes a chained stair, in a hex 1 wide: a bronze chain hung across the steps with a round "closed" sign
  *  on it. `open` 0 across the way .. 1 let go and fallen. */
 function stairChain(c: C, open: number, T: number, t: number) {
   const lw = line(T), k = ringK(), edge = k > 0.5 ? "#06080d" : OUT, n = 15, X = 0.385, sag = (u: number) => 0.075 - 0.13 * u * u, S = 0.3;
@@ -309,9 +357,9 @@ function stairChain(c: C, open: number, T: number, t: number) {
   c.restore();
 }
 
-/** A flight of steps in a shaft in the floor, climbing to the right: into light when it is UP, closed by a chain when it is not. */
+/** A flight of steps in a shaft in the floor, climbing to the right: into light when it is open, closed by a chain when it is not. */
 export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const up = has(e, Q.UP), lw = line(T), pu = 0.5 + 0.5 * Math.sin(L.t * 1.7), n = 4;
+  const up = has(e, Q.OPEN) || (L.open ?? 0) > 0.5, lw = line(T), pu = 0.5 + 0.5 * Math.sin(L.t * 1.7), n = 4;
   if (up) glow(c, x, y - T * 0.1, T * 0.85, [255, 216, 120], 0.34 + 0.08 * pu);
   unit(c, x, y, T, 1, () => {
     // a kerb of dressed stone, then the dark of the shaft
@@ -345,12 +393,17 @@ export function stair(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
       c.globalCompositeOperation = "source-over";
     }
     c.restore();
+    // let into the floor for good: four clamps on its kerb, as a tablet that cannot be pushed has
+    if (e.socket && !L.icon) for (const s of [-1, 1]) for (const q of [-1, 1]) {
+      c.fillStyle = metal("#a9762f", "#55657c", k); c.strokeStyle = k > 0.5 ? "#06080d" : OUT; c.lineWidth = lw * 0.8; rr(c, s * 0.415 - 0.085, q * 0.235 - 0.075, 0.17, 0.15, 0.03); c.fill(); c.stroke();
+      dot(c, s * 0.43, q * 0.235, 0.03, k > 0.5 ? rgba(SEAM, 0.9) : "#ffe3a0");
+    }
     c.strokeStyle = OUT; c.lineWidth = lw * 0.8; c.stroke(well); c.strokeStyle = "rgba(255,250,226,0.6)"; c.lineWidth = lw * 0.5; c.stroke(D("M-.445 .23V-.256L0 -.514L.445 -.256"));
     const open = Math.max(0, Math.min(1, L.open ?? (up ? 1 : 0)));
     if (open < 0.99 && !has(e, Q.STOP)) stairChain(c, open, T, L.t);
     if (has(e, Q.STOP)) {
       // told to stop, the way is barred: the steps stay in plain sight, in shadow, behind a hexagonal plaque of red ochre
-      // with a raised hand on it, the old sign for "go no further"; if the stair is still UP, its light leaks round it
+      // with a raised hand on it, the old sign for "go no further"; if the stair is open all the same, its light leaks round it
       // won on: the plaque shudders under the push, tips off its pegs and falls away
       const br = L.broke, q = br === undefined ? -1 : br - 0.18;
       c.save(); c.clip(well); c.fillStyle = `rgba(8,4,0,${0.2 * (br === undefined ? 1 : Math.max(0, 1 - br / 0.4))})`; c.fillRect(-0.5, -0.5, 1, 1);
@@ -598,6 +651,24 @@ export function drawSign(c: C, s: Sign, x: number, y: number, size: number, fill
     c.translate(x + size * 0.01, y - size * 0.02); c.fill(hand); c.fill(thumb);
     c.restore(); return;
   }
+  if (s === "OPEN") {
+    // the chain that hangs across a closed stair, parted in the middle: each half has swung down to its own side, link
+    // through link, and the way between them is clear, but for the crack of its parting
+    c.translate(x, y); c.scale(size * 0.98, size * 0.98);
+    for (const q of [-1, 1]) {
+      c.save(); c.scale(q, 1); c.lineWidth = 0.08;
+      for (const [px, py, a, side] of [[-0.38, -0.27, 1.2, 0], [-0.325, -0.09, 1.3, 1], [-0.28, 0.11, 1.4, 0], [-0.255, 0.3, 1.5, 1]]) {
+        c.save(); c.translate(px, py); c.rotate(a); c.beginPath();
+        if (side) { c.moveTo(-0.075, 0); c.lineTo(0.075, 0); } else c.roundRect(-0.135, -0.085, 0.27, 0.17, 0.085);
+        c.stroke(); c.restore();
+      }
+      c.restore();
+    }
+    c.lineWidth = 0.06; c.beginPath();
+    for (const a of [-0.55, 0, 0.55]) { c.moveTo(Math.sin(a) * 0.17, 0.1 - Math.cos(a) * 0.17); c.lineTo(Math.sin(a) * 0.34, 0.1 - Math.cos(a) * 0.34); }
+    c.stroke();
+    c.restore(); return;
+  }
   const g = GLYPH[s];
   if (g) {
     const m = ink(c, g), px = size * m.k; c.font = `${px}px ${FONT_HIERO}`; c.textAlign = "center"; c.textBaseline = "alphabetic";
@@ -681,7 +752,7 @@ export function drawNoun(c: C, noun: string, x: number, y: number, size: number,
   }
   // things with no cartouche of their own (a jackal, a gate) are drawn as themselves
   const kind = NOUN_KIND[noun] ?? (noun.toLowerCase() as Kind);
-  const e: Ent = { id: 7, kind, x: 0, y: 0, dir: kind === "mirror" ? 1 : 0, color: kind === "crystal" ? "red" : kind === "torch" ? "white" : undefined, word: undefined, props: kind === "vyse" ? Q.I : kind === "stair" ? Q.UP : kind === "coal" ? Q.HOT : 0, neg: 0, given: 0, closed: kind === "door", burning: kind === "brazier" };
+  const e: Ent = { id: 7, kind, x: 0, y: 0, dir: kind === "mirror" ? 1 : 0, color: kind === "crystal" ? "red" : kind === "torch" ? "white" : undefined, word: undefined, props: kind === "vyse" ? Q.I : kind === "stair" ? Q.OPEN : kind === "coal" ? Q.HOT : 0, neg: 0, given: 0, closed: kind === "door", burning: kind === "brazier" };
   if (kind === "tablet") { face(c, "I", x, y, size * 1.05, t, { flat: true }); return; }
   c.save(); drawer?.(c, e, x, y, size, { t, alpha: c.globalAlpha, open: kind === "stair" ? 1 : 0, still: 0, icon: true }); c.restore();
 }
@@ -1055,10 +1126,10 @@ export function stoneBlock(c: C, e: Ent, x: number, y: number, T: number, L: Loo
 /**
  * The APEX: a flower of seven golden hexes inlaid in the floor, low, to be stood on. Each hex knows where it lies:
  * the heart (the cockpit) has the flower all round it; each petal is cut with a petal pointing away from the heart.
- * Seams run from hex to hex, so the seven read as one thing. Its seams glow faintly; as the way up, it blazes.
+ * Seams run from hex to hex, so the seven read as one thing. Its seams glow faintly; when it is OPEN, it blazes.
  */
 export function apex(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const up = has(e, Q.UP), t = L.t, lw = line(T), key = (a: number, b: number) => a + "," + b;
+  const up = has(e, Q.OPEN), t = L.t, lw = line(T), key = (a: number, b: number) => a + "," + b;
   const ns = [0, 1, 2, 3, 4, 5].filter((d) => art.apex.has(key(stepX(e.x, e.y, d), stepY(e.y, d))));
   const count = (ax: number, ay: number) => [0, 1, 2, 3, 4, 5].filter((d) => art.apex.has(key(stepX(ax, ay, d), stepY(ay, d)))).length;
   const heart = ns.length === 6, toHeart = ns.find((d) => count(stepX(e.x, e.y, d), stepY(e.y, d)) === 6);

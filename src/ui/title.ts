@@ -14,6 +14,7 @@ import { desertLife } from "../render/critters/scenes";
 import type { Look } from "../render/sprites";
 import type { Ent } from "../core/sim";
 import { isDevBuild } from "../devmode";
+import { TitleEggs } from "./eggs";
 
 const RED = "#ff4a3d", EMBER = "#ff8a5c";
 const HORIZON = 0.69;
@@ -771,6 +772,8 @@ export class TitleScene implements Scene {
   private credits = false;
   private creditsAt = 0;
   private born = -1;
+  /** The small things for whoever lingers (eggs.ts). */
+  private eggs = new TitleEggs();
   private land: { key: string; cv: HTMLCanvasElement; G: Geo; camp: Camp; crests: ReturnType<typeof crestsAt> } | null = null;
 
   constructor() {
@@ -830,16 +833,18 @@ export class TitleScene implements Scene {
   enter() { this.born = app.now; }
 
   key(code: string) {
+    this.eggs.stir(app.now);
     if (this.credits) { this.credits = false; audio.sfx("back"); return; }
     if (code === "Escape" && this.menu !== this.main && !this.menu.page) { this.menu = this.main; audio.sfx("back"); return; }
     this.menu.key(code);
   }
   click(x: number, y: number) {
+    this.eggs.stir(app.now);
     if (this.credits) { this.credits = false; return; }
     this.menu.click(x, y, app.w);
   }
-  hover(x: number, y: number) { if (!this.credits) this.menu.hover(x, y); }
-  wheel(dy: number) { if (!this.credits) this.menu.wheel(dy); }
+  hover(x: number, y: number) { this.eggs.stir(app.now); if (!this.credits) this.menu.hover(x, y); }
+  wheel(dy: number) { this.eggs.stir(app.now); if (!this.credits) this.menu.wheel(dy); }
 
   draw(c: C, w: number, h: number, now: number, dt: number) {
     const u = app.u;
@@ -851,6 +856,9 @@ export class TitleScene implements Scene {
     const H = base - apex;
 
     drawSky(c, w, h, now, 1, HORIZON + 0.01);
+    // the gap the two far pyramids leave on the skyline (see far() above)
+    const gap = { x: cx - half * 1.785 + h * 0.0076, y: h * (HORIZON + 0.006), r: h * 0.0215 };
+    this.eggs.sky(c, w, h, u, now, t, gap);
 
     // ---- the halo of the capstone, breathing
     const wake = ease(t / 2.2);
@@ -872,6 +880,7 @@ export class TitleScene implements Scene {
 
     c.drawImage(this.land.cv, 0, 0);
     drawCamp(c, this.land.camp, u, now, t);
+    this.eggs.land(c, now, t, this.born, gap, { x: this.land.camp.x0, y: this.land.camp.y0, s: this.land.camp.s });
     if (t > 3) sandTrickle(c, G, u, now);
 
     // ---- light on the stone and in the air

@@ -439,6 +439,14 @@ export class AudioEngine {
         for (let i = 0; i < 14; i++) { const w = t + 0.25 + i * 0.09 + r() * 0.12; this.thump(w, 140 + r() * 120, 60, 0.12, 0.1, S); this.burst(w, 0.08, 0.12, 1200 + r() * 900, 400, 1.2); }
         break;
       }
+      // ---- the small things for whoever lingers (src/ui/eggs.ts): all of them quiet
+      case "felt": this.thump(t, 190, 95, 0.07, 0.13, S); this.burst(t, 0.05, 0.08, 900, 420, 1.1); break;   // something small on a felt hat
+      case "pebble": this.burst(t, 0.025, 0.16, 3600 + r() * 700, 2600, 4); this.thump(t, 520, 300, 0.03, 0.05, S); break;
+      case "whirl": for (let i = 0; i < 4; i++) this.burst(t + i * 0.17, 0.15, 0.045, 700 + i * 90, 1500, 1.2, "bandpass", S, 0.07); break;
+      case "ratchet": for (let i = 0; i < 3; i++) this.burst(t + i * 0.05, 0.016, 0.11, 5200 + i * 300, 4200, 6); break;
+      case "clasp": this.burst(t, 0.02, 0.14, 3000, 2200, 5); this.pluck(2350, t + 0.01, 0.018, S, 0.16, 5000, "sine"); break;
+      case "china": this.bell(2380 + r() * 90, t, 0.02, S, 0.55, 1.71); this.bell(3310, t + 0.055, 0.009, S, 0.4, 1.4); break;
+      case "faroff": this.thump(t, 84, 40, 0.5, 0.1, S); this.burst(t, 0.7, 0.05, 700, 160, 0.6, "lowpass"); for (let i = 0; i < 7; i++) this.burst(t + 0.35 + i * 0.09 + r() * 0.06, 0.03, 0.012, 3200, 2000, 2); break;
       case "rubble":
         for (let i = 0; i < 3; i++) { const w = t + i * 0.07 + r() * 0.05; this.thump(w, 180 + r() * 140, 70, 0.08, 0.12, S); this.burst(w, 0.06, 0.12, 1800 + r() * 1200, 600, 1.4); }
         break;

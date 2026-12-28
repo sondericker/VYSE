@@ -185,6 +185,8 @@ export class BindPage implements MenuPage {
     }
   }
 
+  /** The word Back at the foot of the page, to click on. */
+  private backAt: { x: number; y: number; w: number; h: number } | null = null;
   click(x: number, y: number) {
     if (this.listening) {
       const b = this.buttons.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
@@ -193,6 +195,7 @@ export class BindPage implements MenuPage {
       if (b?.what === "clear") { this.sel = row; this.slot = slot; this.clear(); }
       return;
     }
+    const q = this.backAt; if (q && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h) { audio.sfx("back"); this.close(); return; }
     // a slot is the most precise thing under the pointer, so it wins over the line it sits on
     const hits = this.boxes.filter((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h).sort((a, b) => b.slot - a.slot);
     const b = hits[0];
@@ -404,7 +407,8 @@ export class BindPage implements MenuPage {
     // i18n: key hints at the foot of the Controls list: a key cap, then what it does; "TAP" is written on a key cap on touch screens
     const hints: [string, string][] = app.input === "touch" ? [[t("TAP"), t("Change")]]
       : [[first(app.input === "pad" ? "pad" : "keys", "confirm"), t("Change")], [first(app.input === "pad" ? "pad" : "keys", "clear"), t("Clear")], [first(app.input === "pad" ? "pad" : "keys", "back"), t("Back")]];
-    footHints(c, u, cx, narrow ? fy + u * 6 : fy, hints.filter(([k]) => k));
+    const shown = hints.filter(([k]) => k), hy = narrow ? fy + u * 6 : fy, [fx, fw] = footHints(c, u, cx, hy, shown);
+    this.backAt = shown[shown.length - 1]?.[1] === t("Back") ? { x: fx - u * 6, y: hy - u * 16, w: fw + u * 12, h: u * 32 } : null;
 
     if (this.listening) this.drawListen(c, W, H, u, now, px, pw);
     c.restore();
@@ -478,7 +482,8 @@ export function capText(c: C, text: string, x: number, y: number, fs: number) {
 const wrap = wrapLines;
 
 /** Key caps with their meaning (set here in capitals), centred on cx. */
-function footHints(c: C, u: number, cx: number, y: number, items: [string, string][]) {
+/** Returns where the last one is: its left edge and its width. */
+function footHints(c: C, u: number, cx: number, y: number, items: [string, string][]): [number, number] {
   c.textBaseline = "middle"; c.textAlign = "left";
   const parts = items.map(([k, said]) => {
     const what = upper(said);
@@ -499,4 +504,6 @@ function footHints(c: C, u: number, cx: number, y: number, items: [string, strin
     spacedLeft(c, p.what, x, y + u * 0.5, u * 1.4);
     x += p.ww + u * 24;
   }
+  const last = parts[parts.length - 1], lw = last ? last.kw + u * 8 + last.ww : 0;
+  return [x - u * 24 - lw, lw];
 }

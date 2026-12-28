@@ -95,12 +95,14 @@ class Maker {
     const far = (c: Cell) => (door ? hexDist(c.x, c.y, door.x, door.y) : c.x + (this.ask.h - c.y)) - this.offAxis(c, last) * 1.5;
     this.stair = end.filter((c) => this.clear(c, last)).sort((a, b) => far(b) - far(a))[0];
     if (!this.stair) return null;
-    this.put(this.stair, { kind: "stair", dir: 0 });
+    const stair: Piece = { kind: "stair", dir: 0 };
+    this.put(this.stair, stair);
     if (!bars.every((b) => this.bar(b))) return null;
     if (stairLock || (!bars.length && want > 0)) {
-      this.locks.push({ need: { noun: "STAIR", color: "red", obj: "UP" }, from: r.n(last + 1), loose: [] });
+      stair.chained = true;
+      this.locks.push({ need: { noun: "STAIR", color: "red", obj: "OPEN" }, from: r.n(last + 1), loose: [] });
       this.spoken.add("STAIR");
-    } else this.carve("STAIR IS UP");
+    }
     for (const l of this.locks) if (l.need && !this.device(l)) return null;
     const start = r.shuffle(this.cellsOf(0).filter((c) => this.clear(c, 0)));
     const from = this.doors[0] ?? this.stair;

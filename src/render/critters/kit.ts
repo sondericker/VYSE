@@ -12,7 +12,9 @@ export type Kind =
   | "skitter" | "triskel" | "eelpede" | "hexlizard" | "larva" | "blinker" | "drone" | "nanites" | "floater"
   // the newer kin (see kin.ts): the desert's, then the ship's
   | "mantis" | "antlion" | "solifuge" | "millipede" | "bat" | "toad" | "silverfish"
-  | "nutcrab" | "prismite" | "reeler";
+  | "nutcrab" | "prismite" | "reeler"
+  // a caller, very seldom (duel.ts)
+  | "mongoose";
 
 /** Where a creature lives: on the floor, on top of (or up the face of) a wall, or in the air. */
 export const enum Layer { Floor = 0, Wall = 1, Air = 2 }
@@ -35,6 +37,8 @@ export class Spine {
   follow(x: number, y: number) { const dx = x - this.px(0), dy = y - this.py(0), d = Math.hypot(dx, dy); if (d >= this.seg) { const k = this.seg / d; this.push(this.px(0) + dx * k, this.py(0) + dy * k); } }
   /** Called as the head backs up the way it came (into its gap, tail first): takes back the points it has backed past. */
   unfollow(x: number, y: number) { while (this.n > 2 && Math.hypot(x - this.px(1), y - this.py(1)) < this.seg) { this.head = (this.head - 1 + this.cap) % this.cap; this.n--; } }
+  /** Pulled along by the head, at (x, y), and doing nothing about it: every part follows the one before, at its own length. */
+  rope(x: number, y: number) { let ax = x, ay = y; for (let k = 0; k < this.n; k++) { const j = ((this.head - k + this.cap * 4) % this.cap) * 2, dx = this.p[j] - ax, dy = this.p[j + 1] - ay, l = Math.hypot(dx, dy) || 1, d = k ? this.seg : 0; ax = this.p[j] = ax + (dx / l) * d; ay = this.p[j + 1] = ay + (dy / l) * d; } }
   /** Fills SX/SY with `count` points along the body, head first, spaced `seg` apart, sliding smoothly. */
   sample(x: number, y: number, count: number) {
     const f = Math.min(1, Math.hypot(x - this.px(0), y - this.py(0)) / this.seg);
@@ -69,6 +73,8 @@ export interface Bug {
   eyes: number;
   /** a machine run down, 0..1 (ecology.ts: a drone standing dead) */
   off?: number;
+  /** a snake's own: the way it faces while it is up, how far it has struck that way (0..1); what it has swallowed (how big, and how far down); gone limp */
+  aim?: number; stab?: number; lump?: number; lumpAt?: number; limp?: number;
   act: number; actT: number; actL: number;       // what it is doing while it rests (an Act), the time left of it (below 0: until the next), and how long it lasts
 }
 

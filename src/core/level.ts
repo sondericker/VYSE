@@ -3,6 +3,7 @@
  *
  *   #  wall      .  floor     =  grille     -  fallen lintel     (space)  outside
  *   @  VYSE      >  stair     o  rock       s  scarab    D  door    ~  water
+ *   (a stair is the way out; "stair chained" is not, until something says it IS OPEN)
  *   _  plate     G  gate      k  coal       w  crate     i  ice     f  floe    ^  steam   :  sand
  *
  * Any other character is explained in the legend: "crystal red W socket", "tablet ROCK",
@@ -53,7 +54,7 @@ export function parseCarving(text: string): Carving {
   throw new Error("cannot read carving: " + text);
 }
 
-const FLAGS = new Set(["socket", "pivot", "asleep", "burning", "watch", "sealed"]);
+const FLAGS = new Set(["socket", "pivot", "asleep", "burning", "watch", "sealed", "chained"]);
 const NAMED = new Set(["tablet", "well", "portal", "plate", "gate"]);
 
 /**

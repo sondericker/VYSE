@@ -8,13 +8,27 @@ import { Colony, Habitat, Kind, Layer, SPOT, cast, layerOf } from "./life";
 import { K } from "./kit";
 import { isDevBuild } from "../../devmode";
 import { GAPS } from "../stone";
+import { DUEL, Duel, HEIGHT, asked, seldom } from "./duel";
+import type { Quarry } from "./hunt";
+import { save } from "../../save";
 
 type C = CanvasRenderingContext2D;
 const mid = (x: number, y: number): [number, number] => [hexX(x, y) + 0.5, hexY(y) + 0.57735];
+/** ?drama= in a room (dev builds), once: mongoose and its kin (duel.ts), or hunt: the cobra and the mouse. */
+let ASK = typeof location !== "undefined" && isDevBuild() ? new URLSearchParams(location.search).get("drama") : null;
+/** The same, from the Developer menu: it begins in the next room that is opened. */
+export function askDrama(what: string): void { ASK = what; }
 const enum G { None = 0, Free = 1, Full = 2, Wall = 3, WallFull = 4 }
 
 export class RoomLife implements Habitat {
   quake = -100;
+  /**
+   * How much of a stir he has made lately, 0..1. A step, and a look round, and another step is next to nothing; three
+   * or four one on top of another put the whole room on its toes; a few seconds of quiet and it is forgotten.
+   */
+  alarm = 0; moves = 0; private stepAt = -100; private age = 0; private look = 3;
+  /** The mouse at the foot of its wall (ambient.ts keeps it): what the cobra is after. `coax`: it is wanted out here now (dev). */
+  mouse: Quarry | null = null; coax = false;
   private col: Colony;
   private grid: Uint8Array;
   private beams: Uint8Array;
@@ -129,6 +143,12 @@ export class RoomLife implements Habitat {
     for (const n of this.noise) if (this.now - n.at < 0.8) { const e = Math.hypot(n.x - x, n.y - y); if (e < d) { d = e; SPOT.x = n.x; SPOT.y = n.y; } }
     if (d === 99) { SPOT.x = x + 9; SPOT.y = y; }
   }
+  /** A place to lie, or to come and go: bare floor with nothing on it or right beside it, and no light on it. */
+  keep(x: number, y: number): boolean {
+    const i = this.cell(x, y + 0.04); if (i < 0 || this.grid[i] !== G.Free || this.beams[i]) return false;
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2, j = this.cell(x + Math.cos(a) * 0.3, y + Math.sin(a) * 0.3); if (j >= 0 && (this.grid[j] === G.Full || this.beams[j])) return false; }
+    return true;
+  }
   beam(x: number, y: number): number { const i = this.cell(x, y); return i >= 0 ? this.beams[i] : 0; }
   /** From the top of a wall, down its face on a thread to the floor in front of it: the y it reaches, or NaN. */
   drop(x: number, y: number): number {
@@ -156,6 +176,7 @@ export class RoomLife implements Habitat {
   /** For looking at them while working on them (dev builds, with ?critters=): makes something happen now. See Ecology.force. */
   force(what: string) { this.col.eco.force(what, this); }
   dump() { return this.col.eco.dump(); }
+  get colony() { return this.col; }
   lit(x: number, y: number): boolean {
     let best = 9;
     for (let i = 0; i < this.beams.length; i++) {
@@ -194,7 +215,7 @@ export class RoomLife implements Habitat {
     const n = 2 + (floors > 26 ? 1 : 0) + (floors > 48 ? 1 : 0);
     // ?critters=cobra,scarab puts just those in the room (for looking at them)
     const ask = typeof location !== "undefined" && isDevBuild() ? new URLSearchParams(location.search).get("critters") : null;
-    if (ask) (globalThis as unknown as { __life: RoomLife }).__life = this;
+    if (ask || ASK) (globalThis as unknown as { __life: RoomLife }).__life = this;
     const kinds = ask ? (ask.split(",") as Kind[]) : cast(this.alien, n, R, (k: Kind) => (layerOf(k) === Layer.Wall ? walls > 4 : floors > 8) && (k !== "cobra" && k !== "eelpede" || floors > 20));
     for (const k0 of kinds) {
       // (asked for with a "!", it starts close to him)
@@ -235,14 +256,25 @@ export class RoomLife implements Habitat {
   // ------------------------------------------------------------------ time
 
   update(s: State, now: number, dt: number) {
-    this.now = now; this.notice(s);
+    this.now = now; this.notice(s); this.age += dt;
+    if (now - this.stepAt > 0.7) this.alarm = Math.max(0, this.alarm - dt * 0.22);
+    this.seldomly(dt); if (this.col.duel) this.col.hunt.stop(); else this.col.hunt.tick(this, this.mouse, dt);
     if (this.noise.length && now - this.noise[0].at > 1) this.noise.shift();
     this.col.update(this, now, dt);
     for (const b of this.col.bugs) if (b.layer === Layer.Air) this.col.air(b, this, dt, 0.5, 0.4, this.w - 0.5, this.h * 0.8);
   }
 
+  /** Once in a long while, in a quiet corner, the mongoose and the cobra (duel.ts). */
+  private seldomly(dt: number) {
+    if (ASK && !this.col.duel && this.age > 1.5) { const t = asked(ASK); if (t && (this.look -= dt) < 0) { this.look = 0.7; if ((this.col.duel = Duel.begin(this.col, this, t))) ASK = null; } if (ASK === "hunt" && this.mouse) { if (!this.col.bugs.some((b) => b.kind === "cobra") && this.spot(Layer.Floor, 0, 0, 0, false)) this.col.add("cobra", SPOT.x, SPOT.y, this, false); this.coax = true; this.col.hunt.next = Math.min(this.col.hunt.next, 1); if (this.col.hunt.st) { ASK = null; this.coax = false; } } return; }
+    seldom.count(); if (this.alien >= HEIGHT || save.noBugs || this.col.duel || DUEL.on || (this.look -= dt) > 0) return; this.look = 7;
+    if (this.age > 25 && this.alarm < 0.2 && this.R() < 0.15 && seldom.due() && (this.col.duel = Duel.begin(this.col, this))) seldom.came();
+  }
+
   /** Something moved or was walked into: a fright, there and then. */
   onEvents(s: State, ev: Event[], now: number) {
+    const he = ev.find((e) => (e.t === "move" && !e.pushed || e.t === "bump") && s.ents.some((o) => o.id === e.id && o.kind === "vyse"));
+    if (he) { const d = now - this.stepAt; this.moves++; this.stepAt = now; this.alarm = Math.min(1, this.alarm + (he.t === "bump" ? 0.06 : d < 0.3 ? 0.27 : d < 0.6 ? 0.18 : d < 1 ? 0.08 : 0.02)); }
     for (const e of ev) {
       if (e.t === "move" && e.pushed) { const m = mid(e.tx, e.ty); this.noise.push({ x: m[0], y: m[1], at: now }); }
       else if (e.t === "bump") { const who = s.ents.find((o) => o.id === e.id); if (who) { const m = mid(who.x, who.y); this.noise.push({ x: m[0] + VX[e.dir] * 0.5, y: m[1] + VY[e.dir] * 0.5, at: now }); } }

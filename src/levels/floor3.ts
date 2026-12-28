@@ -7,7 +7,7 @@ export const FLOOR3: LevelDef[] = [
     id: "4-1", name: "Riverbank", type: "lesson", first: true,
     hint: "Walk where you are spoken of.",
     discovery: "Boat means float; you can float by walking inside a sentence.",
-    carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "ROCK IS PUSH"],
+    carved: ["VYSE IS I", "WATER IS DEVOURS", "ROCK IS PUSH"],
     mural: ["DEVOURS"],
     map: [
       "  ## ########",
@@ -27,7 +27,7 @@ export const FLOOR3: LevelDef[] = [
     id: "4-4", name: "Still Water", type: "twist",
     hint: "Some stones should not sink.",
     discovery: "A rock that floats stays whole on the water, and a whole rock is tall: it casts a shadow on the river. A rock that sinks just becomes more floor.",
-    carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "ROCK IS PUSH"],
+    carved: ["VYSE IS I", "WATER IS DEVOURS", "ROCK IS PUSH"],
     map: [
       " ############  ",
       "#........D.>#  ",
@@ -53,7 +53,7 @@ export const FLOOR3: LevelDef[] = [
     id: "4-2", name: "The Ford", type: "development",
     hint: "A stone that floats is still a stone.",
     discovery: "Rocks told to float will not fill the river, but a row of them can be shoved across it, each push driving the far one deeper. Drown the word that names them and every floating rock sinks where it stands; the ones on dry land stay. Drown it too soon and the rocks can no longer be pushed.",
-    carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS"],
+    carved: ["VYSE IS I", "WATER IS DEVOURS"],
     map: [
       " #######  ##",
       "#..S.~~###>#",
@@ -83,7 +83,7 @@ export const FLOOR3: LevelDef[] = [
     id: "4-5", name: "The Ember", type: "development",
     hint: "Never touch the ember; touch what touches it.",
     discovery: "Bare hands can't push coal, but a rock pushed into it moves it. Coal pushed into water boils it into steam, which you can walk through. Boiling comes before devouring.",
-    carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "ROCK IS PUSH"],
+    carved: ["VYSE IS I", "WATER IS DEVOURS", "ROCK IS PUSH"],
     mural: ["GLOW"],
     map: [
       " ############",
@@ -117,8 +117,9 @@ export const FLOOR3: LevelDef[] = [
       "##########   ",
     ],
     legend: {
+      ">": "stair chained",
       A: "crystal red W socket",
-      B: "tablet UP",
+      B: "tablet OPEN",
       C: "tablet STAIR",
     },
   },
@@ -141,10 +142,11 @@ export const FLOOR3: LevelDef[] = [
       "#############",
     ],
     legend: {
+      ">": "stair chained",
       I: "tablet I socket",
       G: "crystal green NE socket",
       A: "water",
-      U: "tablet UP socket",
+      U: "tablet OPEN socket",
       R: "crystal red NW socket",
       S: "tablet STAIR socket",
     },
@@ -154,7 +156,7 @@ export const FLOOR3: LevelDef[] = [
     newRules: ["float", "croc"],
     hint: "The river keeps the order you give it.",
     discovery: "Whatever floats, the crocodile shoves ahead of it, and at the end of its run things stack against the bank. A stone floats only while ROCK IS FLOAT holds; a raft crossing that beam takes the word, and every floating stone sinks where it lies. So the stone must stop one short of the end, and the raft that drowns it comes last.",
-    carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "ROCK IS PUSH"],
+    carved: ["VYSE IS I", "WATER IS DEVOURS", "ROCK IS PUSH"],
     map: [
       " ########   ",
       "#@......##  ",
@@ -176,7 +178,7 @@ export const FLOOR3: LevelDef[] = [
     id: "4-3", name: "Porter's Beat", type: "twist",
     hint: "The porters share one word.",
     discovery: "A walking statue is a weight. It stops dead the moment its own body stands between its crystal and WALK, and every statue named by that sentence stops with it: one porter can be the brake that leaves the other on its plate.",
-    carved: ["VYSE IS I", "STAIR IS UP"],
+    carved: ["VYSE IS I"],
     map: [
       "       ##      ",
       "#######W#####  ",
@@ -216,6 +218,7 @@ export const FLOOR3: LevelDef[] = [
       "#############",
     ],
     legend: {
+      ">": "stair chained",
       T: "tablet STATUE socket",
       K: "crystal red E socket",
       W: "tablet WALK socket",
@@ -224,14 +227,14 @@ export const FLOOR3: LevelDef[] = [
       s: "statue W",
       S: "crystal red SE socket",
       U: "tablet STAIR socket",
-      P: "tablet UP socket",
+      P: "tablet OPEN socket",
     },
   },
   {
     id: "4-9", name: "Inundation", type: "exam", exam: true,
     hint: "A cloud listens only while the light finds it first.",
     discovery: "A cloud in a beam takes the name. Named PUSH it can be walked out of the river and steered, but only toward its crystal, while it stays first in the light, and a cloud that steals PUSH leaves the rocks unmovable: the stones must be laid before the cloud is made.",
-    carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS", "STATUE IS HOT"],
+    carved: ["VYSE IS I", "WATER IS DEVOURS", "STATUE IS HOT"],
     map: [
       " #############",
       "#..C.~~~...D>#",

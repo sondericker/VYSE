@@ -3,7 +3,7 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { LevelDef, buildState } from "../core/level";
 import { DIR_OF, Dir, stepX, stepY } from "../core/hex";
-import { Input, State, VOID, WALL, clone, has, isFlat, stateKey, step, tileAt } from "../core/sim";
+import { Input, State, clone, has, isFlat, isRooted, stateKey, step, tileAt } from "../core/sim";
 import { Color, Q, isSign } from "../core/words";
 import { TIERS, Tier, tierOf, floorNo } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
@@ -18,14 +18,16 @@ import { rulesFresh } from "./rules";
 import { Examine, ExamineTarget } from "./examine";
 import { TouchPad, icon } from "./touch";
 import { Device, binds, label, short } from "../input";
-import { WalkStep, leader, planWalk, wayTo } from "./walk";
+import { clickInput, leader } from "./walk";
+import { RoomEggs } from "./eggs";
 
 /** Six ways: Q E, A D, Z X and the number pad. W and S, and the up and down arrows, zigzag straight up and down a column. */
 const MOVE: Record<string, Dir> = {
   KeyD: 0, KeyX: 1, KeyZ: 2, KeyA: 3, KeyQ: 4, KeyE: 5, ArrowRight: 0, ArrowLeft: 3,
   Numpad6: 0, Numpad3: 1, Numpad1: 2, Numpad4: 3, Numpad7: 4, Numpad9: 5,
 };
-const anyI = (s: State) => s.ents.some((e) => !e.dead && has(e, Q.I)) || (s.shadeQ & Q.I) !== 0;
+/** Is anyone I who could walk? (What is built in place can be named, but no key moves it.) */
+const anyI = (s: State) => s.ents.some((e) => !e.dead && has(e, Q.I) && !isRooted(e)) || (s.shadeQ & Q.I) !== 0;
 /** What is printed along the bottom, on each device, from the player's own bindings. */
 function prompts(dev: string): [string, string][] {
   if (dev !== "keys" && dev !== "pad") return [];
@@ -104,18 +106,21 @@ export class PlayScene implements Scene {
   /** Walking controls only while nothing lies over the room: the notebook and the viewer take the menus' (B shuts them). */
   get hex() { return !this.menu && !this.book; }
   private wonAt = -1;
+  /** The small things for whoever lingers (eggs.ts): they watch, and never touch the State. */
+  private eggs: RoomEggs;
+  private held = false;
   private hadYou = true;
   private darkAt = -1;
   private vyseId = -1;
   // the advice under the name is earned: it shows only once the room has put up a fight
-  private effort = 0; private resets = 0; private enteredAt = -1; private hintAt = -1;
+  private effort = 0; private resets = 0; private enteredAt = -1; private hintAt = -1; private learntAt = -1; private darkY = 0; private darkX = 0;
   private tone = "";
   private bornAt = -1;
   private muffled = false;
   private rumbled = false;
   private buttons: { x: number; y: number; r: number; code: string; icon: string }[] = [];
-  /** A walk to a hex that was clicked or tapped: the beats still to take, each with how the room must stand after it. */
-  private walk: { steps: WalkStep[]; i: number } | null = null;
+  /** The hex under the mouse. */
+  private aim: { x: number; y: number } | null = null;
   /** Moves to play back at once, for screenshots and tests ("E SE . NW"). */
   constructor(private def: LevelDef, auto = "", private trial?: Trial) {
     this.tier = trial ? TIERS[trial.floor] ?? tierOf(def.id) : tierOf(def.id);
@@ -126,6 +131,7 @@ export class PlayScene implements Scene {
     const alien = q ? parseFloat(q) : this.tier.alien;
     this.view = new RoomView(this.s, def.id, alien);
     audio.alien = alien;
+    this.eggs = new RoomEggs(this.view, this.vyseId);
     // the ways out, in the pause menu and again at the foot of Settings
     const exits: MenuItem[] = trial ? [{ label: "Back to the designer", select: () => this.leave() }] : [
       { label: tk("Return to map"), select: () => app.go(new MapScene(this.def.id)) },
@@ -196,7 +202,8 @@ export class PlayScene implements Scene {
       const bumps = ev.filter((e) => e.t === "bump");
       this.s = before; this.view.setState(this.s);
       this.view.onEvents(bumps, app.now);
-      if (!quiet && bumps.length) audio.sfx("bump");
+      this.view.strain(input);
+      if (!quiet) { if (bumps.length) audio.sfx("bump"); this.eggs.acted(input, bumps, false, this.held, app.now); }
       return;
     }
     this.undo.push({ s: before, moves: this.moves }); this.redo = [];
@@ -204,7 +211,9 @@ export class PlayScene implements Scene {
     this.note();
     if (!this.s.won && !quiet) this.ask();
     this.view.onEvents(ev, app.now);
+    if (input !== "wait") this.view.strain(input);
     if (quiet) return;
+    this.eggs.acted(input, ev, true, this.held, app.now);
     let pushed = false, stepped = "", died = "", melted = false;
     for (const e of ev) {
       if (e.t === "move") { if (e.pushed) pushed = true; else stepped = this.s.ents.find((q) => q.id === e.id)?.kind ?? ""; }
@@ -245,7 +254,7 @@ export class PlayScene implements Scene {
     this.book = new Notebook(() => (this.book = null), { id: this.def.id, ents: this.s.ents }, this.view.alien, at);
   }
 
-  private undoOne() { if (this.goTo(this.undo, this.redo)) { this.view.rewind = 1; audio.sfx("undo"); } }
+  private undoOne() { if (this.goTo(this.undo, this.redo)) { this.view.rewind = 1; audio.sfx("undo"); this.eggs.undid(app.now); } }
   private redoOne() { if (this.goTo(this.redo, this.undo)) audio.sfx("step"); }
   /** Take the last step off one pile and lay how things stand now on the other. */
   private goTo(from: { s: State; moves: number }[], to: { s: State; moves: number }[]): boolean {
@@ -280,7 +289,7 @@ export class PlayScene implements Scene {
     const e = here.find((o) => !isFlat(o)) ?? here[0];
     const inlay = this.view.inlays.find((k) => k.x === x && k.y === y);
     const target: ExamineTarget = e ? { kind: "ent", e } : inlay ? { kind: "inlay", q: inlay.q, x, y } : { kind: "tile", tile: tileAt(this.s, x, y), x, y };
-    this.book = new Examine(target, { s: this.s, alien: this.view.alien, blank: this.view.blank }, () => (this.book = null));
+    this.book = new Examine(target, { s: this.s, alien: this.view.alien, blank: this.view.blank, solved: !this.trial && this.def.id in save.solved }, () => (this.book = null));
   }
   private tabletAt(x: number, y: number) { const h = this.view.pick(x, y); return h ? this.s.ents.find((e) => !e.dead && e.kind === "tablet" && e.x === h.x && e.y === h.y) : undefined; }
   floorAt(x: number, y: number) {
@@ -293,9 +302,13 @@ export class PlayScene implements Scene {
   update() {
     if (this.s.won && this.def.id.startsWith("F") && app.now - this.wonAt > LAUNCH.end) { this.leave(); return; }   // no button press: the Apex tears free and the ship simply goes
     if (this.glassUp) this.glass.repeat((code, rep) => this.key(code, rep), paceMs() + 30); else this.glass.clear();
-    if (this.walk && performance.now() - this.lastAct >= Math.max(140, paceMs() + 40)) this.walkOn();
+    // the hex under the mouse is outlined only when a click on it would do something
+    const m = this.menu || this.book || this.s.won ? null : this.aim;
+    this.eggs.update(this.s, app.now, !this.menu && !this.book && !this.s.won);
+    this.view.hover = m && clickInput(this.s, m.x, m.y) !== null ? m : null;
   }
   tap(x: number, y: number, held: boolean) {
+    this.view.poke(app.now); this.eggs.stir(app.now);
     if (this.menu || this.book || this.s.won) { this.click(x, y); return; }
     for (const b of this.buttons) if (Math.hypot(x - b.x, y - b.y) < b.r * 1.4) { this.key(b.code, false); return; }
     const t = this.tabletAt(x, y), h = this.view.pick(x, y);
@@ -303,40 +316,18 @@ export class PlayScene implements Scene {
     if (h && (t || held)) this.examineAt(h.x, h.y); else if (!held && !h) this.key("Space", false);
   }
 
-  /** A click or tap on hex (x, y): on him, a wait; beside him, a step exactly as the keys would take (pushes too);
-   *  further off, a walk there, beat by beat, that never pushes, never dies and never changes the law on the way.
-   *  A tablet further off is read instead (false: the caller examines it). */
+  /** A click or tap on hex (x, y): one beat, exactly as the keys would take it (false: it asks for none, and the caller may read a tablet there). */
   private pointAt(x: number, y: number): boolean {
-    this.walk = null;
-    this.view.poke(app.now);
-    const me = leader(this.s);
-    if (!me) return false;
-    const now = performance.now();
-    if (me.x === x && me.y === y) { this.lastAct = now; this.act("wait"); return true; }
-    const d = wayTo(me.x, me.y, x, y);
-    if (d !== -1) { this.lastAct = now; this.act(d); return true; }
-    if (this.tabletAt(this.view.cx(x, y), this.view.cy(y))) return false;
-    const tile = tileAt(this.s, x, y);
-    if (tile === WALL || tile === VOID) return true;
-    const plan = planWalk(this.s, x, y);
-    if (plan) { this.walk = { steps: plan.steps, i: 0 }; this.walkOn(); }
-    return true;
-  }
-  /** The next beat of a walk, if the room still stands as planned (else the walk stops). */
-  private walkOn() {
-    const w = this.walk;
-    if (!w || this.menu || this.book || this.s.won || w.i >= w.steps.length) { this.walk = null; return; }
-    const st = w.steps[w.i], c = clone(this.s);
-    step(c, st.input);
-    if (stateKey(c) !== st.key) { this.walk = null; return; }
+    this.view.poke(app.now); this.eggs.stir(app.now); this.held = false;
+    const input = clickInput(this.s, x, y);
+    if (input === null) return false;
     this.lastAct = performance.now();
-    this.act(st.input);
-    if (++w.i >= w.steps.length) this.walk = null;
+    this.act(input);
+    return true;
   }
 
   key(code: string, repeat: boolean) {
-    this.view.poke(app.now); // VYSE snaps out of whatever he was idly doing
-    this.walk = null;        // and stops walking to a hex that was clicked
+    this.view.poke(app.now); this.eggs.stir(app.now); this.held = repeat; // VYSE snaps out of whatever he was idly doing
     if (this.book) { if (!repeat) this.book.key(code); return; }
     if (this.menu) {
       if ((code === "Escape" || code === "KeyU") && !this.menu.page) { audio.sfx("back"); this.menu = this.menu === this.pause ? null : this.pause; }
@@ -370,6 +361,7 @@ export class PlayScene implements Scene {
   keyUp(_code: string) { /* nothing is held */ }
 
   click(x: number, y: number) {
+    this.view.poke(app.now); this.eggs.stir(app.now);
     if (this.book) { this.book.click(x, y); return; }
     if (this.menu) { this.menu.click(x, y, app.w); return; }
     if (this.s.won) { if (app.now - this.wonAt > 0.7) this.leave(); return; }
@@ -381,6 +373,7 @@ export class PlayScene implements Scene {
   }
   /** A right click on a hex examines it. */
   examineClick(x: number, y: number) {
+    this.view.poke(app.now); this.eggs.stir(app.now);
     if (this.book || this.menu || this.s.won) return;
     const h = this.view.pick(x, y);
     if (h) { this.examineAt(h.x, h.y); return; }
@@ -389,7 +382,7 @@ export class PlayScene implements Scene {
     if (q) this.book = new Examine({ kind: "inlay", q, x: -1, y: -1 }, { s: this.s, alien: this.view.alien, blank: this.view.blank }, () => (this.book = null));
   }
   wheel(dy: number) { this.menu?.wheel(dy); }
-  hover(x: number, y: number) { this.menu?.hover(x, y); this.view.hover = this.menu || this.book ? null : this.view.pick(x, y); }
+  hover(x: number, y: number) { this.menu?.hover(x, y); this.aim = this.view.pick(x, y); }
 
   private leave() {
     this.book?.dispose(); this.book = null;
@@ -497,7 +490,10 @@ export class PlayScene implements Scene {
       c.font = `600 ${u * 11}px ${FONT_DISPLAY}`; c.fillStyle = rgba("#7fd9cc", 0.75); c.textAlign = "left";
       c.fillText(`DESIGNER TEST PLAY  ·  ${app.input === "pad" ? label("b9") : "ESC"} FOR THE MENU`, app.safe.l + u * 28, app.safe.t + u * 26);
     }
-    if (save.prompts) keycaps(c, prompts(app.input), w - u * 28, h - u * 24, u, w - u * 200);
+    // (in the very first room the keys that walk come first, on their own; these follow when he has the way of it)
+    if (this.moves >= 6 && this.learntAt < 0) this.learntAt = now;
+    const learnt = this.def.id !== "1-1" || app.input !== "keys" || s.won ? 1 : this.learntAt < 0 ? 0 : Math.min(1, (now - this.learntAt) / 1.5);
+    if (save.prompts && learnt > 0) { c.globalAlpha = learnt; keycaps(c, prompts(app.input), w - u * 28, h - u * 24, u, w - u * 200); c.globalAlpha = 1; }
 
     // ---- buttons for mouse and touch
     const sa = app.safe, br = touch ? app.dpr * 19 : u * 20, bx = (i: number) => w - sa.r - u * 14 - br - i * br * 2.5;
@@ -515,20 +511,24 @@ export class PlayScene implements Scene {
       c.arc(this.view.cx(stepX(me.x, me.y, this.nudge), stepY(me.y, this.nudge)), this.view.cy(stepY(me.y, this.nudge)), this.view.T * 0.36, 0, 6.283); c.stroke();
     }
 
-    // ---- the very first room says how to move, until you do
-    if (this.def.id === "1-1" && this.moves === 0 && !s.won) {
+    // ---- the very first room says how to move, and goes on saying it until you have the way of it
+    const teach = app.input === "keys" ? 1 - learnt : this.moves === 0 ? 1 : 0;
+    if (this.def.id === "1-1" && teach > 0 && !s.won) {
       c.textAlign = "center";
-      c.globalAlpha = 0.55 + 0.35 * Math.sin(now * 2.4);
+      c.globalAlpha = (this.moves ? 0.8 : 0.65 + 0.3 * Math.sin(now * 2.4)) * teach;
       c.font = `600 ${u * 13}px ${FONT_DISPLAY}`;
       c.fillStyle = "#fff1c4";
       const k = (id: string) => short("keys", id) || "·";
       const dpad = ["nw", "ne", "w", "e", "sw", "se"].some((id) => binds("pad", id).some((b) => /\bb1[2-5]\b/.test(b)));
       // i18n: the first room's prompt: WALK after the keys that walk; or, for a controller or touch screen, a short line on how to walk
-      const how = { keys: `${k("nw")} ${k("up")} ${k("ne")}   ${k("w")} ${k("down")} ${k("e")}   ${k("sw")} ${k("se")}   ${upper(t("Walk"))}`, pad: upper(dpad ? t("Stick or d-pad walks") : t("The stick walks")), touch: upper(t("The pad walks six ways")) }[app.input];
+      const how = { keys: `↖ ${k("nw")}   ↗ ${k("ne")}   ← ${k("w")}   → ${k("e")}   ↙ ${k("sw")}   ↘ ${k("se")}`, pad: upper(dpad ? t("Stick or d-pad walks") : t("The stick walks")), touch: upper(t("The pad walks six ways")) }[app.input];
       // under the room and its carved stones, never across them, and above the corner notes
       const v = this.view, foot = v.cy(s.h - 1 + (v.strip ? v.stripRows : 0)) + v.T * 0.75;
       const hy = Math.min(Math.max(lawY - u * (touch ? 32 : 44), foot + u * 12), h - below - u * (touch ? 20 : 46));
-      spaced(c, how, w / 2, hy, u * (narrow ? 2 : 4) * fit(c, how, w - u * 40, u * (narrow ? 2 : 4)));
+      const two = app.input === "keys", hy1 = two ? hy - u * 10 : hy;
+      spaced(c, how, w / 2, hy1, u * (narrow ? 2 : 4) * fit(c, how, w - u * 40, u * (narrow ? 2 : 4)));
+      // i18n: the first room's prompt, under a row of arrows with their keys: the other ways to walk. A tile is one hexagon of the floor; "him" is VYSE, the hero
+      if (two) { body(c, u, 15, true); c.textAlign = "center"; c.fillStyle = "#fff1c4"; fillFit(c, t("or the arrow keys, or click the tile beside him"), w / 2, hy + u * 12, w - u * 40); }
       c.globalAlpha = 1;
     }
 
@@ -537,30 +537,35 @@ export class PlayScene implements Scene {
       const a = Math.min(1, (now - this.darkAt) / 0.6);
       c.globalAlpha = a;
       c.textAlign = "center";
-      const y = lawY - u * 88;
-      c.fillStyle = "rgba(8,8,14,0.7)";
+      // clear of him and of the pieces, as low down as it can be
+      const room = Math.max(0, Math.min(u * 330, w / 2 - u * 280));
+      if (!this.darkY) { let least = 1e9; for (const dx of [0, -0.5, 0.5, -1, 1]) for (let q = lawY - u * 33; q > top + u * 44; q -= u * 12) { const v = this.view.covers(w / 2 + dx * room, q, u * 520, u * 88) + 0.003 * (lawY - q) / u + 0.5 * Math.abs(dx); if (v < least) { least = v; this.darkY = q; this.darkX = dx * room; } } }
+      const y = this.darkY || lawY - u * 88, mx = w / 2 + this.darkX;
+      c.fillStyle = "rgba(8,8,14,0.86)";
       // say why: here only the light named him, so out of the beam he is no one
       // if the light made him into something else, say so plainly
       const was = s.ents.find((e) => e.id === this.vyseId), dead = !was || was.dead;
       const why = was && !dead && was.kind !== "vyse" ? (BECAME[was.kind] ? t(BECAME[was.kind]) : `He is ${/^[aeiou]/.test(was.kind) ? "an" : "a"} ${was.kind} now, and a ${was.kind} has no will.`)
         // i18n: why VYSE (the hero, "him") is no longer the player: nothing names him "I" any more
         : s.carved.some((r) => r.obj === "I") ? t("What made you is gone.") : t("Nothing cut in the stone names him here. Only the light did.");
-      c.beginPath(); c.roundRect(w / 2 - u * 260, y - u * 44, u * 520, u * 88, u * 10); c.fill();
+      c.beginPath(); c.roundRect(mx - u * 260, y - u * 44, u * 520, u * 88, u * 10); c.fill();
       body(c, u, 24, true);
       c.fillStyle = "#e9dcc0";
       // i18n: VYSE is the hero's name: keep it as it is, in capitals
-      fillFit(c, t("The light has left VYSE."), w / 2, y - u * 16, u * 500);
+      fillFit(c, t("The light has left VYSE."), mx, y - u * 16, u * 500);
       body(c, u, 14, true);
       c.fillStyle = "rgba(233,220,192,0.75)";
-      fillFit(c, why, w / 2, y + u * 8, u * 500);
+      fillFit(c, why, mx, y + u * 8, u * 500);
       c.font = `500 ${u * 11}px ${FONT_DISPLAY}`;
       c.fillStyle = rgba(GOLD, 0.8);
       const again: [string, string][] = [["undo", t("Undo")], ["wait", t("Wait")], ["restart", t("Restart")]];
       // i18n: on touch screens, under the message that VYSE is no one
       const line = app.input === "touch" ? upper(t("Undo, or start again")) : said(app.input, again);
-      spaced(c, line, w / 2, y + u * 30, u * 2 * fit(c, line, u * 500, u * 2));
+      spaced(c, line, mx, y + u * 30, u * 2 * fit(c, line, u * 500, u * 2));
       c.globalAlpha = 1;
     }
+
+    if (you) this.darkY = this.darkX = 0;
 
     // ---- cleared
     // (not at the Apex: there the room itself tears free, and the launch is the reward)
@@ -569,19 +574,21 @@ export class PlayScene implements Scene {
       const a = Math.max(0, Math.min(1, (t - 0.5) / 0.6));
       if (a > 0) {
         c.globalAlpha = a;
-        c.fillStyle = "rgba(6,6,12,0.55)"; c.fillRect(0, h / 2 - u * 70, w, u * 140);
+        // across the middle, or just clear of whoever has won: that is his moment
+        const wy = this.view.wonAt[1], room = u * 70 + this.view.T * 0.95, my = Math.abs(wy - h / 2) >= room ? h / 2 : wy > h / 2 ? Math.max(top + u * 70, wy - room) : Math.min(h - u * 90, wy + room);
+        c.fillStyle = "rgba(6,6,12,0.55)"; c.fillRect(0, my - u * 70, w, u * 140);
         c.textAlign = "center";
         c.font = `600 ${u * 40}px ${FONT_DISPLAY}`;
         c.fillStyle = "#fff1c4"; c.shadowColor = GOLD; c.shadowBlur = u * 30;
         // i18n: the room is solved: large, in capitals
         const opens = upper(tl("The way opens"));
-        spaced(c, opens, w / 2, h / 2 - u * 8, u * 12 * fit(c, opens, w - u * 40, u * 12));
+        spaced(c, opens, w / 2, my - u * 8, u * 12 * fit(c, opens, w - u * 40, u * 12));
         c.shadowBlur = 0;
         body(c, u, 20, true);
         c.fillStyle = "rgba(233,220,192,0.85)";
         const best = save.solved[this.def.id];
         // i18n: under "The way opens": the moves taken, and the best so far
-        c.fillText(tl("{n} moves", { n: this.moves }) + (best < this.moves ? "   ·   " + tl("your best is {n}", { n: best }) : ""), w / 2, h / 2 + u * 32);
+        c.fillText(tl("{n} moves", { n: this.moves }) + (best < this.moves ? "   ·   " + tl("your best is {n}", { n: best }) : ""), w / 2, my + u * 32);
         c.globalAlpha = 1;
       }
       if (t > 3.2) this.leave();

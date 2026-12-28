@@ -23,29 +23,34 @@ import { isUpdated, updateRoom } from "../../localrooms";
 import { Host, closeSheet, downloadText, openAbout, openChoice, openDetails, openExport, openFileList, openImport, openInlay, openPicker, openPopulate, openPrompt, PopulateChoice, pickFile, searchBox, sheetOpen, sheetPad, sheetPadSync } from "./dom";
 import { drawPiece, drawTile, iconOf } from "./icons";
 import {
-  Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
-  parseRooms, problems, resize, toDef, toFile, toTS, tryBuild,
+  Cell, Draft, Piece, Problem, SolveRecord, Tile, carvingError, cloneDraft, draftFromUp, emptyDraft, fileStem, fileText, fromDef, fromFile, isPuzzleFile,
+  parseRooms, problems, resize, roomOf, toDef, toFile, toTS, tryBuild,
 } from "./model";
 import { Entry, FieldId, GROUPS, PALETTE, colorsFor, fieldsFor, kindLabel } from "./palette";
 import type { PopulateSays } from "./populate.worker";
 import type { SolveSays } from "./solve.worker";
 import { PadBtn, PadReader, padName } from "./pad";
 
+import { fromUp, speaksUp } from "../../core/oldrule";
 import { IDS, renumber } from "../../ids";
 
+/** A room pasted as text carries no date: one that speaks of UP is from before stairs were open by nature. */
+const pasted = (d: LevelDef) => (speaksUp(d) ? fromUp(d) : d);
 const STORE = "vyse.designer.v1";
 interface Saved { d: Draft; at: number; file?: string | null }
-interface Store { drafts: Record<string, Saved>; last?: string; ids?: number }
+interface Store { drafts: Record<string, Saved>; last?: string; ids?: number; open?: boolean }
 const loadStore = (): Store => {
   try {
     const s: Store = { drafts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") };
     // drafts kept with older room codes (src/ids.ts) take the codes of now
     const from = s.ids ?? 1;
     if (from < IDS) for (const v of Object.values(s.drafts)) { v.d.id = renumber(v.d.id, from); if (v.d.origin) v.d.origin = renumber(v.d.origin, from); }
+    // and those from when a stair had to be told it was UP take the words of now
+    if (!s.open) { for (const v of Object.values(s.drafts)) draftFromUp(v.d); s.open = true; }
     return s;
   } catch { return { drafts: {} }; }
 };
-const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify({ ...s, ids: IDS })); } catch { /* full or private: drafts live only in memory */ } };
+const putStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify({ ...s, ids: IDS, open: true })); } catch { /* full or private: drafts live only in memory */ } };
 
 interface RoomsApi { folder(): Promise<string>; list(): Promise<{ name: string; path: string; modified: number }[]>; read(p: string): Promise<string>; write(name: string, text: string, replace: boolean): Promise<string>; saveAs?(name: string, text: string): Promise<string | null>; openAny?(): Promise<{ path: string; text: string } | null>; opened?(): Promise<{ path: string; text: string } | null>; onOpen?(fn: (f: { path: string; text: string }) => void): void }
 const roomsApi = (): RoomsApi | null => (window as any).vyse?.rooms ?? null;
@@ -288,7 +293,7 @@ export class DesignerScene implements Scene, Host {
         this.toast(`Opened ${path ?? name}`);
         return;
       }
-      const defs = parseRooms(text);
+      const defs = parseRooms(text).map(pasted);
       const def = defs[0];
       this.load(fromDef(def, this.floorOf(def.id), LAW[def.id] ?? []), null);
       this.toast(`Imported ${def.id}, ${def.name}${defs.length > 1 ? ` (the first of ${defs.length} rooms)` : ""}.`);
@@ -468,7 +473,7 @@ export class DesignerScene implements Scene, Host {
     if (p.color) bits.push(p.color);
     if (fieldsFor(p.kind).includes("dir")) bits.push(DIR_NAMES[p.dir]);
     if (p.kind === "mirror") bits.push(`${(p.dir % 6) * 30}°`);
-    for (const f of ["socket", "pivot", "asleep", "burning", "watch"] as const) if (p[f]) bits.push(f);
+    for (const f of ["socket", "pivot", "asleep", "burning", "watch", "chained"] as const) if (p[f]) bits.push(f);
     if (p.rail !== undefined) bits.push("rail");
     return bits.join(" · ");
   }
@@ -835,8 +840,8 @@ export class DesignerScene implements Scene, Host {
   }
   private importText() {
     openImport((t) => {
-      try { const j = JSON.parse(t); if (isPuzzleFile(j)) return [j.room]; } catch { /* not JSON */ }
-      return parseRooms(t);
+      try { const j = JSON.parse(t); if (isPuzzleFile(j)) return [roomOf(j)]; } catch { /* not JSON */ }
+      return parseRooms(t).map(pasted);
     }, (def) => {
       this.load(fromDef(def, this.floorOf(def.id), LAW[def.id] ?? []), null);
       this.toast(`Imported ${def.id}, ${def.name}.`);
@@ -1998,7 +2003,7 @@ export class DesignerScene implements Scene, Host {
       } else {
         const on = !!p[f];
         this.label(c, f.toUpperCase(), x, y + rh / 2, rgba("#cfc2a6", 0.8), 9.5);
-        const tips: Record<string, string> = { socket: "Held fast in a socket: it cannot be pushed", pivot: "Turns 30° when pushed", asleep: "Speaks only while plain light falls on it", burning: "Lit: hot, and it glows", watch: "Turns one notch a turn toward whatever is I" };
+        const tips: Record<string, string> = { socket: "Held fast in a socket: it cannot be pushed", pivot: "Turns 30° when pushed", asleep: "Speaks only while plain light falls on it", burning: "Lit: hot, and it glows", watch: "Turns one notch a turn toward whatever is I", chained: "Closed by a chain: no way out until something says STAIR IS OPEN" };
         const flip = () => set((q) => { q[f] = !on || undefined; });
         this.btn(c, on ? "ON" : "OFF", x + w * 0.36, y + u * 2, flip, { w: w * 0.64, on, size: 10, tip: tips[f] });
         this.rowsNext.push({ x, y, w, h: rh, prev: flip, next: flip, click: flip });

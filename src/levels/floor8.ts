@@ -8,7 +8,7 @@ export const FLOOR8: LevelDef[] = [
     id: "9-1", name: "The Chart Room", type: "lesson", first: true,
     hint: "The light obeys the first thing it meets.",
     discovery: "White light says MUST, and MUST beats IS NOT: the red STATUE IS WALK loses to the carved STATUE IS NOT WALK, the white STATUE MUST WALK does not. The walking statue opens the gate only while it stands on the plate, and the only way to the gate runs inside the white light, where your own body becomes the subject and the statue stops. So step into the light the turn the statue reaches the plate (it waits there for you), or pull STATUE out of the line at that moment so the white light falls on SAND. Whatever white sentence stands when you leave holds on every room of the floor.",
-    carved: ["VYSE IS I", "STAIR IS UP", "STATUE IS NOT WALK"],
+    carved: ["VYSE IS I", "STATUE IS NOT WALK"],
     map: [
       " ##    ####### ",
       "#_# ###D...#># ",
@@ -41,8 +41,8 @@ export const FLOOR8: LevelDef[] = [
     id: "9-2", name: "The Reed Bank", type: "lesson",
     lawSlot: true,
     hint: "A river keeps its word only where you can read it.",
-    discovery: "Sand buries the carving inlaid under it. The sand on the bank lies on WATER IS DEVOURS, so the river is safe while it stays there. The far bank's inlay STAIR IS NOT UP must be buried too, but the only sand you can carry across is the cork itself: push it in and the river wakes and swallows it. The sand parked in the side pocket is a second cork: push it out into the passage, then drive it into the cork's hex and it shoves the first sand into the river in the same step, so the river never wakes. Carry that sand to the far inlay, and come back across. Both inlays sit between walls on the east-west axis, so under SAND MUST WALK the corks still hold (a walking sand blocked both ways stays put); only the sand you carry drifts with the walk while it is in open water, which changes the carry but not the idea.",
-    carved: ["VYSE IS I", "STAIR IS UP", "WATER IS DEVOURS @4,6", "STAIR IS NOT UP @2,1"],
+    discovery: "Sand buries the carving inlaid under it. The sand on the bank lies on WATER IS DEVOURS, so the river is safe while it stays there. The far bank's inlay STAIR IS NOT OPEN must be buried too, but the only sand you can carry across is the cork itself: push it in and the river wakes and swallows it. The sand parked in the side pocket is a second cork: push it out into the passage, then drive it into the cork's hex and it shoves the first sand into the river in the same step, so the river never wakes. Carry that sand to the far inlay, and come back across. Both inlays sit between walls on the east-west axis, so under SAND MUST WALK the corks still hold (a walking sand blocked both ways stays put); only the sand you carry drifts with the walk while it is in open water, which changes the carry but not the idea.",
+    carved: ["VYSE IS I", "WATER IS DEVOURS @4,6", "STAIR IS NOT OPEN @2,1"],
     map: [
       "  #########",
       "##.#......#",
@@ -65,7 +65,7 @@ export const FLOOR8: LevelDef[] = [
     lawSlot: true,
     hint: "The nearer one stands in the other's light.",
     discovery: "Needs STATUE MUST WALK from the Chart Room. A walking statue is MUST PUSH only for the turn it crosses the white line, and white beats the carved STATUE IS NOT PUSH; shove it east from its west side then and it drops into a niche on a plate, where it can no longer walk. The two statues walk in step, so the near one always blocks the light from the far one: stand in the near one's path to turn it back early and break the step. Seat the far statue first: a statue seated in the near niche sits in the light for good and the far one can never be lit again.",
-    carved: ["VYSE IS I", "STAIR IS UP", "STATUE IS NOT PUSH"],
+    carved: ["VYSE IS I", "STATUE IS NOT PUSH"],
     map: [
       "    ## ##   ",
       "   #S##S#   ",
@@ -90,8 +90,8 @@ export const FLOOR8: LevelDef[] = [
     newRules: ["glass", "watch"],
     lawSlot: true,
     hint: "The kiln looks where you stand.",
-    discovery: "The watching Eye turns toward you and its fire fuses any sand it crosses into glass, and a carving under glass is read again for good. The cork you lay on STAIR IS NOT UP sits on its north-eastern line, so shield that line with one tablet before you step in behind the cork. The stair lies beyond the Eye's eastern line, which you can only cross behind a second shield, but that line must first glaze the sand over STAIR IS UP. So push the second tablet down toward the line from the north-east: the Eye turns east to follow you and glazes STAIR IS UP the turn before the tablet lands on its line, and then you cross behind it.",
-    carved: ["VYSE IS I", "STAIR IS UP @14,5", "STAIR IS NOT UP @9,2"],
+    discovery: "The watching Eye turns toward you and its fire fuses any sand it crosses into glass, and a carving under glass is read again for good. The cork you lay on STAIR IS NOT OPEN sits on its north-eastern line, so shield that line with one tablet before you step in behind the cork. The stair lies beyond the Eye's eastern line, which you can only cross behind a second shield, but that line must first glaze the sand over STAIR IS OPEN. So push the second tablet down toward the line from the north-east: the Eye turns east to follow you and glazes STAIR IS OPEN the turn before the tablet lands on its line, and then you cross behind it.",
+    carved: ["VYSE IS I", "STAIR IS OPEN @14,5", "STAIR IS NOT OPEN @9,2"],
     map: [
       " ###############",
       "#..............#",
@@ -105,6 +105,7 @@ export const FLOOR8: LevelDef[] = [
       "############### ",
     ],
     legend: {
+      ">": "stair chained",
       A: "eye SW watch",
       t: "tablet SAND",
       u: "tablet SAND",
@@ -115,7 +116,7 @@ export const FLOOR8: LevelDef[] = [
     id: "9-3", name: "The Silt Gallery", type: "development",
     lawSlot: true,
     hint: "Sand remembers the river.",
-    discovery: "Needs SAND MUST WALK. Walking sand does two things: while it stands on the inlaid WATER IS DEVOURS every river is safe for that one turn, and a sand that walks into devouring water fills that hex and is gone. Hold the gate open with the rock so the lane sand marches into the ditch and silts its first hex; cross the second in the one safe turn when the gallery sand covers the carving; then plug the gallery sand on the carving with the UP tablet, which the end crystal reads: STAIR IS UP, and the river is safe for good.",
+    discovery: "Needs SAND MUST WALK. Walking sand does two things: while it stands on the inlaid WATER IS DEVOURS every river is safe for that one turn, and a sand that walks into devouring water fills that hex and is gone. Hold the gate open with the rock so the lane sand marches into the ditch and silts its first hex; cross the second in the one safe turn when the gallery sand covers the carving; then plug the gallery sand on the carving with the OPEN tablet, which the end crystal reads: STAIR IS OPEN, and the river is safe for good.",
     carved: ["VYSE IS I", "ROCK IS PUSH", "WATER IS DEVOURS @1,1"],
     map: [
       " ########## ",
@@ -130,9 +131,10 @@ export const FLOOR8: LevelDef[] = [
       "############",
     ],
     legend: {
+      ">": "stair chained",
       a: "grille+sand W",
       b: "grille+sand W",
-      U: "tablet UP",
+      U: "tablet OPEN",
       K: "tablet STAIR",
       C: "crystal red W socket",
       G: "gate A",
@@ -144,8 +146,8 @@ export const FLOOR8: LevelDef[] = [
     newRules: ["sun", "cinder", "glass"],
     lawSlot: true,
     hint: "Only the beetle will touch it.",
-    discovery: "The coal is too hot for your hands, and only the scarab will roll it, straight at the sun and past the sand that hides STAIR IS STOP. A stone pushed into a coal moves it, and a coal that drops into water goes out as a cinder you can carry. So set the stone beside the lane as you let the scarab go, run round behind it, and shove it in behind the coal the turn the coal has passed the brazier and lit it: the coal tips into the pool and the stone stops the scarab. Roll the cinder round to the brazier, where it catches again and fuses the sand over STAIR IS UP.",
-    carved: ["VYSE IS I", "STAIR IS UP @4,6", "STAIR IS STOP @10,2"],
+    discovery: "The coal is too hot for your hands, and only the scarab will roll it, straight at the sun and past the sand that hides STAIR IS STOP. A stone pushed into a coal moves it, and a coal that drops into water goes out as a cinder you can carry. So set the stone beside the lane as you let the scarab go, run round behind it, and shove it in behind the coal the turn the coal has passed the brazier and lit it: the coal tips into the pool and the stone stops the scarab. Roll the cinder round to the brazier, where it catches again and fuses the sand over STAIR IS OPEN.",
+    carved: ["VYSE IS I", "STAIR IS OPEN @4,6", "STAIR IS STOP @10,2"],
     map: [
       " #############",
       "#............#",
@@ -157,6 +159,7 @@ export const FLOOR8: LevelDef[] = [
       "  #########   ",
     ],
     legend: {
+      ">": "stair chained",
       s: "scarab E",
       H: "shaft W",
       B: "brazier",
@@ -167,7 +170,7 @@ export const FLOOR8: LevelDef[] = [
     id: "9-6", name: "The Orrery", type: "remix", required: true,
     lawSlot: true,
     hint: "The far mirror turns only as the sign steps onto the stair and off it, and nothing says the sign may call only once.",
-    discovery: "TABLET IS WALK sets the TURN sign pacing the gallery from the west wall to the stair and back, and like the coil in The Cog every step turns what stands on either side of it: the red crystal and the splitter at the near end, the near mirror, and the far mirror under STAIR only on the step onto the stair and the step off it. TORCH IS TURN spins every loose torch once a turn, and a second sign paces a short track in the floor below turning two mirrors, so the room is always full of moving coloured light; all of it is plain light and says nothing. STAIR IS UP needs three things at once: the crystal facing its UP tablet (the prism then splits its sentence and one half names the torch above, this TORCH IS UP, which is the tell), the near mirror edge-on, and the far mirror throwing the beam up into STAIR. The crystal and near mirror are right on the sign's second visit, but the far mirror is two notches short then, and it is only ever right while the sign stands on the stair, so you can never be there when it happens. Two ideas: give the far mirror an extra visit by standing in the sign's path just west of the stair as it leaves, so it turns back onto the stair (holding the stair for a few cycles works too, but takes far longer); then be in the corner beside the stair when the sign comes east again, let it walk onto the stair and complete the alignment, and shove it sideways into the niche. That push passes nothing that turns, so everything holds, and in the niche it can only pace beside the stair. The spinning torch beside the start sits in a pocket where no push can move it, so it can never wall up the gallery (a loose torch there could be shoved into the gallery on the first move, trapping the sign for good). A sign shoved into the niche too early can be pushed back onto the track from the little cubby behind it.",
+    discovery: "TABLET IS WALK sets the TURN sign pacing the gallery from the west wall to the stair and back, and like the coil in The Cog every step turns what stands on either side of it: the red crystal and the splitter at the near end, the near mirror, and the far mirror under STAIR only on the step onto the stair and the step off it. TORCH IS TURN spins every loose torch once a turn, and a second sign paces a short track in the floor below turning two mirrors, so the room is always full of moving coloured light; all of it is plain light and says nothing. STAIR IS OPEN needs three things at once: the crystal facing its OPEN tablet (the prism then splits its sentence and one half names the torch above, this TORCH IS OPEN, which is the tell), the near mirror edge-on, and the far mirror throwing the beam up into STAIR. Left alone, the sign reaches the stair for the second time with the crystal right but both mirrors two notches short, and never with all three right. Two ideas: stop the sign in the gallery on its way back from its first visit, so that it turns about where you stand and calls at the near mirror and the stair once more than it would have; and since the far mirror is only right while the sign stands on the stair, be waiting beside the stair, in the niche or in the corner above, when it comes. The chain drops as the sign steps on, and you step up after it: a stair that stood open lets you out, though your step sends the sign off and the light goes with it. The spinning torch beside the start sits in a pocket where no push can move it, so it can never wall up the gallery (a loose torch there could be shoved into the gallery on the first move, trapping the sign for good). A sign shoved into the niche too early can be pushed back onto the track from the little cubby behind it.",
     carved: ["VYSE IS I", "TABLET IS WALK", "TORCH IS TURN"],
     map: [
       " ############",
@@ -181,6 +184,7 @@ export const FLOOR8: LevelDef[] = [
       "#############",
     ],
     legend: {
+      ">": "stair chained",
       c: "torch SE socket",
       A: "grille+mirror 0",
       B: "grille+mirror 3",
@@ -188,7 +192,7 @@ export const FLOOR8: LevelDef[] = [
       v: "torch E",
       T: "tablet TURN",
       U: "crystal red NE",
-      u: "tablet UP",
+      u: "tablet OPEN",
       s: "tablet STAIR",
       b: "torch SE blue",
       f: "torch E socket",
@@ -202,7 +206,7 @@ export const FLOOR8: LevelDef[] = [
       Z: "splitter NE socket",
       P: "prism",
       Q: "prism",
-      M: "mirror 3",
+      M: "mirror 1",
       L: "mirror 0",
     },
   },
@@ -211,7 +215,7 @@ export const FLOOR8: LevelDef[] = [
     lawSlot: true,
     hint: "The procession does not stop for sand.",
     discovery: "Needs STATUE MUST WALK from the Chart Room. The Reed Bank again, but the second cork lies in the statue's lane, where you cannot get behind it: only the walking statue can drive it into the cork's hex. It also keeps walking, and on its next pass it kicks the new cork into the river. A white crystal reads PUSH against the carved STATUE IS NOT PUSH, but its light runs along the floor to a wall. Slide the mirror on its rail into the light and it bends the beam up through the grille, past an empty niche, across the lane hex beside the cork. Let the statue make the swap, then catch it in the light and shove it into the niche, where it can walk neither way. Its light holds it pushable there forever, and the cork is safe for good. Carry the free sand to the far inlay and come back. Standing in its path turns the statue back, which buys turns but never ends the procession.",
-    carved: ["VYSE IS I", "STAIR IS UP", "STATUE IS NOT PUSH", "WATER IS DEVOURS @4,6", "STAIR IS NOT UP @2,1"],
+    carved: ["VYSE IS I", "STATUE IS NOT PUSH", "WATER IS DEVOURS @4,6", "STAIR IS NOT OPEN @2,1"],
     map: [
       " ######   ",
       "#.....#   ",

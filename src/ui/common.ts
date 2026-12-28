@@ -126,8 +126,9 @@ export function panel(c: C, x: number, y: number, w: number, h: number, u: numbe
 }
 
 /** Key caps with their meaning (already in the player's language; set here in capitals), laid out leftwards from xRight.
- *  Given `maxW`, a row that would be wider is set smaller. */
-export function keyHints(c: C, u: number, xRight: number, y: number, items: [string, string][], alpha = 1, maxW = 0) {
+ *  Given `maxW`, a row that would be wider is set smaller. Returns where each begins, so that one can be clicked. */
+export function keyHints(c: C, u: number, xRight: number, y: number, items: [string, string][], alpha = 1, maxW = 0): number[] {
+  const from: number[] = [];
   const align = c.textAlign, base = c.textBaseline;
   c.textBaseline = "middle"; c.textAlign = "left";
   if (maxW > 0) {
@@ -154,9 +155,11 @@ export function keyHints(c: C, u: number, xRight: number, y: number, items: [str
     c.strokeStyle = rgba(GOLD, 0.42 * alpha); c.lineWidth = Math.max(1, u * 0.9); c.stroke();
     c.fillStyle = rgba(GOLD, 0.92 * alpha);
     spacedLeft(c, key, x + u * 7, y + u * 0.5, u * 1.2);
+    from[i] = x;
     x -= u * 22;
   }
   c.textAlign = align; c.textBaseline = base;
+  return from;
 }
 export function spacedWidth(c: C, text: string, spacing: number) {
   spacing = gap(text, spacing);

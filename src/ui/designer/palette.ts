@@ -27,8 +27,11 @@ export const GROUPS = ["Tiles", "Figures", "Crystals", "Light", "Glass", "Mechan
 
 export const KINDS: Record<string, KindInfo> = {
   vyse: { label: "VYSE", group: "Figures", tip: "Colonel Howard Vyse. Whatever is I moves with your keys; carve VYSE IS I to make it him.", fields: ["dir"] },
-  stair: { label: "Stair", group: "Figures", tip: "The way up. Whatever is I wins by standing on a stair that is UP.", fields: [] },
-  apex: { label: "Apex", group: "Figures", tip: "The capstone: low, so light passes over it, but a sentence's tip reads it as the noun APEX. Standing on it wins only if APEX IS UP.", fields: [] },
+  stair: {
+    label: "Stair", group: "Figures", tip: "The way out. Whatever is I wins by standing on it. It stops light.", fields: ["chained"],
+    variants: [{ label: "Stair", set: {} }, { label: "Chained stair", tip: "Closed by a chain. It is a way out only while something says STAIR IS OPEN.", set: { chained: true } }],
+  },
+  apex: { label: "Apex", group: "Figures", tip: "The capstone: low, so light passes over it, but a sentence's tip reads it as the noun APEX. Standing on it wins only while something says APEX IS OPEN.", fields: [] },
   statue: { label: "Statue", group: "Figures", tip: "A tall stone figure: it stops you and blocks light, until a sentence says otherwise.", fields: ["dir", "socket"] },
   walker: { label: "Walker", group: "Figures", tip: "Walks the way it faces each turn, pushing what it can, and turns about when blocked. Deadly to walk into.", fields: ["dir", "socket"] },
   scarab: { label: "Scarab", group: "Figures", tip: "A small beetle: low, so light passes over it and you can step on its hex. Still, unless daylight shines on it: then it walks toward the sun.", fields: ["dir", "socket"] },

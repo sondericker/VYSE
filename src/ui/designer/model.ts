@@ -3,6 +3,7 @@
 import { renumber } from "../../ids";
 import { LevelDef, buildState, parseCarving } from "../../core/level";
 import { DIR_NAMES, DIR_OF } from "../../core/hex";
+import { fromUp, wordNow } from "../../core/oldrule";
 import { State, has, isTall, isFlat } from "../../core/sim";
 import { Q, isNoun, isSign } from "../../core/words";
 
@@ -18,6 +19,8 @@ export interface Piece {
   burning?: boolean;
   /** An Eye of Ra that turns toward whatever is I. */
   watch?: boolean;
+  /** A stair with a chain across it: no way out until something says it is OPEN. */
+  chained?: boolean;
   /** A mirror on a rail: the way (0..5) it slides; the engine keeps only the axis. */
   rail?: number;
   /** The text it was read from, kept so that an untouched room writes back exactly as it was. */
@@ -85,7 +88,7 @@ export const PLAIN: Record<string, string> = {
 };
 const PLAIN_CHAR: Record<string, string> = Object.fromEntries(Object.entries(PLAIN).map(([c, k]) => [k, c]));
 const TILE_CHAR: Record<Tile, string> = { wall: "#", floor: ".", grille: "=", lintel: "-", void: " " };
-export const FLAG_NAMES = ["socket", "pivot", "asleep", "burning", "watch"] as const;
+export const FLAG_NAMES = ["socket", "pivot", "asleep", "burning", "watch", "chained"] as const;
 export type FlagName = (typeof FLAG_NAMES)[number];
 /** Kinds whose extra word is a name (a tablet's word, the name a plate shares with its gate). */
 export const NAMED = new Set(["tablet", "well", "portal", "plate", "gate"]);
@@ -122,7 +125,7 @@ export function emptyDraft(floor: number, w: number, h: number): Draft {
     cells.push(row);
   }
   return {
-    id: "draft", name: "Untitled Room", floor, hint: "", discovery: "", mural: [], carved: ["VYSE IS I", "STAIR IS UP"],
+    id: "draft", name: "Untitled Room", floor, hint: "", discovery: "", mural: [], carved: ["VYSE IS I"],
     rail: [], law: [], w, h, cells,
   };
 }
@@ -163,7 +166,7 @@ export function fromDef(def: LevelDef, floor: number, law: string[] = []): Draft
 
 const samePiece = (a: Piece, b: Piece) =>
   a.kind === b.kind && (a.dir | 0) === (b.dir | 0) && (a.color ?? "") === (b.color ?? "") && (a.word ?? "") === (b.word ?? "")
-  && !!a.socket === !!b.socket && !!a.pivot === !!b.pivot && !!a.asleep === !!b.asleep && !!a.burning === !!b.burning && !!a.watch === !!b.watch
+  && !!a.socket === !!b.socket && !!a.pivot === !!b.pivot && !!a.asleep === !!b.asleep && !!a.burning === !!b.burning && !!a.watch === !!b.watch && !!a.chained === !!b.chained
   && (a.rail === undefined ? -1 : a.rail % 3) === (b.rail === undefined ? -1 : b.rail % 3);
 
 /** The piece as legend text, in the order the built rooms use: kind, colour, facing, flags, rail. */
@@ -184,7 +187,7 @@ export function serialize(p: Piece): string {
   return p.raw && samePiece(parsePart(p.raw), p) ? p.raw : canonical(p);
 }
 const isPlainPiece = (p: Piece) =>
-  p.kind in PLAIN_CHAR && !p.dir && !p.color && !p.word && !p.socket && !p.pivot && !p.asleep && !p.burning && !p.watch && p.rail === undefined;
+  p.kind in PLAIN_CHAR && !p.dir && !p.color && !p.word && !p.socket && !p.pivot && !p.asleep && !p.burning && !p.watch && !p.chained && p.rail === undefined;
 
 export function cellSpec(c: Cell): string | null {
   if (!c.items.length) return null;
@@ -427,6 +430,9 @@ export function problems(d: Draft, s: State | null, buildError: string | null, o
   const count = (k: string) => all.filter((a) => a.p.kind === k).length;
   if (!count("vyse")) out.push({ level: "error", text: "There is no VYSE in the room." });
   if (!count("stair") && !count("apex")) out.push({ level: "error", text: "There is no stair: nothing can win." });
+  // a way out that nothing in the room could ever open
+  const says = all.some((a) => a.p.word === "OPEN") || [...d.carved, ...d.law].some((t) => / OPEN(?=$| @)/.test(t)), exits = all.filter((a) => a.p.kind === "stair" || a.p.kind === "apex");
+  if (!says && exits.length && exits.every((a) => a.p.kind === "apex" || a.p.chained)) out.push({ level: "warn", text: exits.some((a) => a.p.kind === "stair") ? "The stair is chained and nothing in the room says OPEN." : "Nothing in the room says OPEN: the Apex is no way out." });
   if (count("vyse") > 1) out.push({ level: "warn", text: `There are ${count("vyse")} VYSEs.` });
   for (const c of d.carved) { const e = carvingError(c, d); if (e) out.push({ level: "error", text: `Carving "${c}": ${e}.` }); }
   for (const c of d.law) { const e = carvingError(c); if (e) out.push({ level: "error", text: `Floor law "${c}": ${e}.` }); }
@@ -476,7 +482,7 @@ export function tryBuild(d: Draft): { s: State | null; def: LevelDef; error: str
 // ---------------------------------------------------------------- the puzzle file
 
 export const FILE_FORMAT = "vyse-room";
-export const FILE_VERSION = 3;   // the room-code numbering (src/ids.ts) the file is in: an older file's codes are moved over
+export const FILE_VERSION = 4;   // the room-code numbering (src/ids.ts) the file is in: an older file's codes are moved over. Before 4, stairs went by UP (src/core/oldrule.ts)
 
 /** A room as a self-contained puzzle file (.vyse; .vyse.json before): see docs/puzzle-file-format.md. */
 export interface PuzzleFile {
@@ -505,11 +511,27 @@ export const fileText = (f: PuzzleFile) => JSON.stringify(f, null, 2) + "\n";
 /** Is this text a puzzle file? */
 export const isPuzzleFile = (v: any): v is PuzzleFile => !!v && typeof v === "object" && v.format === FILE_FORMAT && v.room && Array.isArray(v.room.map);
 
+/** The file's room in the codes and the words of now. */
+export function roomOf(f: PuzzleFile): LevelDef {
+  const from = f.version ?? 1;
+  return from < FILE_VERSION ? fromUp({ ...f.room, id: renumber(f.room.id ?? "", from) }, f.floorLaw) : f.room;
+}
+
+/** A draft kept from before stairs were open by nature: put into the words of now, in place. */
+export function draftFromUp(d: Draft) {
+  const open = [...d.carved, ...d.law].includes("STAIR IS UP"), words = (l: string[]) => l.filter((t) => t !== "STAIR IS UP").map(wordNow);
+  d.carved = words(d.carved); d.law = words(d.law); d.mural = d.mural.map((m) => (m === "UP" ? "OPEN" : m));
+  for (const row of d.cells) for (const c of row) for (const p of c.items) {
+    if (p.kind === "tablet" && p.word === "UP") { p.word = "OPEN"; p.raw = c.ch = undefined; }
+    if (p.kind === "stair" && !open) { p.chained = true; p.raw = c.ch = undefined; }
+  }
+}
+
 export function fromFile(f: PuzzleFile): Draft {
   if (!isPuzzleFile(f)) throw new Error("not a VYSE room file");
   if (f.version > FILE_VERSION) throw new Error(`made by a newer designer (version ${f.version})`);
   const from = f.version ?? 1, old = from < FILE_VERSION;
-  const d = fromDef(old ? { ...f.room, id: renumber(f.room.id ?? "", from) } : f.room, Math.max(0, Math.min(9, Math.round(+f.artPreview) || 0)), f.floorLaw ?? []);
+  const law = f.floorLaw ?? [], d = fromDef(roomOf(f), Math.max(0, Math.min(9, Math.round(+f.artPreview) || 0)), old ? law.filter((t) => t !== "STAIR IS UP").map(wordNow) : law);
   d.origin = (old && f.source ? renumber(f.source, from) : f.source) ?? undefined;
   d.notes = f.notes ?? "";
   d.solve = f.solve ?? undefined;

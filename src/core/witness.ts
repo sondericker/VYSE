@@ -1,7 +1,7 @@
 // What the player has just watched the world do: the rules of the order of things seen at work in one turn, for
 // tools/sentences-harvest.ts, which lists what each room shows for the notebook's Rules. Pure: no drawing, no saving.
 import type { State, Ent, Event, Input, Ref, Sentence } from "./sim";
-import { natureOf, isPush, isSolid, isTall, bodyTall, isFlat, landing, buried, entsAt, has, tileAt, GRILLE, LINTEL } from "./sim";
+import { natureOf, isPush, isSolid, isTall, bodyTall, isFlat, isWayOut, landing, buried, entsAt, has, tileAt, GRILLE, LINTEL } from "./sim";
 import { Q, NOUN_KIND, isSign } from "./words";
 import { hexDist, turn } from "./hex";
 
@@ -213,8 +213,8 @@ function detect(before: State, after: State, ev: Event[], input: Input): Set<str
   if (win && win.t === "win") {
     f.add("turn.judgment");
     const here = entsAt(after, win.x, win.y);
-    const me = here.find((e) => has(e, Q.I)), up = here.find((e) => e !== me && has(e, Q.UP));
-    if ((me && me.kind !== "vyse") || (up && up.kind !== "stair") || (up && ev.some((x) => x.t === "move" && x.id === up.id))) f.add("turn.judgmentAny");
+    const me = here.find((e) => has(e, Q.I)), out = here.find((e) => e !== me && isWayOut(e));
+    if ((me && me.kind !== "vyse") || (out && ev.some((x) => x.t === "move" && x.id === out.id))) f.add("turn.judgmentAny");
   }
 
   // ---------------- Light (read in this order by castLight)

@@ -1,5 +1,5 @@
 // The air of the room: a draught that the open stairs draw. Only to look at: it bends flames and smoke, and stirs
-// cobwebs. A stair that is UP is open to the floor above and pulls the room's air toward it; a stair told STOP has
+// cobwebs. A stair with no chain across it is open to the floor above and pulls the room's air toward it; a stair told STOP has
 // its lid on, and the air is still. Positions are in units of T from the room's origin (a hex's centre is
 // hexX + 0.5, hexY + 0.577).
 

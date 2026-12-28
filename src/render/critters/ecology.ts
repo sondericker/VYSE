@@ -25,6 +25,8 @@ import { Act, Bug, C, K, Kind, Layer, Pal, TAU, frame, hair, shadow } from "./ki
 import { ANT, ant } from "./earth";
 import { nanite } from "./alien";
 import { GK, GS, RQ, nestClip, roadLen, roadPoint } from "./gap";
+import { cobra } from "./earth";
+import { mongoose } from "./mongoose";
 
 /** Colony's own modes (life.ts, M). */
 const REST = 0, WALK = 1, FLEE = 2, HIDDEN = 3, DANGLE = 4;
@@ -47,7 +49,9 @@ interface St {
 /** A dead thing on the floor: 0 a cricket's legs, 1 a fly. */
 interface Morsel { x: number; y: number; a: number; kind: number; born: number; road: Bug | null; u: number; stage: number; t: number; sz: number;
   /** left too long: something under the floor takes it, in jerks, down the nearest gap (its mouth, the way in; pull 0 not yet) */
-  gx: number; gy: number; ga: number; pull: number }
+  gx: number; gy: number; ga: number; pull: number;
+  /** something bigger, as it lies (duel.ts): kind 2 a mongoose, 3 a snake. Nobody can carry that; they only come and see */
+  body?: Bug; }
 /** An ant (or nanite) off its road on an errand: fetching, mobbing, taking a drone apart. */
 interface Runner { road: Bug; k: number; x: number; y: number; a: number; ph: number; carry: number; job: number; t: number; m: Morsel | null; on: Bug | null; ox: number; oy: number; seg: number }
 interface RoadSt { base: Float32Array; det: Float32Array; away: Uint8Array; back: Float32Array; dir: Float32Array }
@@ -57,10 +61,18 @@ const wrap = (a: number) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math
 const lim = (v: number, m: number) => (v < -m ? -m : v > m ? m : v);
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+/** How easily each kind takes fright at him when he is in a hurry (1: as most do). A mouse is gone; a beetle has work to do. */
+const NERVE: Partial<Record<Kind, number>> = {
+  cobra: 0.5, viper: 0.3, scarab: 0.15, ants: 0.5, centipede: 1.2, scorpion: 0.7, cricket: 1.4, agama: 1.5, gecko: 1.3, triskel: 0.8, eelpede: 0.6, hexlizard: 1.5, larva: 0.3, blinker: 1.1,
+  drone: 0.1, nanites: 0.4, floater: 0.4, mantis: 0.5, antlion: 0.2, solifuge: 1.3, millipede: 0.2, bat: 0.8, toad: 0.6, silverfish: 1.7, nutcrab: 0.5, prismite: 0.8, reeler: 0.9,
+};
+/** By how much its flight distance is stretched just now: well short of 1 while he goes softly, past it when he does not. */
+export const flight = (k: Kind, alarm?: number) => (alarm === undefined ? 1 : 0.45 + 1.55 * alarm * (NERVE[k] ?? 1));
+
 /** Who each kind keeps clear of: (who, how much further than its own fright distance). */
 const DREAD: Partial<Record<Kind, Kind[]>> = {
-  cricket: ["cobra", "viper", "scorpion", "centipede", "agama", "solifuge"], silverfish: ["solifuge", "cobra", "viper"],
-  scarab: ["cobra", "viper"], centipede: ["cobra", "viper"], scorpion: ["cobra"], agama: ["cobra", "viper"],
+  cricket: ["cobra", "viper", "scorpion", "centipede", "agama", "solifuge", "mongoose"], silverfish: ["solifuge", "cobra", "viper", "mongoose"], solifuge: ["mongoose"], mantis: ["mongoose"],
+  scarab: ["cobra", "viper", "mongoose"], centipede: ["cobra", "viper", "mongoose"], scorpion: ["cobra", "mongoose"], agama: ["cobra", "viper", "mongoose"], viper: ["mongoose"], toad: ["mongoose"],
   skitter: ["eelpede"], triskel: ["eelpede"], blinker: ["eelpede"], hexlizard: ["eelpede"], drone: ["eelpede"],
 };
 const BERTH: Partial<Record<Kind, number>> = { cobra: 0.45, eelpede: 0.4, viper: 0.2 };
@@ -99,6 +111,8 @@ function antAt(r: Bug, k: number) {
 class View implements Habitat {
   h!: Habitat; b!: Bug; e!: Ecology;
   get quake() { return this.h.quake; }
+  get alarm() { return this.h.alarm; }
+  get moves() { return this.h.moves; }
   set quake(v: number) { this.h.quake = v; }
   free(x: number, y: number, layer: Layer, shy: boolean) { return this.h.free(x, y, layer, shy); }
   spot(layer: Layer, x: number, y: number, r: number, shy: boolean) { return this.h.spot(layer, x, y, r, shy); }
@@ -106,9 +120,9 @@ class View implements Habitat {
   beam(x: number, y: number) { return this.h.beam(x, y); }
   lit(x: number, y: number) { return this.h.lit ? this.h.lit(x, y) : false; }
   drop(x: number, y: number) { return this.h.drop ? this.h.drop(x, y) : NaN; }
-  danger(x: number, y: number) { const d = this.h.danger(x, y); const t = this.e.threat(this.b, x, y); return t < d ? t : d; }
+  danger(x: number, y: number) { const d = this.h.danger(x, y) / flight(this.b.kind, this.h.alarm); const t = this.e.threat(this.b, x, y); return t < d ? t : d; }
   dangerAt(x: number, y: number) {
-    const d = this.h.danger(x, y), t = this.e.threat(this.b, x, y);
+    const d = this.h.danger(x, y) / flight(this.b.kind, this.h.alarm), t = this.e.threat(this.b, x, y);
     if (t < d) { SPOT_REF.x = TP.x; SPOT_REF.y = TP.y; } else this.h.dangerAt(x, y);
   }
 }
@@ -172,7 +186,7 @@ export class Ecology {
   pre(b: Bug, h: Habitat, now: number, dt: number): boolean {
     if (this.gone.has(b)) { b.v = 0; return true; }
     if (b.gap && b.gap.st !== GS.Toward) return false;   // in its gap: life.ts brings it out first
-    const s = this.s(b), sp = this.col.spec(b.kind), d = h.danger(b.x, b.y);
+    const s = this.s(b), sp = this.col.spec(b.kind), d = h.danger(b.x, b.y) / flight(b.kind, h.alarm);
     s.cool -= dt; s.chew = Math.max(0, s.chew - dt);
     if (s.do !== Do.None) {
       // him close: drop it all and run (but a beetle on its back can't, and a dead drone doesn't care)
@@ -596,8 +610,20 @@ export class Ecology {
   }
 
   private morsel(x: number, y: number, kind: number, a: number, sz: number) {
-    if (this.morsels.length > 5) this.morsels.shift();
+    if (this.morsels.length > 5) { const i = this.morsels.findIndex((m) => !m.body); if (i >= 0) this.morsels.splice(i, 1); }
     this.morsels.push({ x, y, a, kind, born: this.now, road: null, u: 0, stage: 0, t: 0, sz, gx: 0, gy: 0, ga: 0, pull: 0 });
+  }
+  /** Something that has died and is too big for anybody: it lies there, as it lay down. */
+  lay(b: Bug, kind: number) { this.morsels.push({ x: b.x, y: b.y, a: b.a, kind, born: this.now, road: null, u: 0, stage: 0, t: 14 + this.col.R() * 20, sz: 0.26, gx: 0, gy: 0, ga: 0, pull: 0, body: { ...b, alpha: 1, gap: null, trail: b.trail && b.trail.slice() } }); }
+  /** And taken away again (the place has been out of sight a good while). */
+  clearAway() { this.morsels = this.morsels.filter((m) => !m.body); }
+  /** One that lived here, and no longer does; there will be another, in time. */
+  lost(b: Bug) { this.kill(b); b.limp = 0; b.lump = 0; b.aim = undefined; }
+  /** The ants find it, and send a few to look into it; there is nothing to be done with a thing that size; they go home and say so. */
+  private wake(m: Morsel, h: Habitat, dt: number) {
+    m.t -= dt; if (m.t > 0) return; const crew = this.runners.filter((u) => u.m === m);
+    if (crew.length) { for (const u of crew) { u.job = 9; u.m = null; } m.stage = 0; m.t = 40 + this.col.R() * 70; return; }
+    m.t = 12; if (!this.hidden("ants")) for (const r of this.col.bugs) { if (r.kind !== "ants") continue; roadNear(r, m.x, m.y); if (RN.d < 2.4 && this.clear(h, RN.x, RN.y, m.x, m.y)) { let n = 0; for (let j = 0; j < 4; j++) if (this.sendRunner(r, m.x, m.y, 0, null, m)) n++; if (n) { m.stage = 1; m.t = 16 + this.col.R() * 9; } break; } }
   }
   /** Once everyone is in: an antlion digs its pit beside the ant road, if there is one and the sand allows. */
   settle(h: Habitat) {
@@ -738,6 +764,7 @@ export class Ecology {
   private morselsTime(h: Habitat, dt: number) {
     for (let i = this.morsels.length - 1; i >= 0; i--) {
       const m = this.morsels[i], age = this.now - m.born;
+      if (m.body) { this.wake(m, h, dt); continue; }
       if (!m.road) {
         // the ants find it, if their road passes near
         if (age > 4 + (m.sz * 97 % 4)) for (const r of this.col.bugs) {
@@ -896,7 +923,7 @@ export class Ecology {
   }
 
   /** All the way into its gap: if it was leaving the room's life, it has gone. */
-  inGap(b: Bug) { const s = this.st.get(b); if (s && s.do === Do.Leave) { this.gone.add(b); s.n = 0; } }
+  inGap(b: Bug) { this.col.duel?.inGap(b); const s = this.st.get(b); if (s && s.do === Do.Leave) { this.gone.add(b); s.n = 0; } }
   /**
    * A little grit at the mouth of a gap as something forces its way in or out: sand and stone dust on the old floors,
    * dull flakes on the ship's; thrown out along `a` (into the gap, it falls in).
@@ -923,6 +950,7 @@ export class Ecology {
     if (nests) c.clip("evenodd");
     if (!this.hidden("fly")) for (const m of this.morsels) {
       if (m.kind === 0 && this.hidden("cricket")) continue;
+      if (m.body) { c.save(); K.ga = c.globalAlpha; c.lineCap = c.lineJoin = "round"; if (m.kind === 2) mongoose(c, m.body); else cobra(c, m.body); c.restore(); continue; }
       c.save();
       if (m.pull) { const ux = Math.cos(m.ga), uy = Math.sin(m.ga), vx = -uy * 0.3, vy = ux * 0.3, x = m.gx + ux * 0.003, y = m.gy + uy * 0.003; c.beginPath(); c.rect(m.x - 9, m.y - 9, 18, 18); c.moveTo(x + vx, y + vy); c.lineTo(x - vx, y - vy); c.lineTo(x - vx + ux * 0.5, y - vy + uy * 0.5); c.lineTo(x + vx + ux * 0.5, y + vy + uy * 0.5); c.closePath(); c.clip("evenodd"); }
       frame(c, m.x, m.y, m.a, m.sz);

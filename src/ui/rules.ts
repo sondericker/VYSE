@@ -2,7 +2,7 @@
 // each verb, a few clashes and how they come out, and the things he saw happen. Every row fills in once a room that
 // shows it is finished (the rooms come from the harvest, src/ui/rules-data.ts); until then it is a blank line, so the
 // pages never shift and nothing is given away.
-import type { Ent } from "../core/sim";
+import { type Ent, has } from "../core/sim";
 import { Color, Kind, Q, VERB } from "../core/words";
 import { drawEnt } from "../render/sprites";
 import { hexPath } from "../render/pieces";
@@ -160,7 +160,7 @@ function iconEnt(tok: string): Ent | null {
   }
   const [k, v] = tok.split("-");
   switch (tok) {
-    case "stair-up": return e("stair", { props: Q.UP });
+    case "stair-open": return e("stair", { props: Q.OPEN });
     case "rock-hot": return e("rock", { props: Q.HOT });
     case "coal": return e("coal", { props: Q.HOT });
     case "door-shut": return e("door", { closed: true });
@@ -186,7 +186,7 @@ function drawIcon(c: C, tok: string, x: number, y: number, s: number, now: numbe
   if (tok === "floor") { c.beginPath(); hexPath(c, x, y, s * 0.8); c.fillStyle = "rgba(170,140,95,0.55)"; c.fill(); return; }
   const e = iconEnt(tok);
   if (!e) return;
-  const open = e.kind === "door" && e.closed === false ? 1 : 0, held = tok === "plate-held";
+  const open = (e.kind === "door" && e.closed === false) || (e.kind === "stair" && has(e, Q.OPEN)) ? 1 : 0, held = tok === "plate-held";
   c.save(); drawEnt(c, e, x, y, s, { t: now, alpha: c.globalAlpha, open, held, still: 0, icon: true, shore: e.kind === "water" ? 0 : undefined }); c.restore();
 }
 /** A row's pictures in a line from x, centred on y; effects get a small arrow between them. */

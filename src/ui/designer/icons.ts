@@ -12,8 +12,8 @@ export function entOf(p: Piece, id = 7): Ent {
   const k = p.kind as Kind;
   return {
     id, kind: k, x: 0, y: 0, dir: (p.dir % 6) as Ent["dir"], color: p.color as Color | undefined, word: p.word, socket: p.socket,
-    rail: p.rail === undefined ? undefined : p.rail % 3, pivot: p.pivot, asleep: p.asleep, burning: p.burning, watch: p.watch,
-    closed: k === "door" || k === "gate", props: k === "stair" ? Q.UP : k === "coal" ? Q.HOT : k === "brazier" && p.burning ? Q.HOT | Q.GLOW : 0, neg: 0, given: 0,
+    rail: p.rail === undefined ? undefined : p.rail % 3, pivot: p.pivot, asleep: p.asleep, burning: p.burning, watch: p.watch, chained: p.chained,
+    closed: k === "door" || k === "gate", props: k === "stair" && !p.chained ? Q.OPEN : k === "coal" ? Q.HOT : k === "brazier" && p.burning ? Q.HOT | Q.GLOW : 0, neg: 0, given: 0,
   };
 }
 
@@ -50,7 +50,7 @@ export function drawTile(c: CanvasRenderingContext2D, tile: Tile, x: number, y: 
 /** A piece, centred on (x, y), a hex T across. */
 export function drawPiece(c: CanvasRenderingContext2D, p: Piece, x: number, y: number, T: number, now = 0, alpha = 1) {
   c.save();
-  drawEnt(c, entOf(p), x, y, T, { t: now, alpha, open: p.kind === "stair" ? 1 : 0, still: 0, icon: false, shore: p.kind === "water" ? 0 : undefined });
+  drawEnt(c, entOf(p), x, y, T, { t: now, alpha, open: p.kind === "stair" && !p.chained ? 1 : 0, still: 0, icon: false, shore: p.kind === "water" ? 0 : undefined });
   c.restore();
 }
 

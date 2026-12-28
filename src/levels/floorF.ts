@@ -24,7 +24,7 @@ export const FLOORF: LevelDef[] = [
     ],
     legend: {
       "%": "stone",
-      U: "tablet UP",
+      U: "tablet OPEN",
       R: "crystal clear W socket",
       "*": "apex",
       A: "crystal red W socket asleep",

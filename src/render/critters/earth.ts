@@ -18,6 +18,8 @@ function tongue(c: C, x: number, y: number, a: number, f: number, len: number, i
 }
 
 const COBRA_N = 28;
+/** How far a cobra reaches when it strikes, in body lengths. */
+export const STAB = 0.4;
 /** The Egyptian cobra. It glides with its body in the track its head made; near him it rears, spreads its hood and sways. */
 export function cobra(c: C, b: Bug) {
   const yawn = actE(b, Act.Yawn, 0.3), taste = actE(b, Act.Taste, 0.05);
@@ -33,13 +35,16 @@ export function cobra(c: C, b: Bug) {
     for (let i = 0; i < kR; i++) {
       const u = (kR - i) / kR, gx = bx + Math.cos(ang) * sz * 0.012 * (kR - i), gy = by + Math.sin(ang) * sz * 0.012 * (kR - i);
       SX[i] = SX[i] + (gx - SX[i]) * rear + sway * u * u + sway2 * u; SY[i] = SY[i] + (gy - SY[i]) * rear - Math.pow(u, 0.85) * H * K.up;
+      // facing something: the head carried toward it on a bent neck; and striking, all the risen part of it thrown out that way
+      if (b.aim !== undefined) { const s = b.stab ?? 0, r = sz * (0.07 * u * u * (1 - s) + STAB * u * s) * rear; SX[i] += Math.cos(b.aim) * r; SY[i] += Math.sin(b.aim) * r + (Math.pow(u, 0.85) * H * (0.12 * u + 0.76 * s)) * K.up; }
     }
     shadow(c, bx + sz * 0.14 * rear, by + sz * 0.02, sz * 0.13 * rear, sz * 0.035, 0.18 * rear);
   }
   const hood = clamp((rear - 0.4) / 0.5);
   const w = (u: number) => {
     const neck = u * (N - 1), hd = neck < 1 ? 0.9 : neck < 7 ? 1 + hood * 1.9 * Math.sin(((neck - 1) / 6) * Math.PI) : 1;
-    return hd * (u < 0.1 ? 0.85 : u < 0.55 ? 1 : 1 - (u - 0.55) * 1.9);
+    const l = b.lump ? 1.5 * b.lump * Math.exp(-(((u - (b.lumpAt ?? 0.5)) / 0.055) ** 2)) : 0;   // (a mouse, on its way down)
+    return hd * (u < 0.1 ? 0.85 : u < 0.55 ? 1 : 1 - (u - 0.55) * 1.9) + l;
   };
   c.fillStyle = P.a; tube(c, N, sz * 0.08, w);
   if (!P.ink) {
@@ -55,8 +60,10 @@ export function cobra(c: C, b: Bug) {
       c.fillStyle = P.d; c.beginPath(); normal(4, N); c.ellipse(SX[4], SY[4], sz * 0.032 * w(4 / (N - 1)) * 0.5, sz * 0.009, Math.atan2(NY, NX), 0, TAU); c.fill(); c.globalAlpha = K.ga;
     }
   }
+  // gone limp, it lies partly belly up
+  if (b.limp && !P.ink) { c.save(); c.translate(-sz * 0.006, sz * 0.008); c.fillStyle = P.d; c.globalAlpha = K.ga * 0.34 * b.limp; tube(c, N, sz * 0.045, (u) => w(u) * clamp(Math.sin(u * 13 + b.seed) * 2.5)); c.restore(); }
   // the head
-  const ha = Math.atan2(SY[0] - SY[1], SX[0] - SX[1]) + (rear > 0.3 ? Math.sin(t * 1.3) * 0.2 * rear : 0);
+  const aimed = b.aim !== undefined && rear > 0.3, ha = aimed ? b.aim! : Math.atan2(SY[0] - SY[1], SX[0] - SX[1]) + (rear > 0.3 ? Math.sin(t * 1.3) * 0.2 * rear : 0);
   frame(c, SX[0], SY[0], ha, sz);
   c.fillStyle = P.a; c.beginPath(); c.ellipse(0.012, 0, 0.042, 0.03, 0, 0, TAU); c.fill();
   c.fillStyle = P.b; c.beginPath(); c.ellipse(-0.004, 0, 0.018, 0.022, 0, 0, TAU); c.globalAlpha = K.ga * (P.ink ? 0 : 0.5); c.fill(); c.globalAlpha = K.ga;
@@ -65,7 +72,7 @@ export function cobra(c: C, b: Bug) {
   // a yawn: the jaws gape, pale inside, then it works them back into place
   if (yawn > 0.02) { const g = yawn * (1 + 0.15 * Math.sin(t * 9)); c.fillStyle = P.ink ? P.e : "#e3b0a4"; c.beginPath(); c.moveTo(0.004, 0); c.quadraticCurveTo(0.05, -0.03 * g, 0.064, -0.004 - 0.012 * g); c.lineTo(0.064, 0.004 + 0.012 * g); c.quadraticCurveTo(0.05, 0.03 * g, 0.004, 0); c.fill(); }
   c.restore();
-  tongue(c, SX[0] + Math.cos(ha) * sz * 0.05, SY[0] + Math.sin(ha) * sz * 0.05, ha, yawn > 0.02 ? 0 : Math.max(b.flick, rear > 0.5 ? flickOf(t, 0.3, 1.1) : 0, taste * flickOf(t, b.seed, 0.62)), sz * 0.09, P.ink);
+  if (!b.limp) tongue(c, SX[0] + Math.cos(ha) * sz * 0.05, SY[0] + Math.sin(ha) * sz * 0.05, ha, yawn > 0.02 ? 0 : Math.max(b.flick, rear > 0.5 ? flickOf(t, 0.3, 1.1) : 0, taste * flickOf(t, b.seed, 0.62)), sz * 0.09, P.ink);
 }
 
 const VIPER_N = 22;

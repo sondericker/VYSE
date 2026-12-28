@@ -9,10 +9,10 @@
 | 5-n1 | The Mooring | Floor 5, chamber 9 (after 5-8) | sun, cat | 27 |
 | 6-n3 | The Ice House | Floor 6, chamber 3 (after 6-2) | caught, condense | 32 |
 | 6-n5 | The Slow Match | Floor 6, chamber 6 (after 6-4) | cinder, thaw, skating | 37 |
-| 6-n1 | The Envoy | Floor 6, chamber 8 (after 6-5) | watch, thaw, waterClock | 26 |
+| 6-n1 | The Envoy | Floor 6, chamber 8 (after 6-5) | watch, thaw, waterClock | 25 |
 | 7-n1 | The Ferryman | Floor 7, chamber 5 (after 7-4) | resonance | 22 |
 | 7-n10 | The Mourner | Floor 7, chamber 7 (after 7-5) | filter (lesson) | 33 |
-| 7-n2 | The Night Porters | Floor 7, chamber 8 (after 7-n10) | sleeperLight | 22 |
+| 7-n2 | The Night Porters | Floor 7, chamber 8 (after 7-n10) | sleeperLight | 21 |
 | 7-n5 | The Sentinel | Floor 7, chamber 9 (after 7-n2) | watch, sleeperLight | 22 |
 | 7-n4 | The Hunting Gallery | Floor 7, chamber 10 (after 7-n5) | fair, filter | 24 |
 | 5-n2 | Bastet | Floor 5, chamber 9 (moved from Floor 8 on 26 December) | cat, sun | 28 |

@@ -6,6 +6,9 @@ import { Q } from "../core/words";
 import { TIERS, Tier, roomOpen, tierOpen, floorNo } from "../levels";
 import { drawEnt } from "../render/sprites";
 import { hallLife } from "../render/critters/scenes";
+import { visitor } from "../render/critters/anubis";
+import { drawGuest, drawLife, drawOver, lifeTick } from "../render/critters/maplife";
+import { Flight, HALLS, HIM, Hall } from "../render/critters/mapstage";
 import { hallMural, stairGuardian } from "../render/mural";
 import { wedgeArt } from "./mapart";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, mixHex, palette, rgba, rng } from "../render/theme";
@@ -92,6 +95,27 @@ function stairRight(n: number) {
 function stair(n: number) {
   const s = stairRight(n);
   return flip(n) ? { ...s, xBot: -s.xBot, xTop: -s.xTop } : s;
+}
+
+/**
+ * One hall as the small lives in it know it (src/render/critters/maplife.ts): its doors, pillars, torches and stairs,
+ * the chinks at the foot of its wall, and the stretch of floor that neither flight of stairs covers. In the pyramid's units.
+ */
+function lifeHall(n: number): Hall {
+  const rooms = TIERS[n].rooms, half = hallHalf(n), wide = floorHalf(n), top = TIERS.length - 1, R = rng(7700 + n * 13);
+  const doors = rooms.map((q, j) => { const big = (q.exam ? 1.22 : 1) * doorK(n); return { x: doorX(n, j), half: 15 * big, h: 48 * big, lit: false, barred: false, kind: "door" as const }; });
+  const xs = doors.map((d) => d.x).sort((a, b) => a - b), gap = xs.length > 1 ? xs[1] - xs[0] : 88, rowL = xs[0] - gap / 2, rowR = xs[xs.length - 1] + gap / 2;
+  const torches = [rowL, rowR], far = flip(n) ? half - 20 : 20 - half; if (n > 0 && Math.abs(far - (flip(n) ? rowR : rowL)) > 230) torches.push(far);
+  let lo = 14 - wide, hi = wide - 14, up: Flight | null = null, down: Flight | null = null;
+  const stop = (x: number, side: number) => { if (side > 0) hi = Math.min(hi, x); else lo = Math.max(lo, -x); };
+  if (n < top) { const s = stair(n), side = Math.sign(s.xBot); stop(Math.abs(s.xBot) - (inward(n) ? FLOOR - CEIL + 12 : 30), side); up = { x: s.xBot, far: s.xTop, dy: -BH, other: n + 1 }; }
+  if (n > 0) { const s = stair(n - 1), side = Math.sign(s.xTop); stop(Math.abs(s.xTop) - (inward(n - 1) ? 6 : 52), side); down = { x: s.xTop, far: s.xBot, dy: BH, other: n - 1 }; }
+  // chinks: in the narrow strips between a door's frame and the next pillar, and out along the bare wall
+  const w = Math.min(3.2, (gap / 2 - 10 - 15 * doorK(n) - 5) / 2), chinks: Hall["chinks"] = [], put = (x: number) => { if (x > lo + 6 && x < hi - 6 && !chinks.some((q) => Math.abs(q.x - x) < 40)) chinks.push({ x, half: Math.max(2.4, w), kind: "chink" }); };
+  put(rowL - 26 - R() * 20); put(rowR + 26 + R() * 20); const plain = doors.filter((_, j) => !rooms[j].exam);
+  for (let k = 0; k < 12 && chinks.length < 5 && plain.length; k++) { const d = plain[Math.floor(R() * plain.length)]; put(d.x + (R() < 0.5 ? -1 : 1) * (d.half + 4.5 + (gap / 2 - 10 - d.half - 4.5) / 2)); }
+  return { n, alien: TIERS[n].alien, half, wide, ceil: CEIL - FLOOR, frieze: CEIL + 27 - FLOOR, doors, pillars: Array.from({ length: xs.length + 1 }, (_, k) => rowL + k * gap), torches, torchY: CEIL + 66 - FLOOR,
+    lo, hi, up, down, chinks, here: false, seen: false, clear: false, v0: 0, v1: 0, y: floorY(n) };
 }
 
 interface Way { x: number; y: number; tier: number }
@@ -222,8 +246,9 @@ export class MapScene implements Scene {
   private menu: Menu | null = null;
   private openSettings() {
     this.wide = false;
+    const developer = () => { this.menu = settingsMenu(() => this.openSettings(), [], "developer", () => TIERS[this.t].rooms[this.r] ?? null); };
     // i18n: in Settings opened from the map: leave for the title screen
-    this.menu = settingsMenu(() => (this.menu = null), [{ label: tk("Main menu"), select: () => app.go(new TitleScene()) }]);
+    this.menu = settingsMenu(() => (this.menu = null), [...(isDevBuild() ? [{ label: "Developer", select: developer }] : []), { label: tk("Main menu"), select: () => app.go(new TitleScene()) }]);
   }
   typing(e: KeyboardEvent) { return !!this.book && this.book.typing(e); }
 
@@ -443,6 +468,9 @@ export class MapScene implements Scene {
     this.capstone(c, cx, Y, u, now);
 
     // ---- the floors
+    // (the small lives in them move first; each hall then says how much of it shows)
+    { const v = dt > 0 ? Math.hypot(this.seek.x - HIM.x, this.seek.y - HIM.y) / dt : 0; HIM.v = v > 900 ? 0 : v; HIM.still = v < 3 ? HIM.still + dt : 0; HIM.x = this.seek.x; HIM.y = this.seek.y; HIM.dir = this.seekDir ? -1 : 1; }
+    lifeTick(now); for (const q of HALLS) if (q) q.seen = q.clear = q.here = false;
     this.doors = []; this.numerals = []; this.halls = []; this.slices = []; this.arrows = [];
     const foot = h - ui * 112 - app.safe.b;   // the panels at the foot of the screen cover what is below
     for (const tier of TIERS) {
@@ -462,6 +490,7 @@ export class MapScene implements Scene {
       if (yF < -u * 200 || yF - BH * u > h + u * 80) continue;
       this.stairs(c, tier, X, Y, u, now);
     }
+    drawOver(c, X, Y, u);
     this.drawNumerals(c, u);
 
     // ---- the Seeker
@@ -478,9 +507,12 @@ export class MapScene implements Scene {
       // a shadow underfoot
       c.fillStyle = "rgba(0,0,0,0.4)";
       c.beginPath(); c.ellipse(sx, sy + u * 1.5, T * 0.26, T * 0.055, 0, 0, 6.283); c.fill();
-      const me = { id: 1, kind: "vyse", x: Math.floor(this.stride), y: 0, dir: this.seekDir, props: Q.I, given: 0, neg: 0 } as Ent;
+      // (somebody is on his knees to him: a glance, and a bow in return, if he is only standing there)
+      const bow = this.walking < 0.3 ? visitor.answer() : null; if (bow) { c.save(); c.translate(sx, sy); c.rotate(bow.side * bow.bow * 0.2); c.translate(-sx, -sy); }
+      const me = { id: 1, kind: "vyse", x: Math.floor(this.stride), y: 0, dir: bow ? (bow.side > 0 ? 0 : 3) : this.seekDir, props: Q.I, given: 0, neg: 0 } as Ent;
       const idle = Math.sin(now * 1.8) * u * 0.8 * (1 - this.walking);
       drawEnt(c, me, sx, sy - T * 0.38 + idle, T, { t: now, alpha: 1, moving: this.walking > 0.3 ? this.stride % 1 : 0 });
+      if (bow) c.restore();
       c.globalAlpha = 1;
     }
     this.first = false;
@@ -936,7 +968,12 @@ export class MapScene implements Scene {
     }
     c.globalCompositeOperation = "source-over";
     hallLife(c, tier.n, A, bx0, bx1, y0, frieze, yF, u, now, dxs, here ? X(this.seek.x) : NaN);
+    const life = (HALLS[tier.n] ??= lifeHall(tier.n));
+    life.here = here; life.v0 = -X(0) / u; life.v1 = (app.w - X(0)) / u; life.seen = yF > app.u * 70 && yF < app.h - app.u * 124 - app.safe.b; life.clear = life.seen && yF - u * 84 > app.u * 52 + app.safe.t;
+    tier.rooms.forEach((def, j) => { const d = life.doors[j]; d.lit = def.id in save.solved; d.barred = !d.lit && !roomOpen(def.id, save.solved); });
+    drawLife(c, life, X(0), yF, u, now);
     if (!here) { c.fillStyle = "rgba(6,5,10,0.34)"; c.fillRect(bx0, y0, bx1 - bx0, yF - y0 + u * 10); }
+    drawGuest(c, life, X(0), yF, u);
     c.restore();
 
     // the gold line around the hall you stand in

@@ -12,6 +12,7 @@ import { Cam } from "../render/examine/view3d";
 import { Model, modelFor } from "../render/examine/models";
 import { keyHints, vignette, type C } from "./common";
 import { isDevBuild } from "../devmode";
+import { ExamineEggs } from "./eggs";
 
 /** What can be examined: a thing in the room, an inlay cut in the floor, or the hex itself (wall, floor, grille ...). */
 export type ExamineTarget =
@@ -26,6 +27,8 @@ export interface ExamineContext {
   alien: number;
   /** VYSE's own cartouche is still hidden. */
   blank: boolean;
+  /** The room has been solved before: there is nothing left in it to mistake for a clue (eggs.ts). */
+  solved?: boolean;
 }
 
 const DEG = Math.PI / 180;
@@ -54,10 +57,13 @@ export class Examine {
   private drag: { id: number; x: number; y: number; moved: boolean; t: number; vx: number; vy: number } | null = null;
   private off: () => void;
   private said: Clause[] = [];
+  private eggs: ExamineEggs; private eggAt = 0;
 
   constructor(private target: ExamineTarget, private ctx: ExamineContext, private close: () => void) {
     audio.sfx("page");
     this.model = modelFor(target, ctx.s, ctx.alien, ctx.blank);
+    const wall = target.kind === "tile" && target.tile === 0, glass = target.kind === "ent" && target.e.kind === "mirror";
+    this.eggs = new ExamineEggs(wall ? "wall" : glass ? "mirror" : "", wall ? target.x : 0, wall ? target.y : 0, ctx.alien, !!ctx.solved);
     // ?yaw=60&pitch=-20 holds it at that angle, for screenshots
     const q = new URLSearchParams(isDevBuild() ? location.search : "");
     if (q.has("yaw")) { this.yaw = this.yawT = parseFloat(q.get("yaw")!) * DEG; this.fixed = true; }
@@ -69,7 +75,10 @@ export class Examine {
     this.close = () => { this.off(); shut(); };
   }
 
-  /** The mouse and fingers: a drag turns it (and a flick keeps it turning); a press with no drag turns it half round. */
+  /** Where the thing is held (x, y, how far round it counts as touching it), and the word Back in the corner. */
+  private held: [number, number, number] = [0, 0, 0]; private backAt: [number, number, number, number] | null = null;
+  /** The mouse and fingers: a drag turns it (and a flick keeps it turning); a press on it with no drag turns it half
+   *  round, and a press beside it, or on Back, puts it down. */
   private listen() {
     const dpr = () => window.devicePixelRatio || 1, born = performance.now();
     const down = (e: PointerEvent) => {
@@ -91,7 +100,11 @@ export class Examine {
     const up = (e: PointerEvent) => {
       const d = this.drag; if (!d || e.pointerId !== d.id) return;
       this.drag = null; this.lastInput = this.now;
-      if (!d.moved) { this.half(); return; }
+      if (!d.moved) {
+        const [hx, hy, hr] = this.held, b = this.backAt, back = !!b && d.x >= b[0] && d.x <= b[2] && d.y >= b[1] && d.y <= b[3];
+        if (back || Math.hypot(d.x - hx, d.y - hy) > hr) { audio.sfx("back"); this.close(); } else this.half();
+        return;
+      }
       // a flick: it goes on turning, and eases to a stop (unless the hand stopped before letting go)
       if (performance.now() - d.t < 90) { this.vy = Math.max(-9, Math.min(9, d.vx)); this.vp = Math.max(-6, Math.min(6, d.vy)); }
     };
@@ -168,6 +181,7 @@ export class Examine {
     vignette(c, w, h, 0.5 * e);
     const m = this.model, tall = m.top + 0.5;
     const s = Math.min(((h - band) * 0.64) / Math.max(tall, 2.9), w * 0.2) * this.zoom * (0.86 + 0.14 * e);
+    this.held = [cx, cy, s * Math.max(1.5, m.top / 2 + 0.75)];
     this.cam.set(this.yaw, this.pitch, cx, cy + (1 - e) * h * 0.18, s, m.top / 2);
     c.globalAlpha = e;
     // its shadow on the dark below it
@@ -175,6 +189,8 @@ export class Examine {
     sh.addColorStop(0, "rgba(0,0,0,0.55)"); sh.addColorStop(1, "rgba(0,0,0,0)");
     c.save(); c.translate(fx, fy + s * 0.04); c.scale(s * 1.5, s * (0.12 + 0.5 * Math.abs(Math.sin(this.pitch)))); c.fillStyle = sh; c.beginPath(); c.arc(0, 0, 1, 0, Math.PI * 2); c.fill(); c.restore();
     m.draw(c, this.cam, now);
+    if (this.lastInput > this.eggAt) { this.eggAt = this.lastInput; this.eggs.stir(); }
+    this.eggs.draw(c, this.cam, now, e);
     // under a crystal: what its light is saying now
     if (said) {
       const ch = Math.min(h * 0.085, (w * 0.8) / 3.5 / Math.min(2, said)), per = Math.max(1, Math.floor((w * 0.9) / (clauseWidth(ch) * 1.1)));
@@ -188,7 +204,8 @@ export class Examine {
     if (app.input !== "touch") {
       const pad = app.input === "pad", u = Math.min(w / 1010, h / 680) * 1.3;
       // i18n: the examine viewer's corner hint: the stick or arrow keys turn the thing being looked at
-      keyHints(c, u, w - u * 28, u * 34, [[pad ? t("STICK") : arrows(), t("Turn it")], [first(pad ? "pad" : "keys", "back"), t("Back")]], e * 0.85);
+      const at = keyHints(c, u, w - u * 28, u * 34, [[pad ? t("STICK") : arrows(), t("Turn it")], [first(pad ? "pad" : "keys", "back"), t("Back")]], e * 0.85);
+      this.backAt = [at[1] - u * 8, u * 14, w, u * 54];
     }
     c.restore();
   }

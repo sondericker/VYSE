@@ -19,7 +19,7 @@ export const COLOURS: RuleRow[] = [
 export const HOW_A_BEAM_READS = tk("A crystal's beam runs out both ways. One way it finds who the sentence is about, the first tablet or thing it reaches; the other way it finds the word said of them. The colour is the verb. Step into the beam and the sentence is about you.");
 export const ORDER_HEAD = tk("When two beams disagree, the one read later wins. Read from the bottom up:");
 export const STACK: RuleRow[] = [
-  { id: "order.0", icons: [], title: tk("What it is by nature"), note: tk("A rock is tall and solid, water lies flat, coal is hot."), rooms: ["1-1","1-2","1-3","1-4","1-5","1-6","1-7","1-8","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6","F-1"] },
+  { id: "order.0", icons: [], title: tk("What it is by nature"), note: tk("A rock is tall and solid, water lies flat, coal is hot, a stair is open."), rooms: ["1-1","1-2","1-3","1-4","1-5","1-6","1-7","1-8","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6","F-1"] },
   { id: "order.1", icons: [], color: "red", title: tk("IS, and carvings"), note: tk("Red light and carved sentences add signs (and PULSES, on its IS steps)."), rooms: ["1-1","1-2","1-3","1-4","1-5","1-6","1-7","1-8","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6","F-1"] },
   { id: "order.2", icons: [], title: tk("ECHO"), note: tk("Keeps what red and white light said for three steps after it goes."), rooms: ["7-2","7-4","7-n1","7-5","7-n4","7-6"] },
   { id: "order.3", icons: [], color: "green", title: tk("IS NOT"), note: tk("Green takes away (and PULSES, on its IS NOT steps)."), rooms: ["3-4","3-5","3-6","3-8","4-6","5-2","5-7","6-n3","6-n4","6-6","7-1","7-3","7-5","7-n10","7-n2","7-n4","7-6","9-1","9-2","9-n1","9-4","9-5","F-1"] },
@@ -35,13 +35,13 @@ export const STEP = [
   tk("If anything moved, the light is read again."),
   tk("Heat: hot things boil, melt, char and kindle around them; cold freezes."),
   tk("Effects: the crocodile eats, the cobra kills, the Eye burns, BECOMES changes things."),
-  tk("Anything that is I on anything that is UP: the room is done."),
+  tk("Anything that is I and an open stair on one hex: the room is done."),
 ];
 /** One slot for each verb; the notebook shows the first of its sentences the player has seen. */
 export const SENTENCES: RuleRow[][] = [
   [
     { id: "s:IS", icons: ["T:ROCK","C:red","T:PUSH"], color: "red", say: ["ROCK","IS","PUSH"], note: tk("Walk into the rock and it slides one hex. Without PUSH it will not budge."), rooms: ["1-2","1-n1","1-3","1-6","1-8","2-1","2-2","2-3","3-1","3-2","3-3","3-4","3-7","3-9","4-1","4-2","4-4","4-5","4-6","4-n1","4-8","4-9","5-3","5-4","6-n2","5-7","5-8","5-9","6-4","6-n5","6-6","7-1","7-2","9-3"] },
-    { id: "s:IS", icons: ["T:STAIR","C:red","T:UP"], color: "red", say: ["STAIR","IS","UP"], note: tk("The stair is the way up. Anything that is I on it, and the room is done."), rooms: ["1-1","1-2","1-n1","1-3","1-4","1-5","1-n2","1-6","1-7","1-8","2-n1","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6"] },
+    { id: "s:IS", icons: ["T:STAIR","C:red","T:OPEN"], color: "red", say: ["STAIR","IS","OPEN"], note: tk("A chained stair opens while the light says so, and is the way out. Cut the beam and the chain is back."), rooms: ["1-n1","1-6","1-7","2-1","4-6","4-7","4-8","5-1","5-3","5-8","6-3","6-n3","6-5","6-n5","6-n1","7-1","7-3","7-n1","7-n10","7-n2","7-n5","7-n4","9-3","9-6","9-n1","9-n4"] },
     { id: "s:IS", icons: ["T:DOOR","C:red","T:SHUT"], color: "red", say: ["DOOR","IS","SHUT"], note: tk("The door closes and nothing gets through, not me, not light. Cut the beam and it opens. It cannot close on someone standing in it."), rooms: ["2-2","2-7","3-4","3-5","4-2","4-4","4-9","6-n4","7-n5","7-n4","8-1"] },
     { id: "s:IS", icons: ["scarab","C:red","T:TALL"], color: "red", say: ["SCARAB","IS","TALL"], note: tk("The beetle stands tall: it stops light and cannot pass under bars."), rooms: ["2-5","2-6"] },
     { id: "s:IS", icons: ["vyse","C:red","T:FLOAT"], color: "red", say: ["VYSE","IS","FLOAT"], note: tk("I float. I walk out on the water and nothing eats me."), rooms: ["4-1","4-2","5-4","7-4","7-n1","7-5","7-6"] },
@@ -52,7 +52,7 @@ export const SENTENCES: RuleRow[][] = [
     { id: "s:IS NOT", icons: ["door-shut","C:green","T:SHUT"], color: "green", say: ["DOOR","IS NOT","SHUT"], note: tk("The door stands open, even though the carving says SHUT. Green wins."), rooms: ["3-4","3-5","6-n4"] },
     { id: "s:IS NOT", icons: ["vyse","C:green","T:I"], color: "green", say: ["VYSE","IS NOT","I"], note: tk("I am not me any more. VYSE stands like a statue and something else must do the walking."), rooms: ["3-6","6-6","7-6"] },
     { id: "s:IS NOT", icons: ["rock","C:green","T:I"], color: "green", say: ["ROCK","IS NOT","I"], note: tk("Green takes I from the rock, even though the carving says it."), rooms: ["3-6","3-8","4-6"] },
-    { id: "s:IS NOT", icons: ["T:STAIR","C:green","T:UP"], color: "green", say: ["STAIR","IS NOT","UP"], note: tk("The stair is no way up while the green holds. Climb it and nothing happens."), rooms: ["3-4","9-2","9-n1","9-5"] },
+    { id: "s:IS NOT", icons: ["T:STAIR","C:green","T:OPEN"], color: "green", say: ["STAIR","IS NOT","OPEN"], note: tk("Green puts the chain across the stair. Climb it and nothing happens."), rooms: ["3-4","9-2","9-n1","9-5"] },
     { id: "s:IS NOT", icons: ["T:COAL","C:green","T:HOT"], color: "green", say: ["COAL","IS NOT","HOT"], note: tk("Cold coal: it no longer boils water or chars wood."), rooms: ["5-2"] },
   ],
   [
@@ -78,14 +78,14 @@ export const SENTENCES: RuleRow[][] = [
     { id: "s:MUST", icons: ["T:STATUE","C:white","T:WALK"], color: "white", say: ["STATUE","MUST","WALK"], note: tk("MUST beats the carving: the statue walks after all."), rooms: ["9-1","9-4","9-5"] },
     { id: "s:MUST", icons: ["statue","C:white","T:PUSH"], color: "white", say: ["STATUE","MUST","PUSH"], note: tk("MUST beats the carving: the statue can be shoved after all."), rooms: ["9-4","9-5"] },
     { id: "s:MUST", icons: ["T:SAND","C:white","T:WALK"], color: "white", say: ["SAND","MUST","WALK"], note: tk("The sand MUST walk, so the dunes creep about the room."), rooms: ["9-1","9-3"] },
-    { id: "s:MUST", icons: ["T:APEX","C:white","T:UP"], color: "white", say: ["APEX","MUST","UP"], note: tk("The capstone MUST be the way up: nothing can take it away."), rooms: ["F-1"] },
+    { id: "s:MUST", icons: ["T:APEX","C:white","T:OPEN"], color: "white", say: ["APEX","MUST","OPEN"], note: tk("The capstone MUST be open: nothing can shut it again."), rooms: ["F-1"] },
   ],
 ];
 /** One slot for each kind of clash; the first candidate seen is shown. */
 export const CLASHES: RuleRow[][] = [
   [
     { id: "c:0", icons: ["T:DOOR","C:red","T:SHUT","+","C:green","T:SHUT","=","door-open"], note: tk("The stone says SHUT, the green light says NOT. Green is read after: the door stands open. Cut the green and it shuts again."), rooms: ["3-4","6-n4"] },
-    { id: "c:0", icons: ["T:STAIR","C:red","T:UP","+","C:green","T:UP","=","stair"], note: tk("Green beats the carving: the stair is no way out until the green beam is broken."), rooms: ["3-4"] },
+    { id: "c:0", icons: ["stair-open","+","C:green","T:OPEN","=","stair"], note: tk("Green beats nature too: an open stair is chained until the green beam is broken."), rooms: ["3-4"] },
     { id: "c:0", icons: ["T:WATER","C:red","T:DEVOURS","+","C:green","T:DEVOURS","=","water"], note: tk("Green on the river beats the carving: the crocodile is gone and the water is safe to wade."), rooms: ["6-n3","7-3","7-n2","7-n4"] },
     { id: "c:0", icons: ["T:STONE","C:red","T:STOP","+","C:green","T:STOP","=","stone"], note: tk("Green beats the carving, and a casing stone without STOP cracks away."), rooms: ["F-1"] },
   ],
@@ -115,7 +115,10 @@ export const EFFECTS: RuleRow[][] = [
     { id: "e:2", icons: ["C:red-speaking","vyse","T:PUSH"], note: tk("Something standing between the crystal and its word cuts the sentence: it says nothing."), rooms: ["1-3","1-5","1-n2","1-6","2-3","2-5","2-7","3-1","3-4","3-6","3-7","4-3","4-4","4-6","4-7","4-8","5-5","6-n1","7-3","7-n1","7-n10","7-n4","8-1","8-5","8-6","8-7","9-6","F-1"] },
   ],
   [
-    { id: "e:3", icons: ["vyse","stair-up"], note: tk("Anything that is I on anything that is UP: the room is done. It is the last thing checked in a step."), rooms: ["1-1","1-2","1-n1","1-3","1-4","1-5","1-n2","1-6","1-7","1-8","2-n1","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6","F-1"] },
+    { id: "e:3", icons: ["vyse","stair-open"], note: tk("Anything that is I and an open stair come to one hex: the room is done, even if that step shuts the stair."), rooms: ["1-1","1-2","1-n1","1-3","1-4","1-5","1-n2","1-6","1-7","1-8","2-n1","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6","F-1"] },
+  ],
+  [
+    { id: "e:open", icons: ["stair","stair-open"], note: tk("A chained stair goes nowhere. It is a way out only while something says it is OPEN."), rooms: ["1-n1","1-6","1-7","2-1","4-6","4-7","4-8","5-1","5-3","5-8","6-3","6-n3","6-5","6-n5","6-n1","7-1","7-3","7-n1","7-n10","7-n2","7-n5","7-n4","9-3","9-6","9-n1","9-n4"] },
   ],
   [
     { id: "e:4", icons: ["vyse","rock"], note: tk("Walked into a rock that is PUSH: it slid one hex ahead of me. A row of them goes together."), rooms: ["1-2","1-n1","1-3","1-n2","1-6","1-8","2-1","2-2","2-3","3-2","3-3","3-4","3-7","3-9","4-1","4-2","4-4","4-5","4-6","4-n1","4-8","4-9","5-3","5-4","6-n2","5-7","5-8","5-9","6-4","6-n5","6-6","7-2","9-3"] },

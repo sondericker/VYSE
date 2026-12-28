@@ -1,7 +1,7 @@
 // Draws one chamber: hex stone, darkness, the sentences of light, the things on the floor and the small life of the place.
 import { RULES } from "../core/rules";
-import { ROW, VX, VY, hexDist, hexX, hexY, stepX, stepY } from "../core/hex";
-import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, bodyTall, buried, clone, has, isFlat, isPush, isTall, leader, step, tileAt } from "../core/sim";
+import { type Dir, ROW, VX, VY, hexDist, hexX, hexY, stepX, stepY } from "../core/hex";
+import { Ent, Event, FLOOR, GRILLE, Seg, Sentence, State, VOID, WALL, bodyTall, buried, clone, has, isFlat, isPush, isRooted, isTall, isWayOut, leader, step, tileAt } from "../core/sim";
 import { SUN } from "./deeper";
 import { Color, NOUN_KIND, Q, Sign, TAKES_SIGN, isSign } from "../core/words";
 import { save } from "../save";
@@ -32,7 +32,7 @@ interface Glide { t0: number; pts: [number, number][]; dur: number }
 /** mote: a speck of the room's own dust, which takes the colour of any beam it drifts into (tint 0..1, of rgb). */
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; glow: boolean; grav?: number; mote?: boolean; tint?: number; rgb?: RGB }
 interface Halo { x: number; y: number; fx: number; fy: number; at: number; id: number; a: number }
-interface Said { text: string; noun: string; color: Color; obj: string; src: number; x: number; y: number; born: number }
+interface Said { text: string; noun: string; color: Color; obj: string; src: number; x: number; y: number; born: number; /** where it is written, from its crystal, in hexes */ at?: [number, number] }
 interface Flash { id: number; x: number; y: number; at: number }
 
 /** One clause of a sentence, as the player reads it: a picture, a bar of coloured light, a sign or picture. */
@@ -229,9 +229,9 @@ export function paintedInlay(q: Clause, T: number, blank: boolean): HTMLCanvasEl
 
 
 /** The eye takes green for far brighter than red at the same strength, so green light is drawn with less of it. */
-const gain = (color: string) => (color === "green" ? 0.55 : 1);
-/** Whether the way is clear: a door or gate not shut, a stair that is UP (no chain across it). */
-const isOpen = (e: Ent) => (e.kind === "stair" ? has(e, Q.UP) : !e.closed);
+const gain = (color: string) => (color === "green" ? 0.7 : 1);
+/** Whether the way is clear: a door or gate not shut, a stair that is a way out (no chain across it). */
+const isOpen = (e: Ent) => (e.kind === "stair" ? isWayOut(e) : !e.closed);
 
 export class RoomView {
   T = 64; ox = 0; oy = 0;
@@ -303,6 +303,9 @@ export class RoomView {
   get rumble() { return this.ambient.rumble; }
   /** A key or a press: VYSE drops whatever idle business he was about at once. */
   poke(now: number) { this.ambient.poke(now); }
+  /** VYSE does one of his rare things (src/ui/eggs.ts); and how far into it he is, -1 if he is not. */
+  playEgg(k: string, len: number, now: number) { this.ambient.play(k, len, now); }
+  eggAt(k: string, now: number) { return this.ambient.playing(k, now); }
 
   /** Lay the carved sentences in the row of stones below the room, and the inlays in the floor where they lie. */
   placeCarvings() {
@@ -609,7 +612,7 @@ export class RoomView {
     const { s, T } = this, marks = aid();
     if (this.born === -1) this.born = now;
     if (!this.stat || this.statT !== T) this.buildStatic();
-    const alive = s.won || s.ents.some((e) => !e.dead && has(e, Q.I)) || (s.shadeQ & Q.I) !== 0;
+    const alive = s.won || s.ents.some((e) => !e.dead && has(e, Q.I) && !isRooted(e)) || (s.shadeQ & Q.I) !== 0;
     const gut = this.gutter && !s.won ? 0.45 + 0.12 * Math.sin(now * 11) * Math.sin(now * 3.1) : 0;
     this.gloom += ((alive ? gut : 1) - this.gloom) * Math.min(1, dt * 3);
     this.shake = Math.max(0, this.shake - dt * 9);
@@ -623,7 +626,7 @@ export class RoomView {
     const geo: Geo = { T, ox, oy };
     this.ambient.update(s, now, dt);
     // the open stairs draw the room's air (flames and smoke lean to them); the panels feel the pyramid shift
-    air.now = now; air.stairs = s.ents.filter((e) => !e.dead && e.kind === "stair" && has(e, Q.UP)).map((e): [number, number] => [hexX(e.x, e.y) + 0.5, hexY(e.y) + HEX_H / 2]);
+    air.now = now; air.stairs = s.ents.filter((e) => !e.dead && e.kind === "stair" && isWayOut(e)).map((e): [number, number] => [hexX(e.x, e.y) + 0.5, hexY(e.y) + HEX_H / 2]);
     if (this.stone) this.stone.jolt = this.ambient.rumble;
     air.beamed.clear(); for (const q of s.segs) if (q.half !== "night") air.beamed.add(cellKey(q.x, q.y));
     this.sunk(); this.catPoses();
@@ -1097,11 +1100,11 @@ export class RoomView {
     for (const e of s.ents) {
       if (e.dead || e.sealed) continue;
       const v = this.vis.get(e.id)!, x = o + (v.x + 0.5) * LM, y = o + (v.y + HEX_H / 2) * LM;
-      if (has(e, Q.GLOW) || e.kind === "barque") glow(x, y, LM * 2.2, [255, 214, 130], 0.6);
+      if (has(e, Q.GLOW) || e.kind === "barque") glow(x, y, LM * 2.4, [255, 206, 112], 0.85);
       else if (e.kind === "torch") glow(x, y, LM * 2, BEAM_RGB[e.color ?? "white"], 0.5);
       else if (e.kind === "shaft") glow(x, y, LM * 2.4, SUN, 0.6);
       else if (has(e, Q.HOT)) glow(x, y, LM * 1.6, [255, 130, 50], 0.45);
-      else if (e.kind === "stair" && has(e, Q.UP)) glow(x, y, LM * 1.7, [255, 215, 120], 0.45);
+      else if (e.kind === "stair" && isWayOut(e)) glow(x, y, LM * 1.7, [255, 215, 120], 0.45);
       else if (e.kind === "crystal" && !(e.asleep && !e.awake)) glow(x, y, LM * 1.4, BEAM_RGB[e.awake ?? e.color ?? "clear"], 0.3);
       if (has(e, Q.I)) {
         // the torch: a wide warm pool and a hot core, both breathing with the flame
@@ -1326,17 +1329,11 @@ export class RoomView {
   /** The core line, in its colour's own texture, so that no two verbs need telling apart by hue. */
   private texture(c: C, q: Seg, p: number[], col: RGB, a: number, now: number, w: number, path: () => void) {
     const T = this.T, on = q.formed;
-    if (q.color === "green" && q.half !== "plain" && q.half !== "fire") {
-      // laid on, not added: added over a lit floor green burns out to a yellowish white
-      c.globalCompositeOperation = "source-over"; c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 14)) as RGB, 0.82 * a); c.lineWidth = T * w * 0.9;
-      if (on) for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; for (let d = T * 0.0625; d < L; d += T * 0.125) { c.beginPath(); c.arc(ax + ((bx - ax) * d) / L, ay + ((by - ay) * d) / L, T * w * 0.75, 0, TAU); c.fill(); } }
-      else { path(); c.stroke(); }
-      c.globalCompositeOperation = "lighter"; return;
-    }
-    c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 50)) as RGB, 0.95 * a); c.lineWidth = T * w;
+    c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 50)) as RGB, (q.color === "green" ? 0.72 : 0.95) * a); c.lineWidth = T * w;
     const along = (step: number, f: (x: number, y: number, ux: number, uy: number) => void) => { for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; for (let d = step / 2; d < L; d += step) f(ax + ux * d, ay + uy * d, ux, uy); } };
     if (!on || q.half === "plain" || q.color === "red" || q.color === "fire" || q.color === "clear") { path(); c.stroke(); if (on) { c.strokeStyle = `rgba(255,255,255,${0.7 * a})`; c.lineWidth = Math.max(1, T * w * 0.3); path(); c.stroke(); } return; }
-    if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "base" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
+    if (q.color === "green") along(T * 0.125, (x, y) => { c.beginPath(); c.arc(x, y, T * w * 0.75, 0, TAU); c.fill(); });
+    else if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "base" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
     else if (q.color === "magenta") { c.lineWidth = T * w * 1.7; path(); c.stroke(); c.globalCompositeOperation = "source-over"; c.strokeStyle = "rgba(40,6,34,0.85)"; c.lineWidth = T * w * 0.75; path(); c.stroke(); c.globalCompositeOperation = "lighter"; }
     else if (q.color === "yellow") { c.setLineDash([T * 0.166, T * 0.0835]); path(); c.stroke(); c.setLineDash([]); }
     else if (q.color === "cyan") { c.lineWidth = T * w * 0.7; for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; c.beginPath(); for (let k = 0; k <= 10; k++) { const d = (k / 10) * L, o = Math.sin((k / 10) * TAU) * T * w * 0.9; c[k ? "lineTo" : "moveTo"](ax + ux * d - uy * o, ay + uy * d + ux * o); } c.stroke(); } }
@@ -1381,16 +1378,47 @@ export class RoomView {
     return null;
   }
 
-  /** A sentence is written big when it forms, then flies to the panel. While the light is being read, all of them show. */
+  /** How much a box on the screen (its middle, its size) would cover of what matters: VYSE, whatever is I and the ways out most. */
+  covers(x: number, y: number, w: number, h: number, but = -1): number {
+    const T = this.T; let sum = 0;
+    for (const e of this.s.ents) {
+      if (e.dead || e.sealed || e.id === but) continue;
+      const v = this.vis.get(e.id), ex = v ? this.ox + (v.x + 0.5) * T : this.cx(e.x, e.y), ey = v ? this.oy + (v.y + HEX_H / 2) * T : this.cy(e.y), r = T * 0.42;
+      const ox = Math.min(x + w / 2, ex + r) - Math.max(x - w / 2, ex - r), oy = Math.min(y + h / 2, ey + r) - Math.max(y - h / 2, ey - (e.kind === "vyse" ? r * 1.7 : r));
+      if (ox <= 0 || oy <= 0) continue;
+      sum += ((ox * oy) / (4 * r * r)) * (e.kind === "vyse" || e.kind === "stair" || e.kind === "apex" || has(e, Q.I) ? 6 : e.kind === "water" || e.kind === "plate" ? 1 : 2.5);
+    }
+    // and a little for every hex of a beam it would hide
+    for (const g of this.s.segs) if (!this.s.ents.some((e) => e.id === g.src && e.sealed) && Math.abs(this.cx(g.x, g.y) - x) < w / 2 && Math.abs(this.cy(g.y) - y) < h / 2) sum += 0.5;
+    return sum;
+  }
+  /** What is I and fixed where it is tries to go too: it strains that way, and stays. */
+  strain(dir: Dir) { for (const e of this.s.ents) if (!e.dead && !e.sealed && has(e, Q.I) && isRooted(e)) { const v = this.vis.get(e.id); if (v && v.bump < 0.2) { v.bump = 0.75; v.bdir = dir; } } }
+  /** Where he went out, on the screen. */
+  get wonAt(): [number, number] { return [this.cx(this.winX, this.winY), this.cy(this.winY)]; }
+
+  /** A sentence is written big when it forms, then flies to the panel. While the light is being read, all of them show.
+   *  It stands by its crystal, on the nearest bare floor or wall: over a piece only if there is nowhere else. */
   private banners(c: C, now: number, inspect: boolean) {
-    const T = this.T, rows = new Map<number, number>();
+    const T = this.T, put: [number, number, number, number][] = [];
     for (const p of this.said.values()) {
       const age = now - p.born, a = inspect ? 1 : age < 1.9 ? Math.min(1, age * 7) * Math.min(1, (1.9 - age) * 3) : 0;
       if (a <= 0.01) continue;
-      const row = rows.get(p.src) ?? 0; rows.set(p.src, row + 1);
       const h = T * (inspect ? 0.5 : 0.62 + 0.25 * Math.max(0, 1 - age * 5)), w = clauseWidth(h) / 2;
-      const x = Math.max(this.ox + w, Math.min(this.ox + (this.s.w + 0.5) * T - w, this.cx(p.x, p.y)));
-      drawClause(c, p, x, this.cy(p.y) - T * 0.72 - row * h * 1.12, h, now, { alpha: a, blank: this.blank });
+      const inX = (x: number) => Math.max(this.ox + w, Math.min(this.ox + (this.s.w + 0.5) * T - w, x)), x0 = this.cx(p.x, p.y), y0 = this.cy(p.y), fh = T * 0.62, fw = clauseWidth(fh);
+      const top = this.cy(0) - T * 0.2, foot = this.cy(this.s.h - 1) + T * 0.4;
+      const cost = (dx: number, dy: number) => {
+        const x = inX(x0 + dx * T), y = y0 + dy * T; if (y < top || y > foot) return 1e6;
+        let v = this.covers(x, y, fw, fh) + 0.28 * Math.hypot((x - x0) / T, dy + 0.72);
+        for (const [bx, by, bw, bh] of put) if (Math.abs(bx - x) < (bw + fw) / 2 && Math.abs(by - y) < (bh + fh) / 2) v += 40;
+        return v;
+      };
+      // it keeps its place, unless something that matters has walked under it and there is a clearly better one
+      let best = p.at, least = best ? cost(best[0], best[1]) - 2.5 : 1e9;
+      if (!best || least > 0) for (let dy = -3.6; dy <= 3.61; dy += 0.36) for (let dx = -3; dx <= 3; dx += 0.5) { const v = cost(dx, dy); if (v < least - 1e-6) { least = v; best = [dx, dy]; } }
+      p.at = best ?? [0, -0.72];
+      const x = inX(x0 + p.at[0] * T), y = y0 + p.at[1] * T; put.push([x, y, fw, fh]);
+      drawClause(c, p, x, y, h, now, { alpha: a, blank: this.blank });
     }
   }
 

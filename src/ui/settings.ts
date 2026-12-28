@@ -31,8 +31,9 @@ export const paceMs = () => [150, 105, 72][save.pace] ?? 105;
 const AID = [tk("Off"), tk("Symbols"), tk("Symbols and safe colours")];
 
 /** `exits`: ways out of the game shown at the foot of the top page (from a chamber: to the map, to the main menu). */
-/** `open: "developer"` opens the Developer page on its own (from the main menu or the pause menu), its Back going to `back`. */
-export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "developer"): Menu {
+/** `open: "developer"` opens the Developer page on its own (from the main menu or the pause menu), its Back going to `back`.
+ *  `at`: opened over the map, the room whose door VYSE stands at. */
+export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "developer", at?: () => LevelDef | null): Menu {
   const menu = new Menu([], tk("Settings"));
   const show = (title: string, items: MenuItem[], index = 0) => { menu.title = title; menu.items = items; menu.index = index; };
 
@@ -121,10 +122,19 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
   // The Developer page: only in a dev build (src/devmode.ts), and the one home of everything for testing. Its words
   // are plain English, kept out of the translations on purpose.
   const devTop = () => (open === "developer" ? back() : top());
-  /** The room being played, if the settings were opened from inside one. */
-  const roomHere = (): LevelDef | null => { const sc = app.scene as unknown as { def?: LevelDef; vyseId?: number } | null; return sc && sc.def && sc.vyseId !== undefined ? sc.def : null; };
+  /** The room being played, if the settings were opened from inside one; on the map, the one he stands at the door of. */
+  const roomHere = (): LevelDef | null => { if (at) return at(); const sc = app.scene as unknown as { def?: LevelDef; vyseId?: number } | null; return sc && sc.def && sc.vyseId !== undefined ? sc.def : null; };
+  const visit = (kind: "anubis" | "mecha", tribute = false) => {
+    const d = roomHere();
+    Promise.all([import("../render/critters/anubis"), import("./map")]).then(([a, m]) => { a.summonAnubis(kind, tribute); app.go(new m.MapScene(d?.id ?? null)); });
+  };
+  // the small rare things of the rooms, on demand: in a room with the floor for them
+  const drama = (what: string) => {
+    const def = TIERS.flatMap((f) => f.rooms).find((r) => r.id === "2-4")!;
+    Promise.all([import("../render/critters/roomlife"), import("./play")]).then(([r, m]) => { r.askDrama(what); app.go(new m.PlayScene(def)); });
+  };
   const developer = (index = 0) => show("Developer", [
-    // the room being played, opened as a copy in the designer: its solver shows the way through
+    // this room, opened as a copy in the designer: its solver shows the way through
     {
       label: "Edit current room",
       value: () => { const d = roomHere(); return d ? d.id : "Not in a room"; },
@@ -146,6 +156,15 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
       const from = app.scene;
       import("./end").then((m) => app.go(new m.EndScene(() => (from ? app.go(from) : import("./title").then((t) => app.go(new t.TitleScene()))))));
     } },
+    // the rare visit, on demand: to the map, and he comes out of a door there
+    { label: "See Anubis animation", select: () => visit("anubis") },
+    { label: "See mecha Anubis animation", select: () => visit("mecha") },
+    { label: "See Anubis tribute", select: () => visit("anubis", true) },
+    { label: "See mecha Anubis tribute", select: () => visit("mecha", true) },
+    { label: "See mongoose beat cobra", select: () => drama("mongoose") },
+    { label: "See cobra beat mongoose", select: () => drama("mongoose-loses") },
+    { label: "See mongoose chase cobra", select: () => drama("mongoose-start") },
+    { label: "See cobra hunt mouse", select: () => drama("hunt") },
     { label: "Go to room", select: () => goFloor() },
     flag("Unlock every room", "openAll", () => { gates.open = !!save.openAll; }),
     flag("Show every notebook entry", "devNotebook"),
@@ -170,7 +189,7 @@ export function settingsMenu(back: () => void, exits: MenuItem[] = [], open?: "d
   // any room, played at once (as ?room= does on the dev server)
   const goFloor = (index = 0) => show("Go to room", [
     ...TIERS.filter((f) => f.rooms.length).map((f, i) => ({ label: f.n === 9 ? f.name : `Floor ${floorNo(f.n)} · ${f.name}`, select: () => goRoom(f, i) })),
-    { label: tk("Back"), select: () => developer(4) },
+    { label: tk("Back"), select: () => developer(12) },
   ], index);
   const goRoom = (f: (typeof TIERS)[number], at: number) => show(`${f.n === 9 ? "The Apex" : "Floor " + floorNo(f.n)}`, [
     ...f.rooms.map((r) => ({ label: `${r.id}  ${r.name}`, select: () => { import("./play").then((m) => app.go(new m.PlayScene(r))); } })),

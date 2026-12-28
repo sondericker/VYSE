@@ -3,6 +3,7 @@
 import { rng } from "../theme";
 import { Colony, Habitat, Kind, Layer, SPOT, cast, layerOf } from "./life";
 import { K } from "./kit";
+import { Duel, Terms } from "./duel";
 
 type C = CanvasRenderingContext2D;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -12,6 +13,9 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 /** The floor strip is seen at a slant: its depth is drawn this much shorter. */
 const SLANT = 0.62;
 
+/** How much of a stir Vyse has made on the map lately, 0..1 (maplife.ts): calm, they let him come close. */
+export const MOOD = { alarm: 0 };
+
 class Hall implements Habitat {
   quake = -100;
   col: Colony;
@@ -19,6 +23,12 @@ class Hall implements Habitat {
   // the hall, in its own units (1 = S pixels), from its left end and its ceiling
   W = 10; H = 2.5; top = 0.7; doors: number[] = []; dw = 0.4; dh = 1.2; seeker = NaN;
   private R: () => number;
+  readonly strip = true;
+  get alarm() { return MOOD.alarm; }
+  /** The part of the floor between the stairs that can be seen just now. */
+  lo = 0; hi = 99;
+  /** A place at the foot of the wall that is nobody's way in or out. */
+  keep(x: number, _y: number) { return x > this.lo + 0.5 && x < this.hi - 0.5 && !this.inDoor(x, this.H, 0.3); }
 
   constructor(readonly n: number, readonly alien: number) {
     this.R = rng(9100 + n * 31);
@@ -81,6 +91,7 @@ class Hall implements Habitat {
   drop(x: number, y: number): number { return this.inDoor(x, this.H, 0.1) ? NaN : this.H - 0.25; }
 
   update(now: number) {
+    if (now - this.last > 70) this.col.eco.clearAway();
     const dt = this.last < 0 ? 0 : Math.min(0.1, now - this.last); this.last = now;
     if (dt <= 0) return;
     // two passes, so that the floor ones know they are on the floor
@@ -120,6 +131,22 @@ export function hallLife(c: C, n: number, alien: number, x0: number, x1: number,
   c.save(); c.translate(x0, yF); c.scale(S, S * SLANT); h.col.drawMarks(c); h.col.draw(c, Layer.Floor); c.restore();
   K.up = 1;
 }
+
+/** Hall n as its creatures know it (for running them without a screen). */
+export const hallOf = (n: number) => HALLS.get(n);
+/** How many of hall n's creatures there are, and how many are on the move (for measuring). */
+export function hallCount(n: number): [number, number] { const b = HALLS.get(n)?.col.bugs ?? []; return [b.length, b.filter((q) => q.v > 0.02 && q.alpha > 0.3).length]; }
+/**
+ * The mongoose and the cobra, at the foot of the wall of hall n, somewhere between lo and hi (from the middle of the
+ * hall, in the map's units), near x. False if it will not do.
+ */
+export function hallDuel(n: number, terms: Terms, x: number, lo: number, hi: number): boolean {
+  const h = HALLS.get(n); if (!h) return false; const q = (v: number) => h.W / 2 + v / 52; h.lo = q(lo); h.hi = q(hi); const D = Duel.begin(h.col, h, { ...terms, x: q(x), y: 0.18 }); if (D) h.col.duel = D; return !!D;
+}
+/** Where it is in hall n (from the middle, in the map's units), for looking at it. */
+export function hallDuelAt(n: number): number { const h = HALLS.get(n), d = h?.col.duel; return h && d ? ((d.c.b.x + d.m.b.x) / 2 - h.W / 2) * 52 : NaN; }
+/** Something heavy has come down on the floor of hall n: everyone in it startles. */
+export function hallQuake(n: number, now: number) { const h = HALLS.get(n); if (h) h.quake = now; }
 
 /** The newer kin that keep to the floor of a hall (a mantis or a toad has no business up the wall). */
 const FLOORED = new Set<Kind>(["mantis", "toad", "millipede", "solifuge", "silverfish", "nutcrab", "prismite", "reeler"]);

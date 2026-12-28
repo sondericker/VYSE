@@ -34,20 +34,20 @@ export interface Gap {
 
 /** How far each kind reaches ahead of its middle (feelers, a ball), and behind it (a tail), in body lengths. */
 const FRONT: Partial<Record<Kind, number>> = {
-  cobra: 0.1, viper: 0.12, eelpede: 0.12, millipede: 0.12, larva: 0.1, centipede: 0.22, cricket: 0.95, silverfish: 0.85, skitter: 0.65, scorpion: 0.7,
+  mongoose: 0.2, cobra: 0.1, viper: 0.12, eelpede: 0.12, millipede: 0.12, larva: 0.1, centipede: 0.22, cricket: 0.95, silverfish: 0.85, skitter: 0.65, scorpion: 0.7,
   spider: 0.6, agama: 0.5, gecko: 0.5, hexlizard: 0.5, toad: 0.42, mantis: 0.8, solifuge: 0.7, blinker: 0.55, triskel: 0.5, drone: 0.55, nutcrab: 0.5, prismite: 0.5, reeler: 0.55,
 };
 const BACK: Partial<Record<Kind, number>> = {
-  cobra: 1.06, viper: 1.0, eelpede: 1.06, millipede: 1.06, centipede: 1.18, larva: 1.0, scorpion: 0.8, agama: 1.2, gecko: 1.15, hexlizard: 1.2, silverfish: 1.05,
+  mongoose: 0.84, cobra: 1.06, viper: 1.0, eelpede: 1.06, millipede: 1.06, centipede: 1.18, larva: 1.0, scorpion: 0.8, agama: 1.2, gecko: 1.15, hexlizard: 1.2, silverfish: 1.05,
   cricket: 0.72, mantis: 0.8, spider: 0.55, toad: 0.5, solifuge: 0.6, skitter: 0.6, blinker: 0.55, triskel: 0.5, drone: 0.6, scarab: 0.6,
 };
 /** Half the body's width at the lip, legs folded, in body lengths. */
 const WIDE: Partial<Record<Kind, number>> = {
-  cobra: 0.05, viper: 0.07, eelpede: 0.06, millipede: 0.06, centipede: 0.09, larva: 0.12, agama: 0.12, gecko: 0.12, hexlizard: 0.12, silverfish: 0.13,
+  mongoose: 0.09, cobra: 0.05, viper: 0.07, eelpede: 0.06, millipede: 0.06, centipede: 0.09, larva: 0.12, agama: 0.12, gecko: 0.12, hexlizard: 0.12, silverfish: 0.13,
   toad: 0.34, scarab: 0.3, mantis: 0.16, cricket: 0.2,
 };
 /** The long ones: they follow their spine in, and are not foreshortened (their length is their path). */
-export const LONG = new Set<Kind>(["cobra", "viper", "eelpede", "millipede", "centipede", "larva"]);
+export const LONG = new Set<Kind>(["cobra", "viper", "eelpede", "millipede", "centipede", "larva", "mongoose"]);
 /** The ones with a tail to flick as the last of them goes in. */
 const TAILED = new Set<Kind>(["scorpion", "agama", "gecko", "hexlizard", "silverfish", "cricket"]);
 /** The ones that feel their way out with feelers, or a tongue, and sometimes only that. */

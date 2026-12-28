@@ -30,6 +30,7 @@ export interface Ent {
   step?: number;          // barque: where it is along the rail
   back?: boolean;         // barque: going back along an open rail
   closed?: boolean;       // gate, door: across the way now
+  chained?: boolean;      // stair: not open by nature, a chain hangs across it until something says it IS OPEN
   echo?: number[];        // ECHO: turns left for each quality
   watch?: boolean;        // eye: drawn with a pupil, it turns toward whatever is I
   out?: boolean;          // coal: put out by water, a cinder you can push by hand
@@ -123,6 +124,7 @@ export function natureOf(e: Ent): number {
     case "croc": return Q.DEVOURS;
     case "brazier": return Q.STOP | (e.burning ? Q.HOT | Q.GLOW : 0);
     case "sand": return Q.PUSH;
+    case "stair": return e.chained ? 0 : Q.OPEN;   // the way out, unless it is chained
     default: return 0;
   }
 }
@@ -134,8 +136,11 @@ export function bodyTall(e: Ent): boolean {
 }
 /** Does it stop light? */
 export function isTall(e: Ent): boolean {
-  return e.kind === "tablet" || (bodyTall(e) && !has(e, Q.CLEAR));
+  return e.kind === "tablet" || e.kind === "stair" || (bodyTall(e) && !has(e, Q.CLEAR));   // stairs rise: they always stop light, though feet walk onto them
 }
+/** Is this the way out now? A stair is, while it is OPEN: by nature, or while something says so if it is chained. So is
+ *  the capstone, which only words can open. OPEN does nothing to anything else. */
+export const isWayOut = (e: Ent): boolean => (e.kind === "stair" || e.kind === "apex") && has(e, Q.OPEN);
 /** Built in or held fast: being I does not make it walk (nor, on screen, open its eyes). */
 export const isRooted = (e: Ent) => !!e.socket || e.kind === "gate" || e.kind === "door" || e.kind === "eye" || e.kind === "apex";
 /** Whom a click sends, the W and S keys lean by and the view follows: VYSE while he is I, else the first thing that is I and can walk. Everything else that is I
@@ -163,8 +168,8 @@ interface Tip { ent?: Ent; x: number; y: number; color: Color }
 /** Everything light can meet, hex by hex, worked out once for each reading of the light. */
 interface Field { tall: (Ent | undefined)[]; glass: (Ent | undefined)[]; low: (Ent | undefined)[] }
 
-/** A cloud hides what stands in it; what stands in a doorway hides the door. */
-const rank = (e: Ent) => (e.kind === "steam" ? 3 : e.kind === "door" || e.kind === "gate" ? 1 : 2);
+/** A cloud hides what stands in it; what stands in a doorway hides the door, and what stands on the stairs hides the stairs. */
+const rank = (e: Ent) => (e.kind === "steam" ? 3 : e.kind === "door" || e.kind === "gate" || e.kind === "stair" ? 1 : 2);
 
 function field(s: State): Field {
   const n = s.w * s.h;
@@ -702,7 +707,7 @@ function change(e: Ent, to: Kind, ev: Event[]): void {
   e.kind = to;
   e.props = natureOf(e); e.given = e.neg = 0;
   e.socket = e.pivot = e.asleep = e.burning = undefined;
-  e.rail = e.awake = e.echo = e.color = e.word = undefined;
+  e.rail = e.awake = e.echo = e.color = e.word = e.chained = undefined;
 }
 
 // ---------------------------------------------------------------- the turn
@@ -713,6 +718,8 @@ export function step(s: State, input: Input): Event[] {
   s.turn++;
   s.start = snap(s);
   s.litBefore = s.lit;
+  // the ways out that stand open as the key is pressed, as the player sees them, and who is on them already
+  const opened = s.ents.filter((b) => !b.dead && isWayOut(b)).map((b) => ({ b, on: s.ents.filter((a) => a !== b && !a.dead && a.x === b.x && a.y === b.y) }));
   const moved = new Map<Ent, Dir>();
 
   // 1. Act: everything that is I moves, the front ones first
@@ -745,11 +752,16 @@ export function step(s: State, input: Input): Event[] {
   if (ev.length > before) settle(s);
   linger(s);
 
-  // 7. Judgment
+  // 7. Judgment: something that is I and a stair share a hex, whichever of them walked, and the stair is open, or was open
+  // as this step began and they have met in it: a stair he saw open does not shut under his foot. (A stair that is I still
+  // needs somebody else who is I to climb it.)
+  const wayOut = (a: Ent, b: Ent) => isWayOut(b) || ((b.kind === "stair" || b.kind === "apex") && opened.some((o) => o.b === b && !o.on.includes(a)));
   for (const a of s.ents) {
     if (a.dead || !has(a, Q.I)) continue;
-    if (s.ents.some((b) => !b.dead && b !== a && b.x === a.x && b.y === a.y && has(b, Q.UP))) {
+    const b = s.ents.find((b) => !b.dead && b !== a && b.x === a.x && b.y === a.y && wayOut(a, b));
+    if (b) {
       s.won = true;
+      b.props |= Q.OPEN;   // (it stays open while he climbs it)
       ev.push({ t: "win", x: a.x, y: a.y });
       break;
     }
@@ -1088,7 +1100,7 @@ function heat(s: State, ev: Event[], coldToo = true): void {
 function effects(s: State, ev: Event[]): void {
   // a thing that grows tall inside a grille bursts it: the bars are gone for good
   for (const e of s.ents) {
-    if (e.dead || !isTall(e) || tileAt(s, e.x, e.y) !== GRILLE) continue;
+    if (e.dead || !bodyTall(e) || !isTall(e) || tileAt(s, e.x, e.y) !== GRILLE) continue;
     const i = idx(s, e.x, e.y);
     s.tiles = s.tiles.slice(); s.tiles[i] = FLOOR;
     s.broken = [...(s.broken ?? []), i];
@@ -1201,6 +1213,7 @@ export function stateKey(s: State): string {
     if (e.color) k += e.color.slice(0, 2);
     k += e.props.toString(36);
     if (e.closed) k += "c";
+    if (e.chained) k += "h";
     if (e.burning) k += "!";
     if (e.out) k += "x";
     if (e.bask) k += "b" + e.bask;

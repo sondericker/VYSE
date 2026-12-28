@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { ALL_LEVELS } from "../src/levels";
 import { buildState } from "../src/core/level";
 import { solve } from "../src/core/solver";
-import { clone, step, has, buried, type State, type Ent, type Event, type Ref } from "../src/core/sim";
+import { clone, step, has, isWayOut, buried, type State, type Ent, type Event, type Ref } from "../src/core/sim";
 import { standing, witness } from "../src/core/witness";
 import { Q, VERB, NOUN_KIND, SIGNS, isSign } from "../src/core/words";
 import { LAW } from "../tests/shortest";
@@ -72,6 +72,7 @@ function look(b: Book, room: string, s: State) {
 
 function events(b: Book, room: string, before: State, after: State, ev: Event[]) {
   const k = (s: State, id: number) => kname(byId(s, id)?.kind ?? "?");
+  if (after.ents.some((e) => e.kind === "stair" && !e.dead && isWayOut(e) && byId(before, e.id)?.kind === "stair" && !isWayOut(byId(before, e.id)!))) note(b, "event", `STAIR opens`, room);
   for (const e of ev) {
     if (e.t === "die") note(b, "event", `${k(before, e.id)} dies (${e.cause})`, room);
     else if (e.t === "smash") {
@@ -81,7 +82,7 @@ function events(b: Book, room: string, before: State, after: State, ev: Event[])
     else if (e.t === "move" && e.warp) note(b, "event", `${k(before, e.id)} passes through to its twin`, room);
     else if (e.t === "move" && e.pushed) note(b, "event", `${k(before, e.id)} is pushed`, room);
     else if (e.t === "turn") note(b, "event", `${k(before, e.id)} turns`, room);
-    else if (e.t === "win") note(b, "event", `won: I reached UP`, room);
+    else if (e.t === "win") note(b, "event", `won: I reached an open stair`, room);
     else if (e.t === "move" && !e.pushed) {
       // the creatures of the deeper world going about their own business
       const m = byId(before, e.id);

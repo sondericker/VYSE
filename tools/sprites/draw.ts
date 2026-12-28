@@ -122,8 +122,8 @@ async function vyseSet() {
 async function piecesSet() {
   await piece("pieces/vyse", ent("vyse", { addProps: Q.I, dir: 1 }), { will: 1, still: 0 });
   await piece("pieces/vyse-asleep", ent("vyse", { dir: 1 }), { will: 0 });
-  await piece("pieces/stair", ent("stair"));
-  await piece("pieces/stair-up", ent("stair", { addProps: Q.UP }));
+  await piece("pieces/stair", ent("stair", { chained: true }));
+  await piece("pieces/stair-open", ent("stair"));
   await piece("pieces/stair-barred", ent("stair", { addProps: Q.STOP }));
   await piece("pieces/stair-breaking", ent("stair", { addProps: Q.STOP }), { broke: 0.4 });
   const plain: Kind[] = ["rock", "scarab", "statue", "coal", "wood", "steam", "ice", "floe", "sand", "sleeper", "stone", "apex", "eye", "walker", "barque", "well", "portal", "glass"];
@@ -199,7 +199,7 @@ async function byFloorSet() {
   for (const f of FLOORS) {
     art.alien = f.alien;
     const p = (n: string, e: any, L: Partial<Look> = {}) => piece(`pieces-by-floor/${f.dir}/${n}`, e, L);
-    await p("stair", ent("stair")); await p("stair-up", ent("stair", { addProps: Q.UP }));
+    await p("stair", ent("stair", { chained: true })); await p("stair-open", ent("stair"));
     await p("crystal-red", ent("crystal", { color: "red", dir: 3 })); await p("crystal-red-socket", ent("crystal", { color: "red", dir: 3, socket: true }));
     await p("crystal-sleeping", ent("crystal", { color: "clear", dir: 3, asleep: true }));
     await p("tablet-ROCK", ent("tablet", { word: "ROCK" })); await p("tablet-PUSH", ent("tablet", { word: "PUSH" }));

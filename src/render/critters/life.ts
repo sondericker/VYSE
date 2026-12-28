@@ -6,7 +6,10 @@ import { blinker, drone, eelpede, floater, hexlizard, larva, larvaTrail, nanite,
 import { Act, Bug, C, K, Kind, Layer, Pal, Spine, TAU, flickOf, pal } from "./kit";
 import { acts, born, drawKin, kinMarks, own } from "./kin";
 import { save } from "../../save";
-import { Ecology } from "./ecology";
+import { Ecology, flight } from "./ecology";
+import { Duel, SPOTS } from "./duel";
+import { Hunt } from "./hunt";
+import { layBack, mongoose, trailOn } from "./mongoose";
 import { FEELERS, GK, GS, LONG, back, clipGap, deepIn, deepOut, depth, drawMouth, front, homeGap, inside, nestClip, roadPoint, RQ, tailed, underGap } from "./gap";
 
 /** What the "No bugs" setting keeps out of sight: everything with six legs or more, or that crawls like it does. */
@@ -41,8 +44,17 @@ export interface Habitat {
   drop?(x: number, y: number): number;
   /** The last time the whole place shook: everyone startles. */
   quake: number;
+  /** How much of a stir he has made lately, 0..1: a step now and then is nothing; several quickly are something. (If nobody says: middling.) */
+  alarm?: number;
+  /** How many moves he has made since he came in. */
+  moves?: number;
+  /** Is this a place where a thing may lie, or a hole be used, and be in nobody's way? */
+  keep?(x: number, y: number): boolean;
+  /** Is it only a strip, at the foot of a wall? */
+  strip?: boolean;
 }
 export const SPOT = { x: 0, y: 0, t: NaN, n: NaN, k: 0 };
+SPOTS.s = SPOT;
 
 interface Spec { layer: Layer; sz: number; spd: number; run: number; turn: number; scared: number; shy: boolean; stride: number; rest: [number, number]; roam: number; dash?: boolean }
 const S: Record<Kind, Spec> = {
@@ -66,6 +78,7 @@ const S: Record<Kind, Spec> = {
   drone: { layer: Layer.Floor, sz: 0.25, spd: 0.13, run: 0.13, turn: 3.5, scared: 2.6, shy: false, stride: 0.05, rest: [1, 4], roam: 1.4 },
   nanites: { layer: Layer.Floor, sz: 0.045, spd: 0.16, run: 0.3, turn: 9, scared: 0.6, shy: false, stride: 0.03, rest: [1, 1], roam: 0 },
   floater: { layer: Layer.Air, sz: 0.2, spd: 0.08, run: 0.2, turn: 1, scared: 0.8, shy: false, stride: 1, rest: [1, 1], roam: 1.5 },
+  mongoose: { layer: Layer.Floor, sz: 0.62, spd: 0.22, run: 1.0, turn: 11, scared: 1.5, shy: true, stride: 0.2, rest: [0.5, 2], roam: 1.5 },
   // the newer kin (kin.ts has their ways and their drawings)
   mantis: { layer: Layer.Floor, sz: 0.3, spd: 0.05, run: 0.3, turn: 3, scared: 1.0, shy: false, stride: 0.06, rest: [3, 12], roam: 0.8 },
   antlion: { layer: Layer.Floor, sz: 0.27, spd: 0, run: 0, turn: 1, scared: 0.8, shy: false, stride: 1, rest: [1, 1], roam: 0 },
@@ -79,7 +92,7 @@ const S: Record<Kind, Spec> = {
   reeler: { layer: Layer.Floor, sz: 0.17, spd: 0.12, run: 0.4, turn: 6, scared: 1.2, shy: false, stride: 0.05, rest: [1, 5], roam: 1.0 },
 };
 export const layerOf = (k: Kind) => S[k].layer;
-export const EARTHLY: Kind[] = ["cobra", "viper", "scarab", "ants", "centipede", "scorpion", "spider", "cricket", "agama", "gecko", "fly", "mantis", "antlion", "solifuge", "millipede", "bat", "toad", "silverfish"];
+export const EARTHLY: Kind[] = ["cobra", "viper", "scarab", "ants", "centipede", "scorpion", "spider", "cricket", "agama", "gecko", "fly", "mantis", "antlion", "solifuge", "millipede", "bat", "toad", "silverfish", "mongoose"];
 
 type RGB = [number, number, number];
 const COL: Record<Kind, [RGB, RGB, RGB, RGB, RGB]> = {
@@ -90,6 +103,7 @@ const COL: Record<Kind, [RGB, RGB, RGB, RGB, RGB]> = {
   ants: [[44, 24, 14], [30, 16, 10], [150, 90, 56], [0, 0, 0], [255, 200, 120]],
   centipede: [[156, 74, 32], [72, 30, 14], [226, 156, 86], [0, 0, 0], [255, 200, 120]],
   scorpion: [[206, 176, 104], [118, 88, 46], [236, 214, 160], [0, 0, 0], [110, 255, 220]],
+  mongoose: [[134, 104, 70], [58, 42, 28], [202, 176, 134], [128, 88, 54], [255, 200, 120]],
   spider: [[74, 54, 36], [40, 28, 18], [200, 170, 120], [0, 0, 0], [255, 200, 120]],
   cricket: [[74, 50, 28], [46, 30, 16], [170, 130, 88], [0, 0, 0], [255, 200, 120]],
   agama: [[98, 82, 64], [58, 44, 32], [206, 186, 150], [0, 0, 0], [255, 200, 120]],
@@ -158,6 +172,8 @@ const byY = (p: Bug, q: Bug) => p.y - q.y;
 export const NEST = 0.08;
 const enum M { Rest = 0, Walk = 1, Flee = 2, Hidden = 3, Dangle = 4, /** in its gap's hands: going in, or coming out (gap.ts) */ Slip = 5 }
 const wrap = (a: number) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
+/** Who else comes to look at him when he is quiet, and how often. */
+const BOLD: Partial<Record<Kind, number>> = { gecko: 0.18, hexlizard: 0.2, agama: 0.12, prismite: 0.2, reeler: 0.15, cricket: 0.1 };
 
 export class Colony {
   bugs: Bug[] = [];
@@ -167,7 +183,9 @@ export class Colony {
   private shut: { x: number; y: number; a: number; w: number; m: number; layer: Layer }[] = [];
   /** How they deal with each other (ecology.ts). */
   readonly eco: Ecology;
-  constructor(readonly tech: number, readonly R: () => number, readonly ink?: string) { this.eco = new Ecology(this, SPOT, hidden); }
+  /** The mongoose and the cobra, if this is where they are (duel.ts); the cobra and the mouse (hunt.ts). */
+  duel: Duel | null = null; readonly hunt: Hunt;
+  constructor(readonly tech: number, readonly R: () => number, readonly ink?: string) { this.eco = new Ecology(this, SPOT, hidden); this.hunt = new Hunt(this); }
   /** A kind's ways (for ecology.ts). */
   spec(k: Kind) { return S[k]; }
 
@@ -207,6 +225,7 @@ export class Colony {
       for (let i = 0; i < sp2.cap; i++) { pts.push(px, py); ang += Math.sin(i * wl) * amp * 6; px += Math.cos(ang) * sp2.seg; py += Math.sin(ang) * sp2.seg; }
       for (let i = sp2.cap - 1; i >= 0; i--) sp2.push(pts[i * 2], pts[i * 2 + 1]);
     }
+    if (kind === "mongoose") layBack(b);
     this.bugs.push(b);
     return b;
   }
@@ -230,9 +249,11 @@ export class Colony {
   update(h: Habitat, now: number, dt: number) {
     dt = Math.min(dt, 0.1); K.now = now;
     const quake = now - h.quake < 0.6;
+    if (save.noBugs) this.eco.clearAway();
+    if (this.duel) { if (save.noBugs) this.duel.stop(); else this.duel.tick(h, now, dt); if (this.duel.done) this.duel = null; }
     for (const b of this.bugs) {
       b.age += dt;
-      if (b.layer === Layer.Air) continue;
+      if (b.layer === Layer.Air || this.duel?.owns(b) || this.hunt.owns(b)) continue;
       if (b.kind === "ants" || b.kind === "nanites") { this.roadTime(b, h, dt, quake); continue; }
       // going into its gap, or coming out of it: nothing else until that is done
       if (b.gap && b.gap.st !== GS.Toward && b.gap.st !== GS.Hid && !this.eco.gone.has(b)) { this.slip(b, this.eco.see(h, b), dt); continue; }
@@ -328,8 +349,9 @@ export class Colony {
     if (b.kind === "spider" && h.drop && R() < 0.2) { const fy = h.drop(b.x, b.y); if (!isNaN(fy) && fy - b.y > 0.3) { b.mode = M.Dangle; b.bx = b.y; b.by = b.y + (fy - b.y) * (0.35 + R() * 0.4); b.z = 0; b.wait = 3 + R() * 6; b.vz = 1; return; } }
     if (b.kind === "scarab" && R() < 0.3) { b.dance = 1; b.wait = 1.6 + R() * 1.4; return; }
     // the curious ones come and look at him, if he is still
-    if ((b.kind === "skitter" || b.kind === "blinker") && R() < 0.5 && h.danger(b.x, b.y) < 4) {
-      h.dangerAt(b.x, b.y); const dx = b.x - SPOT.x, dy = b.y - SPOT.y, l = Math.hypot(dx, dy) || 1, r = sp.scared * 1.25;
+    // (and, when he has gone softly a while, one or two more who otherwise would not)
+    if (R() < (b.kind === "skitter" || b.kind === "blinker" ? 0.5 : (h.alarm ?? 1) < 0.08 ? BOLD[b.kind] ?? 0 : 0) && h.danger(b.x, b.y) < 5) {
+      h.dangerAt(b.x, b.y); const dx = b.x - SPOT.x, dy = b.y - SPOT.y, l = Math.hypot(dx, dy) || 1, r = sp.scared * 1.2 * flight(b.kind, h.alarm);
       const tx = SPOT.x + (dx / l) * r, ty = SPOT.y + (dy / l) * r;
       if (h.free(tx, ty, sp.layer, false)) { b.gx = tx; b.gy = ty; b.mode = M.Walk; return; }
     }
@@ -381,7 +403,8 @@ export class Colony {
     }
     const R = this.R, fe = front(b), be = back(b), L = fe + be;
     if (g.kind === GK.Under) { const dir = R() * TAU; g.x = g.cx + Math.cos(dir) * g.r; g.y = g.cy + Math.sin(dir) * g.r; g.a = dir + Math.PI; }
-    const open = (a: number) => h.free(g!.x - Math.cos(a) * (L * 0.55 + 0.05), g!.y - Math.sin(a) * (L * 0.55 + 0.05), b.layer, false);
+    // (a long one comes out in a straight line, all of it, before it turns: there must be floor for that)
+    const open = (a: number) => (LONG.has(b.kind) && !h.strip ? [0.3, 0.55, 0.8, 1] : [0.55]).every((k) => h.free(g!.x - Math.cos(a) * (L * k + 0.05), g!.y - Math.sin(a) * (L * k + 0.05), b.layer, false));
     if (g.kind !== GK.Off && !open(g.a)) {
       if (isNaN(b.hn) && g.kind === GK.Slot && open(g.a + Math.PI)) g.a += Math.PI;
       else return false;
@@ -457,8 +480,10 @@ export class Colony {
       }
       case GS.Out: {
         const v = Math.max(sp.spd, legs ? 0.06 : 0.12) * (d > 0 ? 0.75 : 1), st = v * dt;
-        b.a = g.h; b.base = b.a; b.v = v; b.look *= 1 - dt * 3;
-        this.stepTo(b, b.x - ux * st, b.y - uy * st, st);
+        // (a snake comes straight out of the slot, and has its curves back as soon as it has room for them)
+        const sl = legs ? 0 : Math.sin(b.ph) * 0.7 * Math.min(1, Math.max(0, -d / (b.sz * 0.3))), out = g.a + Math.PI + sl;
+        b.a = g.h + sl; b.base = g.h; b.v = v; b.look *= 1 - dt * 3;
+        this.stepTo(b, b.x + Math.cos(out) * st, b.y + Math.sin(out) * st, st);
         if (legs && d > -be * 0.5) b.ph += dt * 8;
         if (!g.puff && fe - d > 0 && slot) { g.puff = 1; this.eco.grit(g.x, g.y, 2, this.tech, g.a + Math.PI); }
         b.alpha = 1 - inside(b, g);
@@ -540,6 +565,7 @@ export class Colony {
     const before = b.ph;
     b.ph += (dist * TAU) / S[b.kind].stride;
     b.spine?.follow(b.x, b.y);
+    if (b.kind === "mongoose") trailOn(b);
     // the viper leaves its tracks a stride apart; the larva its light
     if (b.kind === "viper" && Math.floor(before / TAU) !== Math.floor(b.ph / TAU) && b.trail) {
       const T = b.trail, cap = T.length / 4, k = b.tn < cap ? b.tn++ : (b.trail.copyWithin(0, 4), cap - 1);
@@ -575,7 +601,7 @@ export class Colony {
     for (let k = 0; k < n; k++) {
       const o = k * ANT, u = T[o], q = 1 - u;
       const px = q * q * b.hx + 2 * q * u * b.bx + u * u * b.gx, py = q * q * b.hy + 2 * q * u * b.by + u * u * b.gy;
-      const fright = quake || h.danger(px, py) < sp.scared;
+      const fright = quake || h.danger(px, py) < sp.scared * flight(b.kind, h.alarm);
       T[o + 4] += ((fright ? 1 : 0) - T[o + 4]) * Math.min(1, dt * (fright ? 5 : 0.7));
       if (T[o + 6] > 0) { T[o + 6] -= dt; if (T[o + 6] <= 0) T[o + 6] = -2 - this.R() * 3; continue; }
       T[o + 6] = Math.min(0, T[o + 6] + dt);
@@ -648,6 +674,7 @@ export class Colony {
     if (this.eco.drawInstead(c, b)) { c.restore(); return; }
     switch (b.kind) {
       case "cobra": cobra(c, b); break;
+      case "mongoose": mongoose(c, b); break;
       case "viper": viper(c, b); break;
       case "scarab": scarab(c, b); break;
       case "ants": ants(c, b); break;
@@ -698,7 +725,7 @@ export class Colony {
 
 /** Air creatures (flies, lamp-jellies) drift by themselves: a little flight model, kept apart from the walkers. */
 export function airTime(b: Bug, h: Habitat, dt: number, x0: number, y0: number, x1: number, y1: number, R: () => number) {
-  const sp = S[b.kind], d = h.danger(b.x, b.y), t = K.now + b.seed;
+  const sp = S[b.kind], d = h.danger(b.x, b.y) / flight(b.kind, h.alarm), t = K.now + b.seed;
   b.wait -= dt;
   if (b.kind === "fly") {
     const landed = b.z <= 0.001;

@@ -1,7 +1,7 @@
 // What the Examine viewer holds up: a stone block and the thing on it, built for the turntable in view3d.ts.
 // Every model is drawn from the game's own art: sprites stand on the block as thick cut-outs, crystals are faceted
 // glass in their verb's colour, tablets and inlays are slabs carrying the game's engraved bitmaps under raking light.
-import { Ent, State, has } from "../../core/sim";
+import { Ent, State, has, isWayOut } from "../../core/sim";
 import { Color, Q, SIGNS, Sign, isSign } from "../../core/words";
 import { save } from "../../save";
 import { aid, colorMark } from "../colorAid";
@@ -87,7 +87,7 @@ function lookOf(e: Ent, s: State, t: number, blank: boolean): Look {
   for (const g of s.segs) if (g.formed && g.din >= 0 && g.dout < 0 && g.x === e.x && g.y === e.y) lit = g.color;
   const held = e.kind === "plate" && s.ents.some((o) => !o.dead && o !== e && o.x === e.x && o.y === e.y);
   // a crocodile in the hand is drawn out of its water, basking
-  return { t, alpha: 1, blank, lit, open: e.closed || (e.kind === "stair" && !has(e, Q.UP)) ? 0 : 1, held, will: has(e, Q.I) ? 1 : 0, still: 10, dry: e.kind === "croc" };
+  return { t, alpha: 1, blank, lit, open: e.closed || (e.kind === "stair" && !isWayOut(e)) ? 0 : 1, held, will: has(e, Q.I) ? 1 : 0, still: 10, dry: e.kind === "croc" };
 }
 
 /**

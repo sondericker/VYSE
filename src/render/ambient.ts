@@ -249,6 +249,11 @@ export class Ambient {
   /** Any key or press: he drops whatever he was about at once, and the clock on his idling starts again. */
   poke(now: number): void { this.idle = 0; this.act = null; this.nextAct = 4 + Math.random() * 3; void now; }
 
+  /** One of the rare things he does (src/ui/eggs.ts decides when, eggs.ts draws it): it takes the place of his idling. */
+  play(k: string, len: number, now: number) { this.act = { k, at: now, len, fired: true }; }
+  /** How many seconds into it he is, or -1 when he is not at it. */
+  playing(k: string, now: number) { return this.act?.k === k ? now - this.act.at : -1; }
+
   private geo: Geo = { T: 1, ox: 0, oy: 0 };
   /** Dev only (?amb): where on the canvas one of them is, for a close screenshot. */
   devWhere(who: string): { x: number; y: number; T: number } | null {
@@ -356,7 +361,7 @@ export class Ambient {
    *  that settles near it. */
   private runLizard(s: State, now: number, dt: number, alarm: boolean) {
     const L = this.lizard; if (!L) return;
-    const h = this.him, nd = h ? gap(L.at, [h[0], h[1] - 0.5]) : 99, walking = now - this.movedAt < 0.7, cat = this.cat;
+    const h = this.him, nd = h ? gap(L.at, [h[0], h[1] - 0.5]) / (0.62 + 0.85 * this.life.alarm) : 99, walking = now - this.movedAt < 0.7, cat = this.cat;
     const toward = (p: P) => { let d = Math.atan2(p[1] - L.at[1], p[0] - L.at[0]) - L.a; d = ((d + Math.PI * 5) % TAU) - Math.PI; return Math.max(-0.7, Math.min(0.7, d)); };
     const go = (cell: P, to: P, v: number) => { L.next = cell; L.to = to; L.a = Math.atan2(to[1] - L.at[1], to[0] - L.at[0]); L.run = true; L.speed = v; L.pose = ""; L.look = 0; };
     const walls = (c: P) => DIRS.map((d): P => [stepX(c[0], c[1], d), stepY(c[1], d)]).filter(([x, y]) => tileAt(s, x, y) === WALL && !(cat && gap(mid(x, y), [cat.x, cat.y]) < 0.8));
@@ -415,22 +420,27 @@ export class Ambient {
     const M = this.mouse; if (!M) return;
     const cell = (i: number) => { const q = M.row[Math.max(0, Math.min(M.row.length - 1, Math.round(i)))]; return this.full.has(q[1] * s.w + q[0]); }, stroll = () => Math.floor(Math.random() * M.row.length);
     const p = this.mouseAt(M), far = this.him ? gap(p, this.him) : 99, walking = now - this.movedAt < 0.6;
-    const fear = 2.4 - 1.3 * clamp((this.idle - 40) / 100), outside = M.mode !== "in" && M.mode !== "flee";
+    // (it can tell from his step what sort of a hurry he is in)
+    const fear = (2.4 - 1.3 * clamp((this.idle - 40) / 100)) * (0.62 + 0.95 * this.life.alarm), outside = M.mode !== "in" && M.mode !== "flee";
     if (outside && (alarm || cell(M.at) || (far < fear && walking) || far < fear * 0.5)) { M.mode = "flee"; M.to = M.home; }
     else if ((M.mode === "out" || M.mode === "sniff" || M.mode === "groom") && far < fear && now > M.calm) { M.mode = "freeze"; M.wait = 1.4 + Math.random() * 2.4; M.calm = now + 10; }
     M.wait -= dt;
+    if (this.life.coax && M.mode === "in") M.wait = Math.min(M.wait, 0.5);
+    // the cobra, if one lives here, has it in mind (hunt.ts)
+    const Q = (this.life.mouse ??= { x: 0, y: 0, out: false, still: false, wary: false, held: false, bolt: () => { if (M.mode !== "in") { M.mode = "flee"; M.to = M.home; } }, taken: () => { M.mode = "in"; M.at = M.to = M.home; M.wait = 100 + Math.random() * 140; } });
+    Q.x = p[0]; Q.y = p[1]; Q.out = outside; Q.still = M.mode !== "out" && M.mode !== "crumb"; Q.wary = M.mode === "freeze";
     if (this.crumb < 0 && M.mode === "in" && Math.random() < dt / 70) this.crumb = Math.max(0.5, Math.min(M.row.length - 1.5, Math.random() * (M.row.length - 1)));
     if (M.mode === "in") { if (M.wait < 0) { if (far < 3.4 - 1.6 * clamp((this.idle - 40) / 100)) M.wait = 3; else { M.mode = "out"; M.trip = 2 + Math.floor(Math.random() * 3); M.to = stroll(); } } return; }
     if (this.crumb >= 0 && (M.mode === "out" || M.mode === "sniff") && !cell(this.crumb)) { M.mode = "crumb"; M.to = this.crumb; }
-    if (M.mode === "sniff" || M.mode === "groom" || M.mode === "freeze") { if (M.wait < 0) { if (M.mode === "sniff" && Math.random() < 0.3) { M.mode = "groom"; M.wait = 1.4 + Math.random() * 1.4; return; } M.mode = "out"; M.to = --M.trip <= 0 ? M.home : stroll(); } return; }
-    if (M.mode === "nibble") { if (M.wait < 0) { this.crumb = -1; M.mode = "out"; M.trip = 0; M.to = M.home; } return; }
+    if (M.mode === "sniff" || M.mode === "groom" || M.mode === "freeze") { if (M.wait < 0) { if (M.mode === "sniff" && Math.random() < 0.3) { M.mode = "groom"; M.wait = 1.4 + Math.random() * 1.4; return; } M.mode = "out"; M.to = Q.held ? Math.max(0, Math.min(M.row.length - 1, M.at + (Math.random() - 0.5) * 0.7)) : --M.trip <= 0 ? M.home : stroll(); } return; }
+    if (M.mode === "nibble") { if (M.wait < 0) { this.crumb = -1; M.mode = "out"; M.trip = 0; M.to = Q.held ? M.at : M.home; } return; }
     const d = M.to - M.at, v = dt * (M.mode === "flee" ? 5.2 : M.mode === "crumb" ? 3.6 : now < M.calm - 4 ? 0.8 : 1.7);
     if (Math.abs(d) > 0.02) M.face = Math.sign(d);
     if (M.mode === "out" && Math.abs(d) > v && cell(M.at + Math.sign(d) * 0.6)) { M.to = M.at; }
     if (Math.abs(M.to - M.at) >= v) { M.at += Math.sign(d) * v; return; }
     M.at = M.to;
     if (M.mode === "crumb") { M.mode = "nibble"; M.wait = 2.2 + Math.random() * 1.6; return; }
-    if (M.at === M.home && (M.mode === "flee" || M.trip <= 0)) { M.wait = (M.mode === "flee" ? 12 : 7) + Math.random() * 12; M.mode = "in"; } else { M.mode = "sniff"; M.wait = 0.7 + Math.random() * 1.8; }
+    if (M.at === M.home && (M.mode === "flee" || (M.trip <= 0 && !Q.held))) { M.wait = (M.mode === "flee" ? 12 : 7) + Math.random() * 12; M.mode = "in"; } else { M.mode = "sniff"; M.wait = 0.7 + Math.random() * 1.8; }
   }
 
   /** The wall cat: it fixes on the mouse when the mouse is near, and now and then makes its move (the mouse is gone
@@ -449,7 +459,7 @@ export class Ambient {
     return { fix: q.fix, yawn: hump(now, q.yawnAt, 1.9), slow: sl > 0 && sl < 2.4 ? Math.min(1, Math.sin((sl / 2.4) * Math.PI) * 1.7) : 0, feint: hump(now, q.feintAt, 1.8), flick: now - q.flickAt < 0.6 ? (now - q.flickAt) / 0.6 : 0 };
   }
 
-  private hatAt(): P { const h = this.him!; return [h[0] + 0.01, h[1] - 0.5]; }
+  private hatAt(): P { const h = this.him!; if (this.act?.k === "tea") { const u = this.now - this.act.at; return [h[0] + 0.01, h[1] - 0.5 + 0.075 * clamp((u - 0.3) / 0.65) * (1 - clamp((u - this.act.len + 1) / 0.6))]; } return [h[0] + 0.01, h[1] - 0.5]; }
   private unperch(f: NonNullable<Ambient["fly"]>, now: number) { f.perch = f.landing = false; f.wait = 0; f.nextPerch = now + 50 + Math.random() * 40; }
   /** Too near the flame: a flash, and it comes down spinning. */
   private singe(m: Moth, now: number) { this.singedAt = now; m.fall = now; m.gy = (this.him ? this.him[1] : m.y) + 0.15 + Math.random() * 0.3; m.vx = (Math.random() - 0.5) * 0.8; m.vy = -0.5; m.sit = 0; this.sparks.push({ x: m.x, y: m.y, at: now }); }

@@ -1,5 +1,7 @@
 // VYSE's field notebook: every glyph he has met, what it was seen to do, and what it is called; and every
 // thing he has met in the chambers, as it looked to him.
+import { teaRing } from "../render/eggs";
+import { teaStain } from "./eggs";
 import { app } from "../app";
 import { audio } from "../audio/audio";
 import { buildState } from "../core/level";
@@ -43,7 +45,7 @@ const READING: Record<Sign, string> = {
   I: tk("A seated man. Myself, I had supposed; yet it sits quite as well upon a beetle. Whoever wears it goes where I would go."),
   PUSH: tk("A hand. What it touches will be shoved, and no complaint from the masonry."),
   STOP: tk("A walled enclosure. Solid; one does not argue with it."),
-  UP: tk("A stair. The way up, and I am all for up."),
+  OPEN: tk("A chain, parted in the middle. Where it is said, the stair drops its own, and up I go."),
   SHUT: tk("A door bolt. Say it and the door stands there. Unsay it, and one doubts there ever was a door."),
   TALL: tk("An obelisk. The thing is no larger to look at, and yet the light can no longer step over it."),
   CLEAR: tk("An empty window. Weighty as ever to the hand, and nothing at all to the light."),
@@ -158,7 +160,7 @@ function plain(e: Ent): Ent {
   const k = e.kind;
   return {
     id: 7, kind: k, x: 0, y: 0, dir: k === "mirror" ? 1 : 0, color: e.color, word: e.word, socket: e.socket, rail: e.rail, pivot: e.pivot, asleep: e.asleep, out: e.out, watch: e.watch,
-    burning: k === "brazier", closed: k === "door" || k === "gate", props: k === "stair" ? Q.UP : k === "coal" && !e.out ? Q.HOT : 0, neg: 0, given: 0,
+    burning: k === "brazier", closed: k === "door" || k === "gate", props: k === "stair" ? Q.OPEN : k === "coal" && !e.out ? Q.HOT : 0, neg: 0, given: 0,
   };
 }
 /** Draw one of his things, as it looks in the world. */
@@ -339,6 +341,8 @@ export class Notebook {
     });
     c.fillStyle = inkA(0.3);
     for (const dx of [0.205, 0.435, 0.7]) { c.beginPath(); c.arc(x0 + W * dx, y0 + u * 38, u * 2.4, 0, 6.283); c.fill(); }
+    // where his cup has stood (eggs.ts), on the glyphs' page and under the writing
+    if (this.page === 0 && teaStain()) { c.save(); c.beginPath(); c.rect(x0, y0, W, H); c.clip(); teaRing(c, x0 + W * 0.955, y0 + H * 0.2, u * 43); c.restore(); }
     if (this.rules) { this.drawRulesView(c, u, x0, y0, now); this.zoomHint(c, u, x0, y0, W, H); }
     else if (this.page >= this.scrap0) this.scrap.draw(c, u, x0, y0, W, H, now, this.page - this.scrap0);
     else if (this.page === 1) this.drawItems(c, u, x0, y0, W, H, now, text);
