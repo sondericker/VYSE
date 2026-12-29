@@ -1333,7 +1333,7 @@ export class RoomView {
       const g = plain ? 0.82 : fire ? 1 : gain(q.color);   // (a lamp's plain light, a little softer)
       c.strokeStyle = rgba(col, 0.1 * a * g); c.lineWidth = T * (band + 0.2); path(); c.stroke();
       c.strokeStyle = rgba(col, (tip ? 0.24 : 0.2) * a * g); c.lineWidth = T * band; path(); c.stroke();
-      if (seeks) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = (q.half === "base" ? 1 : -1) * now * T * 0.2; }
+      if (seeks) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = -now * T * 0.2; }   // (out from the crystal, looking)
       this.texture(c, q, [x0, y0, xm, ym, x1, y1], col, a, now, tip ? 0.1 : 0.055, path);
       c.setLineDash([]);
       // motes run with the arrow: from the thing named, in at the crystal's base, and out of its point to the word
@@ -1431,14 +1431,15 @@ export class RoomView {
     }
   }
 
-  /** The core line, in its colour's own texture, so that no two verbs need telling apart by hue. */
+  /** The core line, in its colour's own texture, so that no two verbs need telling apart by hue. (Arrows run as the
+   *  crystal points: from the thing named, through it, to the word.) */
   private texture(c: C, q: Seg, p: number[], col: RGB, a: number, now: number, w: number, path: () => void) {
     const T = this.T, on = q.formed;
     c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 50)) as RGB, (q.color === "green" ? 0.72 : q.half === "plain" ? 0.82 : 0.95) * a); c.lineWidth = T * w;
     const along = (step: number, f: (x: number, y: number, ux: number, uy: number) => void) => { for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; for (let d = step / 2; d < L; d += step) f(ax + ux * d, ay + uy * d, ux, uy); } };
     if (!on || q.half === "plain" || q.color === "red" || q.color === "fire" || q.color === "clear") { path(); c.stroke(); if (on) { c.strokeStyle = `rgba(255,255,255,${(q.half === "plain" ? 0.5 : 0.7) * a})`; c.lineWidth = Math.max(1, T * w * 0.3); path(); c.stroke(); } return; }
     if (q.color === "green") along(T * 0.125, (x, y) => { c.beginPath(); c.arc(x, y, T * w * 0.75, 0, TAU); c.fill(); });
-    else if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "base" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
+    else if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "tip" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
     else if (q.color === "magenta") { c.lineWidth = T * w * 1.7; path(); c.stroke(); c.globalCompositeOperation = "source-over"; c.strokeStyle = "rgba(40,6,34,0.85)"; c.lineWidth = T * w * 0.75; path(); c.stroke(); c.globalCompositeOperation = "lighter"; }
     else if (q.color === "yellow") { c.setLineDash([T * 0.166, T * 0.0835]); path(); c.stroke(); c.setLineDash([]); }
     else if (q.color === "cyan") { c.lineWidth = T * w * 0.7; for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; c.beginPath(); for (let k = 0; k <= 10; k++) { const d = (k / 10) * L, o = Math.sin((k / 10) * TAU) * T * w * 0.9; c[k ? "lineTo" : "moveTo"](ax + ux * d - uy * o, ay + uy * d + ux * o); } c.stroke(); } }
