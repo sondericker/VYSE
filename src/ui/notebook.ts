@@ -21,7 +21,7 @@ import { short } from "../input";
 import { Scrapbook } from "./scrapbook";
 import { Examine } from "./examine";
 import { Gestures, MuralView, PointerOwner, claimPointer, releasePointer } from "./mural-view";
-import { drawRules, lettering, rulesFresh, rulesSpreads, drawPen, knowsTablet, knowsThing, penLines } from "./rules";
+import { drawRules, lettering, rulesFresh, rulesSpreads, drawPen, knowsTablet, knowsThing, LAMP_PEN, penLines } from "./rules";
 import { devNotebook, isDevBuild } from "../devmode";
 
 /** The signs the book shows: those met, or (Developer menu) every one. Read only: the save is never written for it. */
@@ -139,7 +139,7 @@ export function bookParam(): number | undefined {
 }
 
 /** The things he has met: everything standing in a room he has solved, or in the room he stands in now. */
-const metCache = { key: "", kinds: new Map<ItemKey, { e: Ent; room: string }>() };
+const metCache = { key: "", lamp: false, kinds: new Map<ItemKey, { e: Ent; room: string }>() };
 /** A grating is part of the floor and not a thing; the book still has a page for it. */
 const GRATING = { id: 7, kind: "grating" as unknown as Kind, x: 0, y: 0, dir: 0, props: 0, neg: 0, given: 0 } as Ent;
 function metItems(here?: { id: string; ents: Ent[] }): { kind: ItemKey; e: Ent; room: string }[] {
@@ -147,12 +147,14 @@ function metItems(here?: { id: string; ents: Ent[] }): { kind: ItemKey; e: Ent; 
   const key = (all ? "*" : Object.keys(save.solved).sort().join(",")) + "|" + (here?.id ?? "");
   if (metCache.key !== key) {
     const kinds = new Map<ItemKey, { e: Ent; room: string }>();
+    metCache.lamp = false;
     for (const d of ALL_LEVELS) {
       if (!all && save.solved[d.id] === undefined && d.id !== here?.id) continue;
-      try { const s = buildState(d); for (const e of s.ents) if (!kinds.has(keyOf(e))) kinds.set(keyOf(e), { e, room: d.name }); if (!kinds.has("grating") && s.tiles.includes(GRILLE)) kinds.set("grating", { e: GRATING, room: d.name }); } catch { /* a room that will not build adds nothing */ }
+      try { const s = buildState(d); for (const e of s.ents) { if (!kinds.has(keyOf(e))) kinds.set(keyOf(e), { e, room: d.name }); if (e.kind === "torch" && e.color && e.color !== "white") metCache.lamp = true; } if (!kinds.has("grating") && s.tiles.includes(GRILLE)) kinds.set("grating", { e: GRATING, room: d.name }); } catch { /* a room that will not build adds nothing */ }
     }
     metCache.key = key; metCache.kinds = kinds;
   }
+  knowsLamp = metCache.lamp;
   const kinds = new Map(metCache.kinds);
   // what the room has made since (steam off hot water, a floe) counts as met too
   for (const e of here?.ents ?? []) if (!e.dead && !kinds.has(keyOf(e))) kinds.set(keyOf(e), { e, room: ALL_LEVELS.find((d) => d.id === here!.id)?.name ?? "" });
@@ -167,10 +169,13 @@ function plain(e: Ent): Ent {
     burning: k === "brazier", closed: k === "door" || k === "gate", props: k === "stair" ? Q.OPEN : k === "coal" && !e.out ? Q.HOT : 0, neg: 0, given: 0,
   };
 }
+/** Has he met a lamp with a coloured light? (worked out with the things met) */
+let knowsLamp = false;
 /** What he adds in pen under a thing once he has seen it: which rocks a sentence means, and that tablets need none. */
 // i18n-all: VYSE's notebook, a handwritten remark under a rock and under a tablet. ROCK stays in capitals
 const REMARK: Partial<Record<ItemKey, [() => boolean, string]>> = {
   rock: [knowsThing, tk("The word ROCK in the light means every rock. A rock standing there itself means that one only.")],
+  torch: [() => knowsLamp, LAMP_PEN],
   tablet: [knowsTablet, tk("These can always be pushed, no word needed, unless they are pinned to the floor.")],
 };
 /** Draw one of his things, as it looks in the world. */
@@ -477,8 +482,8 @@ export class Notebook {
     // the colours he has used, each by its own mark
     if (cols.length) {
       const left = x0 + u * 30, right = x0 + u * 78 + 3 * u * 104 + u * 48, mid = (left + right) / 2;
-      // i18n-reuse: the Rules pages' heading, over the colours on the glyph page
-      const head = upper(t("The colours of light"));
+      // i18n-reuse: the Rules pages' heading, over the crystals on the glyph page
+      const head = upper(t("What a crystal's light says"));
       c.font = `600 ${u * 13}px ${FONT_DISPLAY}`; c.fillStyle = inkA(0.7); c.textAlign = "center"; c.textBaseline = "middle";
       const hw = spaced(c, head, mid, cTop + u * 10, u * 2.4 * fit(c, head, right - left - u * 80, u * 2.4));
       c.strokeStyle = inkA(0.3); c.lineWidth = u * 1.2;
@@ -486,12 +491,14 @@ export class Notebook {
       const cw = (right - left) / 4;
       cols.forEach((q, i) => {
         const x = left + (i % 4) * cw + u * 4, y = cTop + u * 44 + Math.floor(i / 4) * u * 34;
-        c.fillStyle = "#1b1521"; c.fillRect(x, y - u * 9, u * 36, u * 18); verbBar(c, x, y, u * 36, u * 12, q, now);
+        // (a crystal at the head of each beam: a lamp's light may have the colour, but it says nothing)
+        c.fillStyle = "#1b1521"; c.fillRect(x, y - u * 9, u * 50, u * 18); verbBar(c, x + u * 20, y, u * 30, u * 12, q, now);
+        drawEnt(c, { id: 7, kind: "crystal", color: q, x: 0, y: 0, dir: 0, props: 0, neg: 0, given: 0 } as Ent, x + u * 12, y, u * 24, { t: now, alpha: c.globalAlpha, open: 0, still: 0, icon: true });
         const verb = lower(t(VERB[q]));
         c.font = `italic 500 ${u * 16}px ${FONT_TEXT}`; c.textAlign = "left"; c.textBaseline = "middle"; c.fillStyle = inkA(0.85);
-        const room = cw - u * 50;
+        const room = cw - u * 66;
         c.font = `italic 500 ${u * 16 * fit(c, verb, room)}px ${FONT_TEXT}`;
-        c.fillText(verb, x + u * 44, y);
+        c.fillText(verb, x + u * 55, y);
       });
       c.textAlign = "center";
     }

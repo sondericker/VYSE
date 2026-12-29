@@ -6,7 +6,8 @@ import { type Ent, has } from "../core/sim";
 import { Color, Kind, Q, VERB } from "../core/words";
 import { drawEnt } from "../render/sprites";
 import { hexPath } from "../render/pieces";
-import { FONT_DISPLAY, FONT_TEXT } from "../render/theme";
+import { BEAM_RGB, FONT_DISPLAY, FONT_TEXT, rgba } from "../render/theme";
+import { verbBar } from "../render/room";
 import { save } from "../save";
 import { ALL_LEVELS } from "../levels";
 import { C, wrapLines } from "./common";
@@ -28,7 +29,7 @@ const HEAD_GAP = 14;
 
 // i18n-all: VYSE's notebook, the Rules pages: headings, in capitals
 const HEAD = {
-  colours: tk("The colours of light"),
+  colours: tk("What a crystal's light says"),
   order: tk("Which word wins"),
   step: tk("A step, in order"),
   sentences: tk("One sentence for each verb"),
@@ -51,6 +52,11 @@ const inWord = (slot: RuleRow[]) => WORD_OR_THING.some((r) => r.id === slot[0].i
 /** Has he seen a thing named by standing in the beam; has he pushed a tablet? (the Items pages remark on it) */
 export const knowsThing = () => seen(WORD_OR_THING[1]);
 export const knowsTablet = () => seen(WORD_OR_THING[2]);
+
+/** A lamp's coloured light is not a sentence: his remark on it in pen, with the picture of how it comes to be one. */
+// i18n: VYSE's notebook, a handwritten remark. A lamp's coloured beam means nothing by itself; a clear crystal it falls on then speaks in that colour (red IS, blue BECOMES...)
+export const LAMP_PEN = tk("A lamp has colour but no words. It says nothing until a clear crystal takes the colour up.");
+const CLEAR = COLOURS.filter((r) => r.id === "beam.clear");
 
 /** ?rules=all shows every row filled in: for screenshots and checks. */
 const showAll = () => devNotebook() || (typeof location !== "undefined" && isDevBuild() && new URLSearchParams(location.search).get("rules") === "all");
@@ -75,11 +81,11 @@ type Block =
   | { k: "head"; text: string }
   | { k: "para"; text: string }
   | { k: "row"; slot: RuleRow[]; style: "colour" | "sentence" | "clash" | "effect" }
-  | { k: "pen"; text: string; after: RuleRow[] }
+  | { k: "pen"; text: string; after: RuleRow[]; lamp?: boolean }
   | { k: "stack" }
   | { k: "step" };
 const SECTIONS: Block[][] = [
-  [{ k: "head", text: HEAD.colours }, { k: "para", text: HOW_A_BEAM_READS }, ...COLOURS.map((r) => ({ k: "row", slot: [r], style: "colour" }) as Block)],
+  [{ k: "head", text: HEAD.colours }, { k: "para", text: HOW_A_BEAM_READS }, ...COLOURS.map((r) => ({ k: "row", slot: [r], style: "colour" }) as Block), { k: "pen", text: LAMP_PEN, after: CLEAR, lamp: true }],
   [{ k: "head", text: HEAD.word }, ...WORD_OR_THING.map((r) => ({ k: "row", slot: [r], style: "sentence" }) as Block), { k: "pen", text: WORD_PEN, after: WORD_OR_THING }],
   [{ k: "head", text: HEAD.order }, { k: "para", text: ORDER_HEAD }, { k: "stack" }, { k: "row", slot: [BECOMES_NOTE], style: "colour" }, { k: "head", text: HEAD.step }, { k: "step" }],
   [{ k: "head", text: HEAD.sentences }, ...SENTENCES.map((slot) => ({ k: "row", slot, style: "sentence" }) as Block)],
@@ -126,7 +132,7 @@ function stepHeight(c: C, u: number) {
 function blockHeight(c: C, u: number, b: Block): number {
   if (b.k === "head") return 30 * u;
   if (b.k === "para") return (noteLines(c, u, t(b.text), PAGE[0].w * u).length * LINE + 8) * u;
-  if (b.k === "pen") return (penLines(c, u, t(b.text), (PAGE[0].w - PEN_IN * 2) * u).length * PEN_LINE + 12) * u;
+  if (b.k === "pen") return (penLines(c, u, t(b.text), (PAGE[0].w - PEN_IN * 2) * u).length * PEN_LINE + 12 + (b.lamp ? LAMP_H + 6 : 0)) * u;
   if (b.k === "stack") return stackHeight(c, u);
   if (b.k === "step") return stepHeight(c, u);
   return rowHeight(c, u, chosen(b.slot)!, b.style);
@@ -154,6 +160,20 @@ export function drawPen(c: C, u: number, lines: string[], x: number, y: number, 
   // the last line underscored, in two strokes of the nib
   const l = align === "center" ? -w / 2 : 0, b = lines.length * PEN_LINE * u + 2 * u;
   c.strokeStyle = PEN; c.lineCap = "round"; c.lineWidth = 1.1 * u; c.beginPath(); c.moveTo(l, b); c.quadraticCurveTo(l + w * 0.5, b - 2.5 * u, l + w, b + 0.5 * u); c.stroke();
+  c.restore();
+}
+
+/** A blue lamp's plain beam falling on a clear crystal, and the crystal speaking both ways in blue, by its own mark. */
+const LAMP_H = 98;
+function drawLamp(c: C, x: number, y: number, now: number) {
+  const W = 210, cx = x, cy = y + 27, T = 40, d = 52, lx = cx - d / 2, ly = cy + d * 0.866;
+  const rgb = BEAM_RGB.blue, thing = (more: Partial<Ent>) => ({ id: 7, x: 0, y: 0, props: 0, neg: 0, given: 0, ...more }) as Ent;
+  c.save(); c.beginPath(); c.roundRect(x - W / 2, y, W, LAMP_H, 5); c.fillStyle = "#1b1521"; c.fill(); c.clip();
+  verbBar(c, x - W / 2 + 6, cy, W - 12, 13, "blue", now);
+  c.lineCap = "butt";
+  for (const [w, a] of [[11, 0.25], [6, 0.3], [2.2, 1]]) { c.strokeStyle = rgba(rgb, a); c.lineWidth = w; c.beginPath(); c.moveTo(lx, ly); c.lineTo(cx, cy); c.stroke(); }
+  drawEnt(c, thing({ kind: "crystal", color: "clear" as Color, awake: "blue", dir: 0 }), cx, cy, T, { t: now, alpha: 1, open: 0, still: 0, icon: true });
+  drawEnt(c, thing({ kind: "torch", color: "blue", dir: 5 }), lx, ly, T, { t: now, alpha: 1, open: 0, still: 0, icon: true });
   c.restore();
 }
 
@@ -367,7 +387,11 @@ function drawSpread(c: C, spread: number, now: number): string[] {
         c.fillText(upper(t(b.text)), px, yy + u * 12);
         c.strokeStyle = "rgba(184,69,47,0.55)"; c.lineWidth = u * 1.2; c.beginPath(); c.moveTo(px, yy + u * 22); c.lineTo(px + pw * u, yy + u * 22); c.stroke();
       } else if (b.k === "para") writeLines(c, u, noteLines(c, u, t(b.text), pw * u), px, yy);
-      else if (b.k === "pen") drawPen(c, u, penLines(c, u, t(b.text), (pw - PEN_IN * 2) * u), px + PEN_IN * u, yy + 2 * u);
+      else if (b.k === "pen") {
+        const said = penLines(c, u, t(b.text), (pw - PEN_IN * 2) * u);
+        drawPen(c, u, said, px + PEN_IN * u, yy + 2 * u);
+        if (b.lamp) drawLamp(c, px + pw / 2, yy + said.length * PEN_LINE + 14, now);
+      }
       else if (b.k === "stack") drawStack(c, u, px, pw, yy, now, fresh);
       else if (b.k === "step") drawStep(c, u, px, pw, yy);
       else {
