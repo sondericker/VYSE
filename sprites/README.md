@@ -35,7 +35,7 @@ state or creature there when the game gains one.
 | `critters/` | All 30 kinds of small life in the rooms and halls (src/render/critters): cobra, viper, scarab, ants, centipede, scorpion, spider, cricket, agama, gecko, fly, mantis, antlion, solifuge, millipede, bat, toad, silverfish, skitter, triskel, eelpede, hexlizard, larva, blinker, drone, nanites, floater, nutcrab, prismite, reeler. The earthly ones also as they look high up (`-high`, tinted toward the ship's blue-grey). Each turned to face right and scaled to fill the picture, so their sizes are not to scale with each other. | 256² |
 | `tiles/floor-N-name/` | Each floor's stone, painted by its own Stone (src/render/stone.ts): `room.png` (a small sample room in full light, with walls, a pillar, a grating and a fallen lintel), ten floor hexes, a floor hex beside a wall, a wall top, a wall with its lit face, a pillar, a wall edge, the grille, the lintel, a rim stone, a floor inlay, and a carved stone with its slab. | hexes 224² (hex 160 wide); room and carved stone their own size |
 | `tiles/water/` | Water: open, a pool alone, and with shores on each side. | 224² |
-| `murals/scenes/` | The scene inside each panel (also on used tablets in the examine view), mid-play. | 320×200 |
+| `murals/scenes/` | The scene of what each sign does, as on used tablets in the examine view, mid-play. | 320×200 |
 | `murals/halls/` | Each floor's painted hall wall on the map, with the leaning wedges past it on the top floors. | their own size |
 | `murals/guardians/` | The guardian painted under each floor's stair on the map. | 296² |
 | `examine/` | The examine view's turntable models of each piece, the floor inlay, and (`examine/tiles/floor-N-name/`) each floor's floor, wall, grille and lintel blocks. | 320² |
