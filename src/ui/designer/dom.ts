@@ -70,10 +70,6 @@ function style() {
 .vd-check { display: flex; gap: 8px; align-items: center; margin: 4px 0; cursor: pointer; }
 .vd-check input { accent-color: #f0d48a; width: 16px; height: 16px; }
 .vd-carve { display: grid; grid-template-columns: 1fr 0.9fr 1fr 64px 26px; gap: 4px; margin: 4px 0; align-items: center; }
-.vd-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.vd-chip { font: 600 11px "Cinzel", serif; letter-spacing: 0.08em; padding: 3px 7px; border-radius: 3px; cursor: pointer;
-  border: 1px solid rgba(240,212,138,0.25); color: rgba(206,194,166,0.8); background: transparent; }
-.vd-chip.on { background: rgba(63,214,196,0.18); color: #bff5ee; border-color: rgba(63,214,196,0.6); }
 .vd-err { color: #ff8a70; font-size: 15px; min-height: 20px; margin-top: 6px; }
 .vd-scroll { overflow-y: auto; }
 .vd-scroll::-webkit-scrollbar { width: 8px; } .vd-scroll::-webkit-scrollbar-thumb { background: rgba(240,212,138,0.25); border-radius: 4px; }
@@ -250,20 +246,6 @@ export function openDetails(host: Host): { refresh: () => void } {
     body.append(el("div", { class: "vd-sub" }, "Carved in stone"), el("div", { class: "vd-note" }, "Sentences that always hold. Give a hex (x,y) to cut one into the floor instead, where sand can bury it."));
     r.carved.forEach((c, i) => body.append(carvingRow(c, (v) => host.edit((x) => { if (v === null) x.carved.splice(i, 1); else x.carved[i] = v; }, v === null ? undefined : "carve" + i), r)));
     body.append(el("div", { class: "vd-row" }, button("+ Add carving", () => host.edit((x) => x.carved.push("VYSE IS I")), "small")));
-
-    // murals
-    body.append(el("div", { class: "vd-sub" }, "Signs painted on the wall"), el("div", { class: "vd-note" }, "A mural shows signs before the player can use them."));
-    const chips = el("div", { class: "vd-chips" });
-    for (const s of SIGNS) {
-      // the panel is not redrawn while it holds the focus (so typing is never lost), so a chip shows its own state
-      const chip: HTMLElement = el("button", { type: "button", class: "vd-chip" + (r.mural.includes(s) ? " on" : ""), onclick: () => {
-        const on = d().mural.includes(s);
-        host.edit((x) => { x.mural = on ? x.mural.filter((m) => m !== s) : [...x.mural, s]; });
-        chip.classList.toggle("on", d().mural.includes(s));
-      } }, s);
-      chips.append(chip);
-    }
-    body.append(chips);
 
     // the sun boat
     body.append(el("div", { class: "vd-sub" }, "Sun boat"));

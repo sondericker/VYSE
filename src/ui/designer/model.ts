@@ -51,7 +51,6 @@ export interface Draft {
   lawSlot?: boolean;
   /** The deeper-world rules it is built on, marked on the map in dev builds: carried along, not edited here. */
   newRules?: string[];
-  mural: string[];
   carved: string[];
   rail: [number, number][];
   every?: number;
@@ -125,7 +124,7 @@ export function emptyDraft(floor: number, w: number, h: number): Draft {
     cells.push(row);
   }
   return {
-    id: "draft", name: "Untitled Room", floor, hint: "", discovery: "", mural: [], carved: ["VYSE IS I"],
+    id: "draft", name: "Untitled Room", floor, hint: "", discovery: "", carved: ["VYSE IS I"],
     rail: [], law: [], w, h, cells,
   };
 }
@@ -157,7 +156,7 @@ export function fromDef(def: LevelDef, floor: number, law: string[] = []): Draft
   return {
     id: def.id, name: def.name, floor, type: def.type, hint: def.hint ?? "", discovery: def.discovery ?? "",
     first: def.first, required: def.required, exam: def.exam, mapRoom: def.mapRoom, lawSlot: def.lawSlot, newRules: def.newRules && [...def.newRules],
-    mural: [...(def.mural ?? [])], carved: [...(def.carved ?? [])], rail, every: def.every, law: [...law],
+    carved: [...(def.carved ?? [])], rail, every: def.every, law: [...law],
     w, h, cells, legendOrig: { ...(def.legend ?? {}) }, origin: def.id,
   };
 }
@@ -248,7 +247,6 @@ export function toDef(d: Draft): LevelDef {
   if (d.hint.trim()) def.hint = d.hint.trim();
   if (d.discovery.trim()) def.discovery = d.discovery.trim();
   if (d.carved.length) def.carved = [...d.carved];
-  if (d.mural.length) def.mural = [...d.mural];
   if (Object.keys(legend).length) def.legend = Object.fromEntries(Object.entries(legend).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   if (d.rail.length) def.rail = d.rail.map(([x, y]) => `${x},${y}`).join(" ");
   if (d.every !== undefined) def.every = d.every;
@@ -273,7 +271,6 @@ export function toTS(def: LevelDef, indent = "  "): string {
   if (def.hint) out.push(`${i2}hint: ${q(def.hint)},`);
   if (def.discovery) out.push(`${i2}discovery: ${q(def.discovery)},`);
   if (def.carved?.length) out.push(`${i2}carved: [${def.carved.map(q).join(", ")}],`);
-  if (def.mural?.length) out.push(`${i2}mural: [${def.mural.map(q).join(", ")}],`);
   out.push(`${i2}map: [`, ...def.map.map((r) => `${i3}${q(r)},`), `${i2}],`);
   if (def.legend && Object.keys(def.legend).length) out.push(`${i2}legend: {`, ...Object.entries(def.legend).map(([k, v]) => `${i3}${key(k)}: ${q(v)},`), `${i2}},`);
   const tail: string[] = [];
@@ -436,7 +433,6 @@ export function problems(d: Draft, s: State | null, buildError: string | null, o
   if (count("vyse") > 1) out.push({ level: "warn", text: `There are ${count("vyse")} VYSEs.` });
   for (const c of d.carved) { const e = carvingError(c, d); if (e) out.push({ level: "error", text: `Carving "${c}": ${e}.` }); }
   for (const c of d.law) { const e = carvingError(c); if (e) out.push({ level: "error", text: `Floor law "${c}": ${e}.` }); }
-  for (const m of d.mural) if (!isSign(m)) out.push({ level: "error", text: `Mural "${m}" is not a sign.` });
   for (const { p, x, y } of all) {
     if (p.kind === "tablet" && (!p.word || (!isNoun(p.word) && !isSign(p.word)))) out.push({ level: "error", text: `A tablet says "${p.word ?? ""}", which is not a word.`, at: [x, y] });
     if (NAMED.has(p.kind) && p.word && !/^[A-Za-z0-9]+$/.test(p.word)) out.push({ level: "error", text: `The name "${p.word}" must be letters and digits only.`, at: [x, y] });
@@ -521,7 +517,7 @@ export function roomOf(f: PuzzleFile): LevelDef {
 /** A draft kept from before stairs were open by nature: put into the words of now, in place. */
 export function draftFromUp(d: Draft) {
   const open = [...d.carved, ...d.law].includes("STAIR IS UP"), words = (l: string[]) => l.filter((t) => t !== "STAIR IS UP").map(wordNow);
-  d.carved = words(d.carved); d.law = words(d.law); d.mural = d.mural.map((m) => (m === "UP" ? "OPEN" : m));
+  d.carved = words(d.carved); d.law = words(d.law);
   for (const row of d.cells) for (const c of row) for (const p of c.items) {
     if (p.kind === "tablet" && p.word === "UP") { p.word = "OPEN"; p.raw = c.ch = undefined; }
     if (p.kind === "stair" && !open) { p.chained = true; p.raw = c.ch = undefined; }
@@ -530,7 +526,7 @@ export function draftFromUp(d: Draft) {
 
 /** A draft kept from when the sign CLOSED was SHUT: the same. */
 export function draftFromShut(d: Draft) {
-  d.carved = d.carved.map(barNow); d.law = d.law.map(barNow); d.mural = d.mural.map((m) => (m === "SHUT" ? "CLOSED" : m));
+  d.carved = d.carved.map(barNow); d.law = d.law.map(barNow);
   for (const row of d.cells) for (const c of row) for (const p of c.items) if (p.kind === "tablet" && p.word === "SHUT") { p.word = "CLOSED"; p.raw = c.ch = undefined; }
 }
 

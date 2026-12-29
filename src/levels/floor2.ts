@@ -31,7 +31,6 @@ export const FLOOR2: LevelDef[] = [
   {
     id: "3-2", name: "The Bronze Gallery", type: "development",
     hint: "One voice, two listeners.",
-    mural: ["TURN"],
     discovery: "The rock and the statue fill one narrow passage, so they only move together and both must be PUSH at once: a prism forks the sentence to name two subjects. Set it where it falls easiest and one branch names the rock by touch; the stones move once, then you stand in that branch, your body takes the name, and they stick. The rock needs its word, the ROCK tablet, on a branch that never crosses your path.",
     carved: ["VYSE IS I"],
     map: [
@@ -253,7 +252,6 @@ export const FLOOR2: LevelDef[] = [
   },
   {
     id: "3-9", name: "The Cog", type: "twist",
-    mural: ["FLOAT"],
     hint: "Nothing passes without leaving a mark.",
     discovery: "A coil of rope turns whatever it is shoved past: one pass, one notch, always the same way round. The road it takes is the answer.",
     carved: ["VYSE IS I"],

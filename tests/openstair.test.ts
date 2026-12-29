@@ -113,13 +113,12 @@ describe("the way out", () => {
 });
 
 describe("rooms from before 27 December 2026", () => {
-  const old: LevelDef = { id: "2-1", name: "Old", map: ["######", "#@.>.#", "#.SCU#", "######"], legend: { S: "tablet STAIR", C: "crystal red E", U: "tablet UP socket" }, carved: ["VYSE IS I"], mural: ["UP", "PUSH"] };
-  const carved: LevelDef = { ...old, legend: {}, map: ["######", "#@.>.#", "######"], carved: ["VYSE IS I", "STAIR IS UP", "STAIR IS NOT UP @2,1"], mural: undefined };
+  const old: LevelDef = { id: "2-1", name: "Old", map: ["######", "#@.>.#", "#.SCU#", "######"], legend: { S: "tablet STAIR", C: "crystal red E", U: "tablet UP socket" }, carved: ["VYSE IS I"] };
+  const carved: LevelDef = { ...old, legend: {}, map: ["######", "#@.>.#", "######"], carved: ["VYSE IS I", "STAIR IS UP", "STAIR IS NOT UP @2,1"] };
   it("start chained where the stair had to be told, and open where stone told it", () => {
     const a = fromUp(old), b = fromUp(carved);
     expect([speaksUp(old), speaksUp(carved), speaksUp(a), speaksUp(b)]).toEqual([true, true, false, false]);
     expect(a.legend).toMatchObject({ U: "tablet OPEN socket", ">": "stair chained" });
-    expect(a.mural).toEqual(["OPEN", "PUSH"]);
     expect(b.carved).toEqual(["VYSE IS I", "STAIR IS NOT OPEN @2,1"]);
     expect(b.legend?.[">"]).toBeUndefined();
     expect(fromUp(a)).toEqual({ ...a });
@@ -140,9 +139,9 @@ describe("rooms from before 27 December 2026", () => {
     expect(toDef(kept2).carved).toEqual(["VYSE IS I", "STAIR IS NOT OPEN @2,1"]);
   });
   it("say CLOSED where they said SHUT, and of a stair where they said STOP", () => {
-    const v4: LevelDef = { ...old, map: ["######", "#@.>.#", "#.SCU#", "######"], legend: { S: "tablet DOOR", C: "crystal red E", U: "tablet SHUT socket" }, carved: ["VYSE IS I", "STAIR IS STOP", "ROCK IS STOP", "DOOR IS NOT SHUT @2,1"], mural: ["SHUT"] };
+    const v4: LevelDef = { ...old, map: ["######", "#@.>.#", "#.SCU#", "######"], legend: { S: "tablet DOOR", C: "crystal red E", U: "tablet SHUT socket" }, carved: ["VYSE IS I", "STAIR IS STOP", "ROCK IS STOP", "DOOR IS NOT SHUT @2,1"] };
     const now = fromShut(v4);
-    expect([now.legend?.U, now.carved, now.mural]).toEqual(["tablet CLOSED socket", ["VYSE IS I", "STAIR IS CLOSED", "ROCK IS STOP", "DOOR IS NOT CLOSED @2,1"], ["CLOSED"]]);
+    expect([now.legend?.U, now.carved]).toEqual(["tablet CLOSED socket", ["VYSE IS I", "STAIR IS CLOSED", "ROCK IS STOP", "DOOR IS NOT CLOSED @2,1"]]);
     expect(now.legend?.[">"]).toBeUndefined();                          // its stair was open by nature already
     expect(roomNow(v4)).toEqual(now); expect(roomNow(now)).toBe(now);
     const f = { ...toFile(fromDef(now, 1)), version: 4, room: v4 };

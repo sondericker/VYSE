@@ -161,9 +161,8 @@ export class PlayScene implements Scene {
       ...(isDevBuild() ? [{ label: "Developer", select: () => (this.menu = settingsMenu(() => (this.menu = this.pause), [], "developer")) }] : []),
       ...exits,
     ], tk("Paused"));
-    this.view.murals = (def.mural ?? []).filter(isSign);
     this.view.placeCarvings();
-    this.freshSign = !trial && meet([...this.s.ents.map((e) => e.word ?? ""), ...this.s.carved.map((r) => r.obj), ...(def.mural ?? [])]);
+    this.freshSign = !trial && meet([...this.s.ents.map((e) => e.word ?? ""), ...this.s.carved.map((r) => r.obj)]);
     this.view.blank = !save.used.includes("VYSE");
     this.note();
     try {

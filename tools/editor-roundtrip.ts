@@ -21,7 +21,6 @@ const same = (a: LevelDef, b: LevelDef, law: string[]): string | null => {
   if (ents(sa) !== ents(sb)) return "pieces differ";
   for (const k of ["id", "name", "type", "first", "required", "exam", "mapRoom", "lawSlot", "hint", "discovery", "every"] as const) if ((a[k] ?? "") !== (b[k] ?? "")) return `${k} differs`;
   if (JSON.stringify(a.newRules ?? []) !== JSON.stringify(b.newRules ?? [])) return "newRules differs";
-  if (JSON.stringify(a.mural ?? []) !== JSON.stringify(b.mural ?? [])) return "mural differs";
   return null;
 };
 
@@ -32,7 +31,7 @@ function byHand(def: LevelDef): LevelDef {
   const d = emptyDraft(orig.floor, orig.w, orig.h);
   d.id = def.id; d.name = def.name; d.type = def.type; d.hint = def.hint ?? ""; d.discovery = def.discovery ?? "";
   d.first = def.first; d.required = def.required; d.exam = def.exam; d.mapRoom = def.mapRoom; d.lawSlot = def.lawSlot; d.newRules = def.newRules;
-  d.carved = [...(def.carved ?? [])]; d.mural = [...(def.mural ?? [])]; d.rail = orig.rail.map((p) => [...p] as [number, number]); d.every = def.every;
+  d.carved = [...(def.carved ?? [])]; d.rail = orig.rail.map((p) => [...p] as [number, number]); d.every = def.every;
   for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
     const want = orig.cells[y][x], cell = d.cells[y][x];
     cell.tile = want.tile; cell.items = [];

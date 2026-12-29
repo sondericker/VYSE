@@ -27,7 +27,6 @@ export interface LevelDef {
   every?: number;         // the barque moves once in this many turns
   required?: boolean;     // must be solved to open the stair
   first?: boolean;        // must be solved before the floor's other rooms open
-  mural?: string[];       // signs painted on this room's wall before they can be used
   mapRoom?: boolean;      // white sentences left standing here hold on the whole floor
   exam?: boolean;
   lawSlot?: boolean;      // the map room's law has a place of its own under this room, empty while no law stands

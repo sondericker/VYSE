@@ -8,7 +8,6 @@ import { save } from "../save";
 import { Ambient, Geo } from "./ambient";
 import { art, drawNoun, drawSign, engrave, hexPath, railHex, relief } from "./pieces";
 import { drawEnt, drawWater, ownEyes, water, type Look } from "./sprites";
-import { drawMural } from "./scenes";
 import { Stone } from "./stone";
 import { air, cellKey } from "./air";
 import { BEAM, BEAM_RGB, GOLD, Palette, hashText, hexRGB, mixHex, palette, rgba, rng } from "./theme";
@@ -274,8 +273,6 @@ export class RoomView {
   blank = true;
   /** The hex under the pointer, if any. */
   hover: { x: number; y: number } | null = null;
-  /** Signs painted on this room's far wall. */
-  murals: Sign[] = [];
   /** Sentences carved in a row of old stones along the foot of the room, three stones to a sentence. */
   carvings: { q: Clause & { at?: [number, number] }; x: number; y: number; off?: number; shown?: number; mx?: number; my?: number }[] = [];
   private stripPer = 1;
@@ -770,7 +767,6 @@ export class RoomView {
     this.ambient.drawFloor(c, geo, now);
     if (this.strip) this.drawStrip(c);
     if (this.inlays.length) this.drawInlays(c);
-    this.murals.forEach((g, i) => drawMural(c, g, this.ox + T * (this.s.w * 0.5 + 0.25 + (i - (this.murals.length - 1) / 2) * 3), this.cy(0) - T * 0.13, T * 2.5, T * 0.88, now));
     if (s.rail.length) this.rail(c, s);
     for (const e of s.ents) if (!e.dead && e.kind === "mirror" && e.rail !== undefined) this.mirrorRail(c, e);
     this.shadows(c);

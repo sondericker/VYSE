@@ -11,7 +11,7 @@ import { drawLizard, drawMouse, drawFish, drawMoth, drawDragonfly, drawCat, draw
 import { Stone } from "../../src/render/stone";
 import { palette, hashText, rng, mixHex, BEAM } from "../../src/render/theme";
 import { paintedInlay, paintedSentence, stoneTones, drawClause, clauseWidth, Clause } from "../../src/render/room";
-import { drawScene, drawMural } from "../../src/render/scenes";
+import { drawScene } from "../../src/render/scenes";
 import { hallMural, stairGuardian } from "../../src/render/mural";
 import { wedgeArt } from "../../src/ui/mapart";
 import { icon as touchIcon } from "../../src/ui/touch";
@@ -407,8 +407,7 @@ function stairRight(n: number) {
 const stairOf = (n: number) => { const s = stairRight(n); return flip(n) ? { xBot: -s.xBot, xTop: -s.xTop } : s; };
 
 async function muralSet() {
-  // the signs painted on a room's far wall, and the scenes in them
-  for (const s of SIGNS) await shot(`murals/signs/${s}`, (c) => drawMural(c, s, 220, 90, T * 2.5, T * 0.88, 3.6), 440, 180);
+  // the small scenes of what each sign does
   for (const s of SIGNS) await shot(`murals/scenes/${s}`, (c) => drawScene(c, s, 160, 120, 300, 126, 2.1), 320, 200);
   // each floor's hall on the map: its painted wall (and the leaning wedges past it), and the guardian under its stair
   const u = 2;

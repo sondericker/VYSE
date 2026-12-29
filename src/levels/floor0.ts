@@ -26,7 +26,6 @@ export const FLOOR0: LevelDef[] = [
     hint: "The scribes wrote from the other side.",
     discovery: "A sentence starts at the crystal's flat end, not on the left: the flat end takes the thing, the point takes the sign.",
     carved: ["VYSE IS I"],
-    mural: ["PUSH"],
     map: [
       " ########",
       "#.......#",

@@ -32,8 +32,8 @@ function everySign(): string[] {
   if (allSigns) return allSigns;
   const out: string[] = [];
   for (const d of ALL_LEVELS) {
-    let words: string[] = [...(d.mural ?? [])];
-    try { const s = buildState(d); words = [...s.ents.map((e) => e.word ?? ""), ...s.carved.map((r) => r.obj), ...words]; } catch { /* a room that will not build shows nothing */ }
+    let words: string[] = [];
+    try { const s = buildState(d); words = [...s.ents.map((e) => e.word ?? ""), ...s.carved.map((r) => r.obj)]; } catch { /* a room that will not build shows nothing */ }
     for (const w of words) if ((SIGNS as readonly string[]).includes(w) && !out.includes(w)) out.push(w);
   }
   return (allSigns = out);
