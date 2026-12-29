@@ -316,14 +316,13 @@ export class MapScene implements Scene {
     if (!TIERS[n]?.rooms.length || !this.open(n)) { audio.sfx("locked"); return; }
     this.t = n; this.r = this.landing(n); audio.sfx("select");
   }
-  /** What the pointer can choose a floor by: the halls in view, the little pyramid's slices and the arrows beside it. */
+  /** What the pointer can choose a floor by: the halls in view and the little pyramid's slices. */
   private halls: { t: number; x0: number; x1: number; y0: number; y1: number }[] = [];
   private slices: { t: number; x0: number; x1: number; y0: number; y1: number }[] = [];
   /** The key hints at the foot, as they were last drawn: each is a button too. */
   private hintBoxes: { x: number; y: number; w: number; h: number; code: string }[] = [];
   /** The door was chosen with the pointer: until the way of it is known, say that a second click goes in. */
   private pointed = false;
-  private arrows: { d: 1 | -1; x: number; y: number; r: number }[] = [];
   click(x: number, y: number) {
     if (this.menu) { this.menu.click(x, y, app.w); return; }
     if (this.book) { this.book.click(x, y); return; }
@@ -336,7 +335,6 @@ export class MapScene implements Scene {
       else { this.t = d.t; this.r = d.r; this.pointed = true; audio.sfx("move"); }
       return;
     }
-    for (const a of this.arrows) if (Math.hypot(x - a.x, y - a.y) <= a.r) { this.key(a.d > 0 ? "ArrowUp" : "ArrowDown"); return; }
     const inside = (q: { x0: number; x1: number; y0: number; y1: number }) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1;
     const at = this.slices.find(inside) ?? this.halls.find(inside);
     if (at) this.toFloor(at.t);
@@ -474,7 +472,7 @@ export class MapScene implements Scene {
     // (the small lives in them move first; each hall then says how much of it shows)
     { const v = dt > 0 ? Math.hypot(this.seek.x - HIM.x, this.seek.y - HIM.y) / dt : 0; HIM.v = v > 900 ? 0 : v; HIM.still = v < 3 ? HIM.still + dt : 0; HIM.x = this.seek.x; HIM.y = this.seek.y; HIM.dir = this.seekDir ? -1 : 1; }
     lifeTick(now); for (const q of HALLS) if (q) q.seen = q.clear = q.here = false;
-    this.doors = []; this.numerals = []; this.halls = []; this.slices = []; this.arrows = [];
+    this.doors = []; this.numerals = []; this.halls = []; this.slices = [];
     const foot = h - ui * 112 - app.safe.b;   // the panels at the foot of the screen cover what is below
     for (const tier of TIERS) {
       const y0 = Y(bandTop(tier.n) + CEIL), yF = Y(floorY(tier.n));
@@ -1333,15 +1331,6 @@ export class MapScene implements Scene {
           c.fillStyle = "#fff1c4";
           c.beginPath(); c.moveTo(mx + u * 5, my); c.lineTo(mx, my - u * 3.6); c.lineTo(mx, my + u * 3.6); c.closePath(); c.fill();
         }
-      }
-      // up and down a floor, for the pointer: beside the point of the little pyramid
-      for (const d of [1, -1] as const) {
-        const ax = pcx + u * 52, ay = top + u * (d > 0 ? 1 : 28), r = u * 12, can = d > 0 ? tier.n < n - 1 && this.open(tier.n + 1) : tier.n > 0;
-        c.beginPath(); c.arc(ax, ay, r, 0, 6.283); c.fillStyle = "rgba(20,18,24,0.7)"; c.fill();
-        c.strokeStyle = rgba(GOLD, can ? 0.6 : 0.18); c.lineWidth = Math.max(1, u); c.stroke();
-        c.strokeStyle = rgba(GOLD, can ? 0.95 : 0.25); c.lineWidth = Math.max(1.2, u * 1.6); c.lineCap = "round"; c.lineJoin = "round";
-        c.beginPath(); c.moveTo(ax - u * 4, ay + d * u * 2); c.lineTo(ax, ay - d * u * 2.4); c.lineTo(ax + u * 4, ay + d * u * 2); c.stroke();
-        this.arrows.push({ d, x: ax, y: ay, r: r * 1.15 });
       }
       c.textAlign = "center";
       c.font = `600 ${u * 9}px ${FONT_DISPLAY}`; c.fillStyle = rgba(GOLD, 0.8);
