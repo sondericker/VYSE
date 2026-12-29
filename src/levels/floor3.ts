@@ -8,7 +8,6 @@ export const FLOOR3: LevelDef[] = [
     hint: "Walk where you are spoken of.",
     discovery: "Boat means float; you can float by walking inside a sentence.",
     carved: ["VYSE IS I", "WATER IS DEVOURS", "ROCK IS PUSH"],
-    mural: ["DEVOURS"],
     map: [
       "  ## ########",
       "##.##..~~~..#",
@@ -84,7 +83,6 @@ export const FLOOR3: LevelDef[] = [
     hint: "Never touch the ember; touch what touches it.",
     discovery: "Bare hands can't push coal, but a rock pushed into it moves it. Coal pushed into water boils it into steam, which you can walk through. Boiling comes before devouring.",
     carved: ["VYSE IS I", "WATER IS DEVOURS", "ROCK IS PUSH"],
-    mural: ["GLOW"],
     map: [
       " ############",
       "#...####~~..#",

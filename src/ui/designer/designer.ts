@@ -8,7 +8,7 @@ import { DIR_NAMES, ROW } from "../../core/hex";
 import { LevelDef, buildState, sealMap, trimMap } from "../../core/level";
 import { RULES } from "../../core/rules";
 import { Event, Input, State, clone, step } from "../../core/sim";
-import { NOUNS, SIGNS, VERB, isSign } from "../../core/words";
+import { NOUNS, SIGNS, VERB } from "../../core/words";
 import { TIERS, tierOf, floorNo } from "../../levels";
 import { RoomView, drawClause, clauseWidth, inForce } from "../../render/room";
 import { hexPath } from "../../render/pieces";
@@ -411,7 +411,6 @@ export class DesignerScene implements Scene, Host {
   }
   private makeView(s: State) {
     const v = new RoomView(s, this.d.id || "draft", TIERS[this.d.floor]?.alien ?? 0);
-    v.murals = this.d.mural.filter(isSign);
     v.placeCarvings();
     v.blank = false;
     v.settle();

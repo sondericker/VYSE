@@ -1,8 +1,7 @@
 // Small wordless scenes, painted as a tomb painter would have done it: flat colour, one brown line, everyone
-// in profile on a ground line. What each sign does. Used on walls, on the backs of tablets and in the notebook.
+// in profile on a ground line. What each sign does. Used on the backs of tablets and in the notebook.
 import { Sign } from "../core/words";
 import { drawSign, kit } from "./pieces";
-import { hash } from "./sprites";
 
 type C = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -159,43 +158,4 @@ export function drawScene(c: C, s: Sign, x: number, y: number, w: number, h: num
     case "ECHO": { ground(); const g0 = c.globalAlpha, q = -0.75 + go * 1.4; for (const [d, a] of [[0.36, 0.28], [0.18, 0.5]]) { c.globalAlpha = g0 * a * Math.min(1, go * 3); man(p, Math.max(-0.75, q - d * 1.9 * Math.min(1, go * 2)), 0, { stride: 0 }); } c.globalAlpha = g0; man(p, q, 0, { stride: steps }); break; }
   }
   c.restore(); c.globalAlpha = ga;
-}
-
-// ---------------------------------------------------------------------------------- the panel
-const PANELS = new Map<string, [HTMLCanvasElement, HTMLCanvasElement]>();
-/** The plaster, its borders and its sign; and, apart, what time has taken off the top. */
-function panel(s: Sign, w: number, h: number): [HTMLCanvasElement, HTMLCanvasElement] {
-  const key = `${s}/${Math.round(w)}/${Math.round(h)}`; let got = PANELS.get(key); if (got) return got;
-  const R = 2, make = () => { const v = document.createElement("canvas"); v.width = Math.ceil(w * R); v.height = Math.ceil(h * R); const c = v.getContext("2d")!; c.scale(R, R); return [v, c] as const; };
-  const seed = s.length * 17.3 + s.charCodeAt(0), rn = (k: number) => hash(seed + k * 7.31), [base, c] = make(), [top, d] = make();
-  const g = c.createLinearGradient(0, 0, w * 0.3, h); g.addColorStop(0, "#ead3a0"); g.addColorStop(1, "#cfae74"); c.fillStyle = g; c.beginPath(); c.roundRect(0, 0, w, h, h * 0.04); c.fill(); c.clip();
-  for (let k = 0; k < 40; k++) { c.fillStyle = rn(k) < 0.5 ? "rgba(255,246,214,0.13)" : "rgba(120,80,34,0.08)"; c.beginPath(); c.ellipse(rn(k + 50) * w, rn(k + 99) * h, h * (0.05 + rn(k + 140) * 0.25), h * (0.02 + rn(k + 180) * 0.09), rn(k) * 3, 0, TAU); c.fill(); }
-  // the frieze above: a row of tied reeds; the ladder border below
-  const b = h * 0.12, n = Math.round(w / (h * 0.13));
-  c.fillStyle = "#e9dcb4"; c.fillRect(0, 0, w, b);
-  for (let i = 0; i < n; i++) { const x = ((i + 0.5) * w) / n, q = w / n; c.fillStyle = [BLUE, RED, GREEN][i % 3]; c.beginPath(); c.moveTo(x - q * 0.3, b); c.quadraticCurveTo(x - q * 0.42, b * 0.55, x - q * 0.1, b * 0.42); c.lineTo(x - q * 0.22, b * 0.08); c.lineTo(x + q * 0.22, b * 0.08); c.lineTo(x + q * 0.1, b * 0.42); c.quadraticCurveTo(x + q * 0.42, b * 0.55, x + q * 0.3, b); c.fill(); }
-  c.fillStyle = LINE; c.fillRect(0, b, w, Math.max(0.6, h * 0.012));
-  const y0 = h * 0.905, m = Math.round(w / (h * 0.2)); c.fillStyle = WHITE; c.fillRect(0, y0, w, h - y0);
-  for (let i = 0; i < m; i++) { c.fillStyle = [BLUE, OCHRE, RED, GREEN][i % 4]; c.fillRect((i * w) / m + h * 0.015, y0 + h * 0.02, w / m - h * 0.03, h * 0.055); } c.fillStyle = LINE; c.fillRect(0, y0 - h * 0.005, w, Math.max(0.6, h * 0.012));
-  // the sign has a column to itself, with a ruled line, as writing does
-  const cx = w * 0.79; c.fillStyle = "rgba(247,236,208,0.55)"; c.fillRect(cx, b, w - cx, y0 - b); c.fillStyle = LINE; c.fillRect(cx, b, Math.max(0.8, h * 0.016), y0 - b);
-  drawSign(c, s, (cx + w) / 2 + h * 0.01, (b + y0) / 2, h * 0.56, "#5a1c08");
-  // flakes and a crack, over everything, and the dirt of the edges
-  for (let k = 0; k < 9; k++) { const x = rn(k + 300) * w, y = k % 2 ? h * (0.1 + rn(k + 320) * 0.12) : h * (0.82 + rn(k + 320) * 0.14), r = h * (0.02 + rn(k + 340) * 0.055); d.fillStyle = "#b99a66"; d.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, q = r * (0.6 + rn(k * 9 + i) * 0.7); d.lineTo(x + Math.cos(a) * q * 1.7, y + Math.sin(a) * q); } d.fill(); d.strokeStyle = "rgba(255,244,212,0.5)"; d.lineWidth = 0.6; d.stroke(); }
-  d.strokeStyle = "rgba(88,52,22,0.55)"; d.lineWidth = Math.max(0.6, h * 0.011); d.beginPath(); let x = w * (0.1 + rn(1) * 0.5), y = 0; d.moveTo(x, y); for (let i = 0; i < 6; i++) { x += (rn(i + 400) - 0.42) * h * 0.18; y += h * 0.09; d.lineTo(x, y); } d.stroke();
-  const e = d.createLinearGradient(0, 0, 0, h); e.addColorStop(0, "rgba(40,22,8,0.42)"); e.addColorStop(0.2, "rgba(40,22,8,0.06)"); e.addColorStop(0.8, "rgba(40,22,8,0.06)"); e.addColorStop(1, "rgba(40,22,8,0.3)"); d.fillStyle = e; d.fillRect(0, 0, w, h);
-  if (PANELS.size > 40) PANELS.clear(); PANELS.set(key, (got = [base, top])); return got;
-}
-
-/** A painted panel: the scene, and the sign that names it. */
-export function drawMural(c: C, s: Sign, x: number, y: number, w: number, h: number, t: number) {
-  const x0 = x - w / 2, y0 = y - h / 2, [base, top] = panel(s, w, h), lw = Math.max(1, h * 0.03);
-  c.save();
-  // let into the wall: dark at its upper edge, a lit lip below
-  c.fillStyle = "#1c1108"; c.beginPath(); c.roundRect(x0 - lw * 1.6, y0 - lw * 1.6, w + lw * 3.2, h + lw * 3.2, h * 0.06); c.fill();
-  c.strokeStyle = "rgba(255,226,170,0.35)"; c.lineWidth = lw * 0.6; c.beginPath(); c.moveTo(x0 - lw, y0 + h + lw * 1.7); c.lineTo(x0 + w + lw, y0 + h + lw * 1.7); c.stroke();
-  c.drawImage(base, x0, y0, w, h);
-  c.beginPath(); c.rect(x0, y0 + h * 0.13, w * 0.79, h * 0.77); c.clip();
-  drawScene(c, s, x0 + w * 0.395, y0 + h * 0.52, w * 0.74, h * 0.7, t * 0.55);
-  c.restore(); c.drawImage(top, x0, y0, w, h);
 }
