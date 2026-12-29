@@ -917,38 +917,56 @@ function gate(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
 
 
 // ------------------------------------------------------------------------------------ materials
-/** A block of ice: pale, cloudy, with a frosted rim and a crack. It stands tall and stops light. */
+/** A closed outline through these points with its corners rounded off, as an SVG path. */
+const rounded = (pts: [number, number][], r: number) => pts.map(([x, y], i) => {
+  const at = ([px, py]: [number, number]) => { const l = Math.hypot(px - x, py - y), k = Math.min(0.5, r / l); return `${(x + (px - x) * k).toFixed(4)} ${(y + (py - y) * k).toFixed(4)}`; };
+  return `${i ? "L" : "M"}${at(pts[(i + pts.length - 1) % pts.length])}Q${x} ${y} ${at(pts[(i + 1) % pts.length])}`;
+}).join("") + "Z";
+/** A block of ice: one great cube with its corners melted round, set cornerwise, so it is like no floor or wall, which are
+ *  six-sided. A solid pale top, a clear blue face to the light and a deep one from it, no taller than a wall. It stops light. */
+const ICE_OUT = rounded([[0, -0.5], [0.45, -0.265], [0.45, 0.215], [0, 0.465], [-0.45, 0.215], [-0.45, -0.265]], 0.075);
 function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
-  const lw = kit.line(T), { D, HEX, grad } = kit, cg = L.caught, pul = 0.85 + 0.15 * Math.sin(L.t * 2.3 + e.id); shadow(c, x, y + T * 0.05, T, 0.42, 0.3); glow(c, x, y + T * 0.2, T * 0.5, [120, 210, 255], 0.2);
-  if (cg) glow(c, x, y, T * 0.95, cg, 0.55 * pul);
+  const lw = kit.line(T), { D, grad } = kit, cg = L.caught, pul = 0.85 + 0.15 * Math.sin(L.t * 2.3 + e.id); shadow(c, x, y + T * 0.06, T, 0.46, 0.45);
+  if (cg) glow(c, x, y, T * 0.95, cg, 0.3 * pul);
   kit.unit(c, x, y, T, 1, () => {
-    // a six-sided block: a frosted lid, two clear faces, and a cloud caught inside
-    const side = D("M-.42 -.36V.235L0 .478L.42 .235V-.36Z"), lid = D("M0 -.52L.42 -.3V-.06L0 .18L-.42 -.06V-.3Z");
-    kit.shape(c, "M0 -.52L.42 -.3V.235L0 .478L-.42 .235V-.3Z", "#6fb4d6", lw, "#1d3a50");
-    c.save(); c.clip(side); c.fillStyle = grad(c, 0, -0.06, 0, 0.45, "#c8eefa", "#7cc0de"); c.fillRect(-0.5, -0.5, 0.5, 1); c.fillStyle = grad(c, 0, -0.06, 0, 0.45, "#8fcbe4", "#3f86b0"); c.fillRect(0, -0.5, 0.5, 1);
-    c.fillStyle = "rgba(255,255,255,0.35)"; c.fill(D("M-.36 .02L-.26 .08L-.3 .3L-.38 .25ZM-.2 .11L-.15 .14L-.17 .36L-.2 .345Z")); c.fillStyle = "rgba(255,255,255,0.18)"; c.fill(D("M.1 .18L.2 .12L.14 .4L.06 .44Z")); c.restore();
-    c.fillStyle = grad(c, -0.3, -0.45, 0.25, 0.1, "#ffffff", "#e2f6fc", "#aadcee"); c.fill(lid); c.strokeStyle = "rgba(255,255,255,0.95)"; c.lineWidth = lw * 0.8; c.stroke(D("M-.41 -.05L0 .185L.41 -.05M0 .185V.45")); c.strokeStyle = "rgba(120,190,215,0.7)"; c.lineWidth = lw * 0.4; c.stroke(lid);
-    const q = hash(e.id) * 0.1; c.strokeStyle = "rgba(70,150,190,0.55)"; c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(-0.25 + q, -0.36); c.lineTo(-0.06, -0.2 + q); c.lineTo(0.12, -0.24); c.moveTo(-0.06, -0.2 + q); c.lineTo(-0.1 + q, 0.02); c.stroke();
-    // cold falls off it
-    for (let k = 0; k < 3; k++) { const p = (L.t * 0.22 + k / 3 + hash(e.id + k)) % 1; kit.dot(c, -0.3 + k * 0.3 + 0.04 * Math.sin(p * 5 + k), 0.36 + p * 0.12, 0.05 + p * 0.06, `rgba(235,250,255,${0.3 * Math.sin(p * Math.PI)})`, 0.025); }
+    const out = D(ICE_OUT), top = D("M0 -.52L.47 -.265L0 -.02L-.47 -.265Z"), left = D("M-.47 -.265L0 -.02V.5L-.47 .24Z"), right = D("M.47 -.265L0 -.02V.5L.47 .24Z"), q = hash(e.id) * 0.06;
+    kit.shape(c, ICE_OUT, "#7cc0de", lw * 1.3, "#0f2538");
+    c.save(); c.clip(out);
+    c.fillStyle = grad(c, -0.3, -0.45, 0.2, -0.05, "#ffffff", "#e6f6fc", "#c3e6f3"); c.fill(top);
+    c.fillStyle = grad(c, -0.3, -0.2, -0.05, 0.45, "#a4dcf0", "#5fb0d6", "#3f8fbe"); c.fill(left);
+    c.fillStyle = grad(c, 0.1, -0.1, 0.3, 0.4, "#4f9fcb", "#2b6f9e", "#1d5580"); c.fill(right);
+    // the far edges of the cube, seen faintly through it, and the cloud every block has at its heart
+    c.strokeStyle = "rgba(255,255,255,0.22)"; c.lineWidth = lw * 0.5; c.stroke(D("M-.43 .2L0 -.03M.43 .2L0 -.03"));
+    c.fillStyle = "rgba(255,255,255,0.16)"; c.fill(D("M-.2 .16Q-.16 .04 -.04 .08Q.06 0 .14 .1Q.24 .14 .16 .22Q.08 .3 -.02 .26Q-.16 .3 -.2 .16Z"));
+    // gloss: slant bars on the bright face, one on the dark, and a sheen across the top
+    c.fillStyle = "rgba(255,255,255,0.62)"; c.fill(D("M-.39 -.16L-.31 -.118V.12L-.39 .078Z")); c.fillStyle = "rgba(255,255,255,0.4)"; c.fill(D("M-.27 -.097L-.235 -.079V.09L-.27 .072Z"));
+    c.fillStyle = "rgba(255,255,255,0.2)"; c.fill(D("M.3 -.12L.38 -.162L.2 .345L.1 .4Z"));
+    c.fillStyle = "rgba(120,190,218,0.28)"; c.fill(D("M.02 -.07L.36 -.25L.41 -.222L.04 -.02Z")); c.fillStyle = "rgba(150,208,230,0.35)"; c.fill(D("M-.22 -.3L.02 -.425L.07 -.4L-.17 -.275ZM-.1 -.24L.02 -.302L.045 -.29L-.075 -.227Z"));
+    // a crack running down from the corner, and bubbles caught as it froze
+    c.strokeStyle = "rgba(12,58,92,0.5)"; c.lineWidth = lw * 0.45; c.lineJoin = c.lineCap = "round"; c.beginPath(); c.moveTo(0.22, -0.13); c.lineTo(0.17 + q, 0); c.lineTo(0.25, 0.08 + q); c.lineTo(0.21, 0.18); c.moveTo(0.17 + q, 0); c.lineTo(0.1, 0.05); c.stroke();
+    for (const [bx, by, r] of [[-0.14, 0.29, 0.018], [-0.08, 0.21, 0.012], [-0.19, 0.2, 0.01], [0.3, 0.2, 0.013]]) { c.strokeStyle = "rgba(255,255,255,0.7)"; c.lineWidth = lw * 0.3; c.beginPath(); c.arc(bx + q * 0.5, by, r, 0, TAU); c.stroke(); }
     if (cg) {
-      // lamp light caught in it: the block fills with the lamp's colour, brightest in the cloud at its heart, and the
-      // light runs along the cracks
-      c.save(); c.clip(D("M0 -.52L.42 -.3V.235L0 .478L-.42 .235V-.3Z")); c.globalCompositeOperation = "lighter";
-      const g = c.createRadialGradient(-0.04, 0.02, 0, 0, 0.02, 0.5); g.addColorStop(0, rgba(cg, 0.75 * pul)); g.addColorStop(0.5, rgba(cg, 0.35 * pul)); g.addColorStop(1, rgba(cg, 0.08)); c.fillStyle = g; c.fillRect(-0.5, -0.6, 1, 1.2);
-      c.strokeStyle = rgba(cg.map((v) => Math.min(255, v + 90)) as RGB, 0.8 * pul); c.lineWidth = lw * 0.6; c.beginPath(); c.moveTo(-0.25 + q, -0.36); c.lineTo(-0.06, -0.2 + q); c.lineTo(0.12, -0.24); c.moveTo(-0.06, -0.2 + q); c.lineTo(-0.1 + q, 0.02); c.stroke();
-      for (let k = 0; k < 4; k++) { const p = (L.t * 0.3 + k / 4 + hash(e.id * 3 + k)) % 1; kit.dot(c, (hash(e.id + k * 7) - 0.5) * 0.6, 0.3 - p * 0.6, 0.012, rgba([255, 255, 255], 0.8 * Math.sin(p * Math.PI))); }
+      // lamp light caught in it: the faces take the lamp's colour, brightest at the heart, and its edges stay as they were
+      c.save(); c.globalCompositeOperation = "lighter";
+      const g = c.createRadialGradient(0, 0.12, 0, 0, 0.12, 0.5); g.addColorStop(0, rgba(cg, 0.45 * pul)); g.addColorStop(0.55, rgba(cg, 0.2 * pul)); g.addColorStop(1, rgba(cg, 0.04)); c.fillStyle = g; c.fill(left); c.fill(right);
+      for (let k = 0; k < 4; k++) { const p = (L.t * 0.3 + k / 4 + hash(e.id * 3 + k)) % 1; kit.dot(c, (hash(e.id + k * 7) - 0.5) * 0.6, 0.35 - p * 0.4, 0.012, rgba([255, 255, 255], 0.8 * Math.sin(p * Math.PI))); }
       c.restore();
     }
+    // the three near edges, worn round: broad and bright, meeting at the near corner
+    c.strokeStyle = "rgba(255,255,255,0.95)"; c.lineWidth = lw * 1.1; c.stroke(D("M-.43 -.245Q-.02 -.032 0 -.02Q.02 -.032 .43 -.245M0 -.02V.43"));
+    c.restore();
+    c.strokeStyle = "#0f2538"; c.lineJoin = "round"; c.lineWidth = lw * 0.8; c.stroke(out);
+    // cold falls off it
+    for (let k = 0; k < 3; k++) { const p = (L.t * 0.22 + k / 3 + hash(e.id + k)) % 1; kit.dot(c, -0.3 + k * 0.3 + 0.04 * Math.sin(p * 5 + k), 0.36 + p * 0.12, 0.05 + p * 0.06, `rgba(235,250,255,${0.25 * Math.sin(p * Math.PI)})`, 0.025); }
   });
   if (L.through && !L.icon) {
     // ice hides nothing: what it stands on shows in it, a little small and pale
     const was = GA;
-    c.save(); c.beginPath(); for (const [px, py] of [[0, -0.5], [0.4, -0.29], [0.4, 0.225], [0, 0.455], [-0.4, 0.225], [-0.4, -0.29]]) c.lineTo(x + px * T, y + py * T); c.closePath(); c.clip();
-    drawEnt(c, L.through[0], x, y + T * 0.02, T * 0.7, { ...L.through[1], alpha: L.alpha * 0.58, through: undefined });
+    c.save(); c.beginPath(); for (const [px, py] of [[0, -0.46], [0.42, -0.25], [0.42, 0.2], [0, 0.44], [-0.42, 0.2], [-0.42, -0.25]]) c.lineTo(x + px * T, y + py * T); c.closePath(); c.clip();
+    drawEnt(c, L.through[0], x, y + T * 0.04, T * 0.62, { ...L.through[1], alpha: L.alpha * 0.6, through: undefined });
     c.restore(); GA = was; c.globalAlpha = GA;
   }
-  const tw = Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6); glint(c, x - T * 0.26, y - T * 0.3, T * 0.12 * tw, 0.95 * tw);
+  const tw = Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6); glint(c, x - T * 0.26, y - T * 0.36, T * 0.12 * tw, 0.95 * tw);
   // its breath: cold air is heavy, so it spills off the block and creeps out over the floor at its foot, thinning as
   // it goes (never further than its own hex)
   if (!L.icon && !L.slide) for (let k = 0; k < 3; k++) {

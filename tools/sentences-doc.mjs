@@ -99,7 +99,7 @@ const N = {
   "APEX MUST OPEN": "The capstone MUST be open: nothing can shut it again.",
   "STAIR IS NOT OPEN": "Green puts the chain across the stair. Climb it and nothing happens.",
   // PUSH
-  "ROCK IS PUSH": "Walk into the rock and it slides one hex. Without PUSH it will not budge.",
+  "ROCK IS PUSH": "Walk into any rock and it slides one hex. Without PUSH not one of them will budge.",
   "SCARAB IS PUSH": "The beetle can be shoved along like a rock.",
   "STATUE IS PUSH": "The statue can be shoved.",
   "STEAM IS PUSH": "Even a cloud of steam can be shoved about.",
@@ -244,7 +244,7 @@ const clashSeen = (first) => Object.entries(H.clash).filter(([, h]) => h.rooms.i
 // keys are harvest event / gain keys (without " ~"); icons; note
 const FX = [
   ["R:light.touchMe", ["vyse", "C:red-speaking"], "Stepped into the beam: the sentence is about me now."],
-  ["R:light.touch", ["rock", "C:red-speaking"], "A thing standing in the beam is named by it: that one thing only, not every rock."],
+  ["R:light.touch", ["rock", "C:red-speaking"], "A rock itself in the light means that one rock and no other. The same goes for any thing standing there."],
   ["R:light.cut", ["C:red-speaking", "vyse", "T:PUSH"], "Something standing between the crystal and its word cuts the sentence: it says nothing."],
   ["R:light.mirror", ["mirror"], "Mirrors bend beams; a beam running along a mirror passes by."],
   ["R:turn.chain", ["vyse", "rock", "rock"], "A push goes through a whole row: the front one moves first."],
@@ -259,7 +259,7 @@ const FX = [
   ["won: I reached an open stair", ["vyse", "stair-open"], "Anything that is I and an open stair come to one hex: the room is done, even if that step shuts the stair."],
   ["STAIR opens", ["stair", "stair-open"], "A chained stair goes nowhere. It is a way out only while something says it is OPEN.", "e:open"],
   ["ROCK is pushed", ["vyse", "rock"], "Walked into a rock that is PUSH: it slid one hex ahead of me. A row of them goes together."],
-  ["TABLET is pushed", ["vyse", "T:ROCK"], "The word tablets shove like rocks. Move the word and the crystal reads a different word."],
+  ["TABLET is pushed", ["vyse", "T:ROCK"], "A tablet needs no such leave: it can always be pushed, unless it is pinned to the floor. Move the word and the crystal reads a different one."],
   ["CRYSTAL is pushed", ["vyse", "C:red"], "Shoved the crystal, and its whole sentence swung round with it."],
   ["GATE opens", ["plate-held", "gate-open"], "Something standing on the plate holds the gate open. Step off and it shuts."],
   ["GATE closes", ["plate", "gate-shut"], "Nothing on the plate: the gate shuts."],

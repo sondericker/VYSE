@@ -396,6 +396,11 @@ export class AudioEngine {
         break;
       case "page": this.burst(t, 0.16, 0.12, 1800, 5200, 0.7, "bandpass", S, 0.06); this.burst(t + 0.1, 0.09, 0.07, 4200, 2200, 0.9); break;
       case "rumble": this.thump(t, 46, 30, 1.9, 0.2, S); this.burst(t, 1.8, 0.09, 160, 70, 0.8); this.burst(t + 0.5, 1.1, 0.03, 1900, 900, 1.2); break; // the weight above shifts
+      case "freeze": // a plop into the water, then the ice ticking as it runs outward
+        this.thump(t + 0.3, 190, 70, 0.12, 0.12, S); this.burst(t + 0.3, 0.16, 0.12, 1500, 500, 1, "bandpass", S, 0.01);
+        this.burst(t + 0.48, 0.5, 0.07, 3200, 6200, 1.4, "bandpass", S, 0.12);
+        for (let i = 0; i < 7; i++) this.burst(t + 0.5 + i * 0.06 + r() * 0.03, 0.018, 0.1 - i * 0.008, 5200 + r() * 2200, 4200, 6);
+        break;
       case "melt": this.burst(t, 0.45, 0.16, 3800, 1500, 0.6, "bandpass", S, 0.1); break;
       case "select": this.pluck(note(4, 1), t, 0.14, S, 0.55, 1800); this.pluck(note(7, 1), t + 0.05, 0.08, S, 0.6, 2200, "sine"); break;
       case "move": this.pluck(note(0, 2), t, 0.13, S, 0.16, 2400, "sine"); this.burst(t, 0.03, 0.02, 3000, 2000, 2); break;

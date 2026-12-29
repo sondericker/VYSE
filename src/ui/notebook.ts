@@ -21,7 +21,7 @@ import { short } from "../input";
 import { Scrapbook } from "./scrapbook";
 import { Examine } from "./examine";
 import { Gestures, MuralView, PointerOwner, claimPointer, releasePointer } from "./mural-view";
-import { drawRules, lettering, rulesFresh, rulesSpreads } from "./rules";
+import { drawRules, lettering, rulesFresh, rulesSpreads, drawPen, knowsTablet, knowsThing, penLines } from "./rules";
 import { devNotebook, isDevBuild } from "../devmode";
 
 /** The signs the book shows: those met, or (Developer menu) every one. Read only: the save is never written for it. */
@@ -167,6 +167,12 @@ function plain(e: Ent): Ent {
     burning: k === "brazier", closed: k === "door" || k === "gate", props: k === "stair" ? Q.OPEN : k === "coal" && !e.out ? Q.HOT : 0, neg: 0, given: 0,
   };
 }
+/** What he adds in pen under a thing once he has seen it: which rocks a sentence means, and that tablets need none. */
+// i18n-all: VYSE's notebook, a handwritten remark under a rock and under a tablet. ROCK stays in capitals
+const REMARK: Partial<Record<ItemKey, [() => boolean, string]>> = {
+  rock: [knowsThing, tk("The word ROCK in the light means every rock. A rock standing there itself means that one only.")],
+  tablet: [knowsTablet, tk("These can always be pushed, no word needed, unless they are pinned to the floor.")],
+};
 /** Draw one of his things, as it looks in the world. */
 function drawItem(c: C, e: Ent, x: number, y: number, T: number, now: number, icon: boolean) {
   if (e === GRATING) { grating(c, x, y, T, false); return; }
@@ -548,12 +554,16 @@ export class Notebook {
     const met = it.room ? t("first found in {room}", { room: t(it.room) }) : "";
     c.font = `italic 500 ${u * 17}px ${FONT_TEXT}`;
     text(met, px, y0 + u * 370, 17 * fit(c, met, W * 0.44), inkA(0.6));
-    c.fillStyle = INK; c.font = `italic 500 ${u * 21}px ${FONT_TEXT}`; wrap(c, t(note), px, y0 + u * 430, W * 0.4, u * 26);
+    c.fillStyle = INK; c.font = `italic 500 ${u * 21}px ${FONT_TEXT}`; const n = wrap(c, t(note), px, y0 + u * 430, W * 0.4, u * 26);
+    const more = REMARK[it.kind];
+    if (more && more[0]()) drawPen(c, u, penLines(c, u, t(more[1]), W * 0.36), px, y0 + u * (430 + n * 26 - 4), "center");
   }
 }
 
 function wrap(c: C, text: string, x: number, y: number, w: number, lh: number) {
-  for (const line of wrapLines(c, text, w)) { c.fillText(line, x, y); y += lh; }
+  const lines = wrapLines(c, text, w);
+  for (const line of lines) { c.fillText(line, x, y); y += lh; }
+  return lines.length;
 }
 
 /** Every new sign in a room goes in the book the first time he sees it. */

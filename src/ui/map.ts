@@ -62,11 +62,11 @@ const floorHalf = (n: number) => (slanted(n) ? Math.min(HALL_MAX, (floorY(n) + 1
 const upper3 = (n: number) => n >= TIERS.length - 4 && n <= TIERS.length - 2;
 /** How much larger the doorways are than they once were: a little less on the upper floors. */
 const doorK = (n: number) => (upper3(n) ? 1.12 : DOOR);
-function doorX(n: number, j: number, room = slanted(n) ? floorHalf(n) : hallHalf(n), inw = inward(n)) {
+export function doorX(n: number, j: number, room = slanted(n) ? floorHalf(n) : hallHalf(n), inw = inward(n)) {
   const cnt = TIERS[n].rooms.length;
   const dx = Math.min(upper3(n) ? 76 : 88, (room * 2 - 110) / Math.max(1, cnt));
-  // the floors zig-zag: odd floors are walked right to left, so chamber I is always where the stair comes in
-  let x = (n % 2 ? (cnt - 1) / 2 - j : j - (cnt - 1) / 2) * dx;
+  // every floor is numbered from left to right, whichever side its stairs are on
+  let x = (j - (cnt - 1) / 2) * dx;
   // where the hall above is much narrower (the Apex), the stair up stands inside this hall: the doors move along
   // the hall to keep clear of its foot
   if (n < TIERS.length - 1) {
@@ -209,12 +209,13 @@ export class MapScene implements Scene {
         const j = (this.r + k) % rooms.length;
         if (!(rooms[j].id in save.solved)) { this.r = j; break; }
       }
-      // the floor is all lit: up the stairs, past any floor that is lit too, to the lowest unlit chamber
+      // the floor is all lit: up the stairs to the next one, to its lowest unlit chamber, or to the middle of the hall if
+      // it is all lit too. One floor at a time: a player who wants a solved floor is not run past it
       if (rooms.every((q) => q.id in save.solved)) {
         for (let n = this.t + 1; n < TIERS.length; n++) {
           if (!TIERS[n].rooms.length) continue;
-          if (!this.open(n)) break;
-          if (TIERS[n].rooms.some((q) => !(q.id in save.solved))) { this.t = n; this.r = this.landing(n); break; }
+          if (this.open(n)) { this.t = n; this.r = this.landing(n); }
+          break;
         }
       }
     }
@@ -262,11 +263,9 @@ export class MapScene implements Scene {
     if (code === "KeyN") { if (!repeat) { this.wide = false; this.book = new Notebook(() => (this.book = null)); } return; }
     if (code === "PageDown") { if (!repeat) { this.wide = !this.wide; audio.sfx("move"); } return; }
     const rooms = TIERS[this.t].rooms;
-    // left and right go the way the doors stand, which on odd floors is against the numbering
-    const back = flip(this.t) ? "ArrowRight" : "ArrowLeft", on = flip(this.t) ? "ArrowLeft" : "ArrowRight";
     const k = code === "KeyA" ? "ArrowLeft" : code === "KeyD" ? "ArrowRight" : code;
-    if (k === back) { if (this.r > 0) { this.r--; audio.sfx("move"); } }
-    else if (k === on) { if (this.r < rooms.length - 1) { this.r++; audio.sfx("move"); } }
+    if (k === "ArrowLeft") { if (this.r > 0) { this.r--; audio.sfx("move"); } }
+    else if (k === "ArrowRight") { if (this.r < rooms.length - 1) { this.r++; audio.sfx("move"); } }
     else if (code === "ArrowUp" || code === "KeyW") {
       // a floor still being built has no rooms: step over it
       let up = this.t + 1;

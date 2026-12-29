@@ -29,6 +29,12 @@ const PAD = 0.6; // stone drawn past the room's edge, in hexes
 interface Vis { x: number; y: number; vx: number; vy: number; alpha: number; open: number; bump: number; bdir: number; glide?: Glide }
 /** A slide over ice, drawn hex by hex: it eases off, gathers speed, and runs out at the end. */
 interface Glide { t0: number; pts: [number, number][]; dur: number }
+/** Water being frozen: the ice runs out from (ox, oy), in hex widths, from `at` on. Until it gets there, water is drawn. */
+interface Freeze { at: number; ox: number; oy: number; seed: number; devours: boolean; own: boolean; begun?: boolean }
+/** How long after the step a thing is drawn where it moved to. */
+const arrival = (p?: [number, number][]) => (!p ? 0 : p.length > 2 ? 0.16 + 0.1 * (p.length - 1) : 0.13);
+/** How long the ice takes to run out to the far side of the next hexes, and how far that is. */
+const FROST = 0.55, FROST_R = 1.7;
 /** mote: a speck of the room's own dust, which takes the colour of any beam it drifts into (tint 0..1, of rgb). */
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; glow: boolean; grav?: number; mote?: boolean; tint?: number; rgb?: RGB }
 interface Halo { x: number; y: number; fx: number; fy: number; at: number; id: number; a: number }
@@ -284,6 +290,11 @@ export class RoomView {
   inlays: { q: Clause; x: number; y: number }[] = [];
   /** One-off things just done, for their animation: a cat's pounce, a crocodile's snap, sand running to glass. */
   private acts = new Map<number, { act: string; at: number }>();
+  private freezing = new Map<number, Freeze>();
+  /** Things that came to an end where they moved to: each is seen until it is there (an ice block, until the ice runs). */
+  private sinking = new Map<number, number>();
+  /** Things that drop into open water, as they get there: rings and drops. */
+  private splashes: { x: number; y: number; at: number; done?: boolean; end?: string; dry?: boolean }[] = [];
   /** Water that was ice a moment ago, and the turn it melted: the river does not hold it to its law until next turn. */
   private melted = new Map<number, { turn: number; at: number }>();
   /** How each crocodile lay last turn, to see it go under. */
@@ -501,6 +512,7 @@ export class RoomView {
       const v = this.vis.get(id); if (!v) continue;
       if (pts.length > 2) { v.glide = { t0: now, pts, dur: 0.16 + 0.1 * (pts.length - 1) }; } else v.glide = undefined;
     }
+    this.freeze(ev, steps, now);
     for (const e of ev) {
       if (e.t === "move") {
         if (e.warp) {
@@ -521,6 +533,8 @@ export class RoomView {
         } else if (e.from === "coal" && e.to === "coal") {
           this.acts.set(e.id, { act: "relight", at: now });
           this.burst(e.x, e.y, 22, "rgba(255,190,90,0.9)", 1.2, { glow: true, up: 0.9, life: 0.8, size: 0.03 });
+        } else if (e.to === "floe") {
+          // its frost flies when the ice gets there (frost(), below)
         } else if (e.to === "glass") {
           this.acts.set(e.id, { act: "glaze", at: now });
           this.burst(e.x, e.y, 16, "rgba(255,160,70,0.85)", 0.7, { glow: true, up: 0.6, life: 0.9, size: 0.03 });
@@ -535,7 +549,12 @@ export class RoomView {
         if (by?.kind === "cat" && e.cause === "deadly") { this.acts.set(by.id, { act: "pounce", at: now }); this.burst(e.x, e.y, 10, "rgba(214,190,140,0.5)", 0.8, { life: 0.6, size: 0.04 }); }
         if (by?.kind === "croc" && e.cause === "devour" && (by.bask ?? 0) >= 3) { this.acts.set(by.id, { act: "snap", at: now }); this.burst(e.x, e.y, 12, "rgba(220,245,255,0.8)", 1.4, { grav: 4, up: 1.2, size: 0.028, life: 0.7 }); }
         const col = { devour: "rgba(150,215,255,0.9)", quench: "rgba(220,235,240,0.8)", freeze: "rgba(200,240,255,0.9)", peel: "rgba(230,205,150,0.9)", burn: "rgba(255,170,70,0.9)", deadly: "rgba(255,90,60,0.9)" }[e.cause];
-        this.burst(e.x, e.y, 24, col, 1.8, { glow: true, grav: 4, up: 1, size: 0.055 });
+        // its end is seen when it gets there; an ice block that froze the water has its splash and its frost already
+        // (and so is the end of the water it fills)
+        const at = now + Math.max(0, ...ev.map((q) => (q.t === "move" && q.tx === e.x && q.ty === e.y && ev.some((o) => o.t === "die" && o.id === q.id) ? arrival(steps.get(q.id)) : 0))), wet = this.s.ents.some((o) => o.x === e.x && o.y === e.y && (o.kind === "water" || o.kind === "floe"));
+        if (this.freezing.has(this.s.ents.find((o) => !o.dead && o.kind === "floe" && o.x === e.x && o.y === e.y)?.id ?? -1) && e.cause === "freeze") continue;
+        this.sinking.set(e.id, at);
+        if (!this.splashes.some((q) => q.end && q.at === at && q.x === e.x && q.y === e.y)) this.splashes.push({ x: e.x, y: e.y, at, end: col, dry: !wet });
       } else if (e.t === "smash") {
         // the bars burst outward: iron, sparks and old dust
         this.burst(e.x, e.y, 26, "rgba(60,50,44,0.95)", 2.6, { grav: 6, up: 1.4, size: 0.05, life: 0.9 });
@@ -545,6 +564,63 @@ export class RoomView {
       } else if (e.t === "win") {
         this.winAt = now; this.winX = e.x; this.winY = e.y;
         this.burst(e.x, e.y, 80, "rgba(255,222,140,0.95)", 3, { glow: true, life: 1.4, size: 0.05 });
+      }
+    }
+  }
+
+  /** Water that froze this turn. The rule freezes it at once; it is drawn in the order it came about: the cold thing gets
+   *  to where it stops, in open water if it was open, and only then does the ice run out from it. */
+  private freeze(ev: Event[], steps: Map<number, [number, number][]>, now: number) {
+    // he has walked on: what was still freezing hurries up
+    for (const f of this.freezing.values()) f.at = Math.min(f.at, now - FROST * 0.7);
+    const s = this.s, devours = s.ents.some((o) => o.kind === "water" && has(o, Q.DEVOURS));
+    const fresh = ev.flatMap((e) => (e.t === "change" && e.from === "water" && e.to === "floe" ? [e] : []));
+    const there = (id: number) => arrival(steps.get(id));
+    for (const e of fresh) {
+      const block = ev.find((q) => q.t === "die" && q.cause === "freeze" && q.x === e.x && q.y === e.y);
+      const from = block ? s.ents.find((o) => o.id === (block as { id: number }).id)
+        : s.ents.filter((o) => !o.dead && has(o, Q.COLD) && hexDist(o.x, o.y, e.x, e.y) <= 1)
+          .sort((a, b) => Number(steps.has(b.id)) - Number(steps.has(a.id)) || hexDist(a.x, a.y, e.x, e.y) - hexDist(b.x, b.y, e.x, e.y))[0];
+      const at = from ?? e, wet = !!from && ev.some((q) => q.t === "move" && q.id === from.id) && fresh.some((q) => q.x === at.x && q.y === at.y), arrive = now + (from ? there(from.id) : 0);
+      if (wet && !this.splashes.some((q) => q.x === at.x && q.y === at.y && q.at === arrive)) this.splashes.push({ x: at.x, y: at.y, at: arrive });
+      if (block && from) this.sinking.set(from.id, arrive + 0.3);
+      this.freezing.set(e.id, { at: arrive + (wet ? 0.2 : 0), ox: hexX(at.x, at.y), oy: hexY(at.y), seed: at.x * 7 + at.y * 13, devours, own: at.x === e.x && at.y === e.y });
+    }
+  }
+  /** A floe still freezing: the water it was, and over it the ice as far as it has run, with a bright ragged edge. */
+  private frost(c: C, e: Ent, x: number, y: number, L: Look, now: number): boolean {
+    const f = this.freezing.get(e.id); if (!f) return false;
+    const T = this.T, k = (now - f.at) / FROST;
+    if (k >= 1 || e.dead || e.kind !== "floe") { this.freezing.delete(e.id); return false; }
+    if (k <= 0) return true;
+    const cx = this.ox + (f.ox + 0.5) * T, cy = this.oy + (f.oy + HEX_H / 2) * T, r = T * FROST_R * (1 - Math.pow(1 - k, 1.7));
+    if (!f.begun && r > Math.hypot(x - cx, y - cy) - T * 0.3) { f.begun = true; this.burst(e.x, e.y, 9, "rgba(235,248,255,0.8)", 0.6, { up: 0.5, life: 0.5, size: 0.028 }); }
+    const edge = () => { c.beginPath(); for (let i = 0; i < 48; i++) { const a = (i / 48) * TAU, n = Math.sin(i * 12.9898 + f.seed) * 43758.5453, q = r * (i % 2 ? 0.86 : 0.97 + 0.1 * (n - Math.floor(n))); c.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q); } c.closePath(); };
+    c.save(); c.beginPath(); hexPath(c, x, y, T); c.clip();
+    c.save(); edge(); c.clip(); drawEnt(c, e, x, y, T, L); c.restore();
+    c.lineJoin = "round"; edge(); c.strokeStyle = `rgba(150,215,240,${0.55 * (1 - k)})`; c.lineWidth = T * 0.09; c.stroke();
+    c.strokeStyle = `rgba(255,255,255,${0.95 * (1 - k * k)})`; c.lineWidth = Math.max(1, T * 0.028); c.stroke();
+    c.restore();
+    return true;
+  }
+  /** Rings and drops where something has just gone into open water. */
+  private drawSplashes(c: C, now: number) {
+    const T = this.T; this.splashes = this.splashes.filter((q) => now - q.at < 0.7);
+    for (const q of this.splashes) {
+      const t = now - q.at; if (t < 0) continue;
+      if (!q.done) {
+        q.done = true;
+        if (q.end) this.burst(q.x, q.y, 24, q.end, 1.8, { glow: true, grav: 4, up: 1, size: 0.055 });
+        else {
+        this.burst(q.x, q.y, 20, "rgba(205,238,250,0.95)", 1.3, { grav: 6, up: 1.7, life: 0.5, size: 0.036 });
+        this.burst(q.x, q.y, 8, "rgba(245,252,255,0.9)", 0.8, { grav: 5, up: 2.1, life: 0.55, size: 0.024 });
+        }
+      }
+      if (q.dry) continue;
+      const x = this.cx(q.x, q.y), y = this.cy(q.y) + T * 0.16;
+      for (let j = 0; j < 3; j++) {
+        const p = (t - j * 0.09) / 0.5; if (p <= 0 || p >= 1) continue;
+        c.strokeStyle = `rgba(230,248,255,${0.85 * (1 - p)})`; c.lineWidth = Math.max(1, T * 0.035 * (1 - p * 0.6)); c.beginPath(); c.ellipse(x, y, T * (0.34 + p * 0.55), T * (0.15 + p * 0.3), 0, 0, TAU); c.stroke();
       }
     }
   }
@@ -650,7 +726,7 @@ export class RoomView {
       }
       if (Math.abs(tx - v.x) < 0.003 && Math.abs(v.vx) < 0.05) { v.x = tx; v.vx = 0; }
       if (Math.abs(ty - v.y) < 0.003 && Math.abs(v.vy) < 0.05) { v.y = ty; v.vy = 0; }
-      v.alpha += ((e.dead ? 0 : 1) - v.alpha) * Math.min(1, dt * 9);
+      v.alpha += ((e.dead && !v.glide && !(now < (this.sinking.get(e.id) ?? 0)) ? 0 : 1) - v.alpha) * Math.min(1, dt * 9);
       v.open += ((isOpen(e) ? 1 : 0) - v.open) * Math.min(1, dt * 8);
       v.bump = Math.max(0, v.bump - dt * 7);
     }
@@ -665,9 +741,13 @@ export class RoomView {
     const b = this.buf.getContext("2d")!;
     b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = "source-over"; b.clearRect(0, 0, st.width, st.height); b.drawImage(st, 0, 0);
     b.setTransform(1, 0, 0, 1, pad - ox, pad - oy);
+    // (water just filled in is out of the law's reach, but looks as it did until it is gone)
+    const deadly = s.ents.some((o) => !o.dead && o.kind === "water" && has(o, Q.DEVOURS));
     for (const e of s.ents) if (e.kind === "water" || e.kind === "floe") {
       const [x, y, v] = pos(e); if (v.alpha < 0.02) continue;
-      b.globalAlpha = v.alpha; if (e.kind === "water") { const L: Look = { t: now, alpha: v.alpha, croc: s.ents.some((o) => !o.dead && o.kind === "croc" && o.x === e.x && o.y === e.y), ...this.ambient.look(s, e, now) }; water(b, e, x, y, T, L); ownEyes(b, e, x, y, T, L); } else drawWater(b, x, y, T, now, e.id); b.globalAlpha = 1;
+      const icing = e.kind === "floe" && this.freezing.get(e.id);
+      if (icing && now - icing.at < FROST) { b.globalAlpha = v.alpha; water(b, icing.devours ? { ...e, kind: "water", props: e.props | Q.DEVOURS } : { ...e, kind: "water" }, x, y, T, { t: now, alpha: v.alpha }); b.globalAlpha = 1; continue; }
+      b.globalAlpha = v.alpha; if (e.kind === "water") { const L: Look = { t: now, alpha: v.alpha, croc: s.ents.some((o) => !o.dead && o.kind === "croc" && o.x === e.x && o.y === e.y), ...this.ambient.look(s, e, now) }; water(b, e.dead && deadly ? { ...e, props: e.props | Q.DEVOURS } : e, x, y, T, L); ownEyes(b, e, x, y, T, L); } else drawWater(b, x, y, T, now, e.id); b.globalAlpha = 1;
     }
     b.setTransform(1, 0, 0, 1, 0, 0);
     this.lightMap(now, win);
@@ -728,11 +808,13 @@ export class RoomView {
     };
     // standing in harmless water: whatever stands there is drawn sunk to the shins, the lit pool laid back over its
     // feet, with rings going out from it; how deep follows where it is drawn, so it wades in and out step by step
-    const pools = s.ents.filter((o) => !o.dead && o.kind === "water" && !has(o, Q.DEVOURS));
+    const icy = (o: Ent) => { const f = o.kind === "floe" ? this.freezing.get(o.id) : undefined; return f?.own ? Math.max(0, Math.min(1, 1 - (now - f.at) / (FROST * 0.4))) : 0; };
+    // (and in water that is only now freezing about it, until the ice bears it up)
+    const pools = s.ents.filter((o) => !o.dead && ((o.kind === "water" && !has(o, Q.DEVOURS)) || icy(o) > 0));
     const wade = (e: Ent, x: number, y: number, a: number) => {
       if (!pools.length || e.kind === "steam") return false;
       let best: Ent | null = null, w = 0;
-      for (const o of pools) { const d = Math.hypot(this.cx(o.x, o.y) - x, this.cy(o.y) - y) / T, k = Math.max(0, Math.min(1, (0.72 - d) / 0.32)); if (k > w) { w = k; best = o; } }
+      for (const o of pools) { const d = Math.hypot(this.cx(o.x, o.y) - x, this.cy(o.y) - y) / T, k = Math.max(0, Math.min(1, (0.72 - d) / 0.32)) * (o.kind === "floe" ? icy(o) : 1); if (k > w) { w = k; best = o; } }
       if (!best || w < 0.02) return false;
       const hx = this.cx(best.x, best.y), hy = this.cy(best.y), line = y + T * (0.2 - 0.13 * w);
       // the figure is drawn on its own, the lit pool laid over it below the waterline (only where the figure is), then put down
@@ -788,12 +870,13 @@ export class RoomView {
       c.stroke(); c.restore();
       return true;
     };
-    const put = (e: Ent) => { const [x, y, v] = pos(e); if (e.sealed && !this.isLaw(e)) { drawEnt(c, e, x, y, T, { ...look(e, v), t: 0 }); return; } if (v.alpha > 0.02) { if (isFlat(e) || e.kind === "croc" || !(ride(e, x, y, v.alpha) || wade(e, x, y, v.alpha))) drawEnt(c, e, x, y, T, look(e, v)); this.streaks(c, e, x, y, v, now); } };
+    const put = (e: Ent) => { const [x, y, v] = pos(e); if (e.kind === "floe" && this.frost(c, e, x, y, look(e, v), now)) return; if (e.sealed && !this.isLaw(e)) { drawEnt(c, e, x, y, T, { ...look(e, v), t: 0 }); return; } if (v.alpha > 0.02) { if (isFlat(e) || e.kind === "croc" || !(ride(e, x, y, v.alpha) || wade(e, x, y, v.alpha))) drawEnt(c, e, x, y, T, look(e, v)); this.streaks(c, e, x, y, v, now); } };
     // the Apex breaking free: once it rises, the flower and whoever stands on it are drawn last, lifted
     const L = this.launch(now), rider = (e: Ent) => L.rising && (e.kind === "apex" || art.apex.has(e.x + "," + e.y));
     // (a door or gate last: shut, it lies over whatever shares its hex)
     const across = (e: Ent) => e.kind === "door" || e.kind === "gate";
     for (const over of [false, true]) for (const e of s.ents) if (across(e) === over && (isFlat(e) || e.kind === "croc") && e.kind !== "water" && e.kind !== "steam" && !rider(e)) put(e);
+    this.drawSplashes(c, now);
     // a low creature inside a grating is drawn before the bars, so it shows between them, not on top of them
     const caged = (e: Ent) => !e.dead && !isFlat(e) && e.kind !== "croc" && e.kind !== "cat" && e.kind !== "steam" && !isTall(e) && tileAt(s, e.x, e.y) === GRILLE;
     for (const e of s.ents) if (caged(e) && !rider(e)) put(e);

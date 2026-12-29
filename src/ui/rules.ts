@@ -34,7 +34,23 @@ const HEAD = {
   sentences: tk("One sentence for each verb"),
   clashes: tk("When sentences clash"),
   effects: tk("What I have seen happen"),
+  word: tk("The word, or the thing itself"),
 };
+
+/** A word names every one of its kind, a thing in the beam only itself, and tablets need no word at all: three rows set
+ *  side by side, the last two taken from what he saw happen, and his remark on them in pen. */
+// i18n-all: VYSE's notebook: the word ROCK in a beam (all rocks) set against a rock standing in the beam (that one). ROCK and PUSH stay in capitals
+const WORD_NOTE = tk("The word ROCK in the light means every rock in the room. Say PUSH of it and I may push them all."), WORD_PEN = tk("The word speaks for all its kind. The thing speaks only for itself.");
+const fxRow = (id: string, icons: string[]): RuleRow => ({ ...EFFECTS.flat().find((r) => r.id === id)!, icons });
+const WORD_OR_THING: RuleRow[] = [
+  { id: "e:word", icons: ["T:ROCK", "C:red", "T:PUSH"], note: WORD_NOTE, rooms: SENTENCES[0][0].rooms },
+  fxRow("e:1", ["rock", "C:red", "T:PUSH"]),
+  fxRow("e:5", ["T:ROCK", "pinned:ROCK"]),
+];
+const inWord = (slot: RuleRow[]) => WORD_OR_THING.some((r) => r.id === slot[0].id);
+/** Has he seen a thing named by standing in the beam; has he pushed a tablet? (the Items pages remark on it) */
+export const knowsThing = () => seen(WORD_OR_THING[1]);
+export const knowsTablet = () => seen(WORD_OR_THING[2]);
 
 /** ?rules=all shows every row filled in: for screenshots and checks. */
 const showAll = () => devNotebook() || (typeof location !== "undefined" && isDevBuild() && new URLSearchParams(location.search).get("rules") === "all");
@@ -59,14 +75,16 @@ type Block =
   | { k: "head"; text: string }
   | { k: "para"; text: string }
   | { k: "row"; slot: RuleRow[]; style: "colour" | "sentence" | "clash" | "effect" }
+  | { k: "pen"; text: string; after: RuleRow[] }
   | { k: "stack" }
   | { k: "step" };
 const SECTIONS: Block[][] = [
   [{ k: "head", text: HEAD.colours }, { k: "para", text: HOW_A_BEAM_READS }, ...COLOURS.map((r) => ({ k: "row", slot: [r], style: "colour" }) as Block)],
+  [{ k: "head", text: HEAD.word }, ...WORD_OR_THING.map((r) => ({ k: "row", slot: [r], style: "sentence" }) as Block), { k: "pen", text: WORD_PEN, after: WORD_OR_THING }],
   [{ k: "head", text: HEAD.order }, { k: "para", text: ORDER_HEAD }, { k: "stack" }, { k: "row", slot: [BECOMES_NOTE], style: "colour" }, { k: "head", text: HEAD.step }, { k: "step" }],
   [{ k: "head", text: HEAD.sentences }, ...SENTENCES.map((slot) => ({ k: "row", slot, style: "sentence" }) as Block)],
   [{ k: "head", text: HEAD.clashes }, ...CLASHES.map((slot) => ({ k: "row", slot, style: "clash" }) as Block)],
-  [{ k: "head", text: HEAD.effects }, ...EFFECTS.map((slot) => ({ k: "row", slot, style: "effect" }) as Block)],
+  [{ k: "head", text: HEAD.effects }, ...EFFECTS.filter((slot) => !inWord(slot)).map((slot) => ({ k: "row", slot, style: "effect" }) as Block)],
 ];
 
 // ---------------------------------------------------------------- measuring (in book units, at u = 1)
@@ -92,7 +110,7 @@ function rowHeight(c: C, u: number, r: RuleRow, style: string): number {
     const lead = r.color || r.title ? c.measureText(verbLead(r)).width + u * 7 : 0;
     return (Math.max(ICON, noteLines(c, u, t(r.note), w * u, lead).length * LINE) + 8) * u;
   }
-  const say = style === "sentence" ? LINE : 0;
+  const say = style === "sentence" && r.say ? LINE : 0;
   // effects sit a little closer, so their pages have room for the heading carried over
   return (Math.max(ICON + 4, say + noteLines(c, u, t(r.note), w * u).length * LINE) + (style === "effect" ? 4 : 10)) * u;
 }
@@ -108,6 +126,7 @@ function stepHeight(c: C, u: number) {
 function blockHeight(c: C, u: number, b: Block): number {
   if (b.k === "head") return 30 * u;
   if (b.k === "para") return (noteLines(c, u, t(b.text), PAGE[0].w * u).length * LINE + 8) * u;
+  if (b.k === "pen") return (penLines(c, u, t(b.text), (PAGE[0].w - PEN_IN * 2) * u).length * PEN_LINE + 12) * u;
   if (b.k === "stack") return stackHeight(c, u);
   if (b.k === "step") return stepHeight(c, u);
   return rowHeight(c, u, chosen(b.slot)!, b.style);
@@ -115,7 +134,7 @@ function blockHeight(c: C, u: number, b: Block): number {
 
 /** The blocks of a section that have something to show; none, if only headings would be left. */
 function open(sec: Block[]): Block[] {
-  const lit = (b: Block) => b.k === "row" ? !!chosen(b.slot) : b.k === "stack" ? pile().length > 0 : b.k === "step";
+  const lit = (b: Block) => b.k === "row" ? !!chosen(b.slot) : b.k === "stack" ? pile().length > 0 : b.k === "pen" ? b.after.every(seen) : b.k === "step";
   const out: Block[] = [];
   let lead: Block[] = [];
   for (const b of sec) {
@@ -124,6 +143,18 @@ function open(sec: Block[]): Block[] {
     else if (lit(b)) { out.push(...lead, b); lead = []; }
   }
   return out;
+}
+
+/** A remark added in pen, a little askew, under what it speaks of. */
+const PEN = "#7a2c1c", PEN_SIZE = 18, PEN_LINE = 20, PEN_IN = 24;
+export function penLines(c: C, u: number, text: string, w: number) { font(c, u, PEN_SIZE); return wrapLines(c, text, w); }
+export function drawPen(c: C, u: number, lines: string[], x: number, y: number, align: CanvasTextAlign = "left") {
+  c.save(); c.translate(x, y); c.rotate(-0.018); font(c, u, PEN_SIZE); c.fillStyle = PEN; c.textAlign = align; c.textBaseline = "alphabetic";
+  let w = 0; lines.forEach((l, i) => { c.fillText(l, 0, (i + 1) * PEN_LINE * u - 4 * u); w = Math.max(w, i === lines.length - 1 ? c.measureText(l).width : 0); });
+  // the last line underscored, in two strokes of the nib
+  const l = align === "center" ? -w / 2 : 0, b = lines.length * PEN_LINE * u + 2 * u;
+  c.strokeStyle = PEN; c.lineCap = "round"; c.lineWidth = 1.1 * u; c.beginPath(); c.moveTo(l, b); c.quadraticCurveTo(l + w * 0.5, b - 2.5 * u, l + w, b + 0.5 * u); c.stroke();
+  c.restore();
 }
 
 /** How many times lettering has finished loading: what was measured before that, in a stand-in face, is measured again. */
@@ -201,6 +232,7 @@ function iconEnt(tok: string): Ent | null {
     const [col, how] = c.split("-");
     return e("crystal", { color: col as Color, socket: how === "socket", awake: how === "speaking" ? (col as Color) : undefined });
   }
+  if (tok.startsWith("pinned:")) return e("tablet", { word: tok.slice(7), socket: true });
   const [k, v] = tok.split("-");
   switch (tok) {
     case "stair-open": return e("stair", { props: Q.OPEN });
@@ -335,6 +367,7 @@ function drawSpread(c: C, spread: number, now: number): string[] {
         c.fillText(upper(t(b.text)), px, yy + u * 12);
         c.strokeStyle = "rgba(184,69,47,0.55)"; c.lineWidth = u * 1.2; c.beginPath(); c.moveTo(px, yy + u * 22); c.lineTo(px + pw * u, yy + u * 22); c.stroke();
       } else if (b.k === "para") writeLines(c, u, noteLines(c, u, t(b.text), pw * u), px, yy);
+      else if (b.k === "pen") drawPen(c, u, penLines(c, u, t(b.text), (pw - PEN_IN * 2) * u), px + PEN_IN * u, yy + 2 * u);
       else if (b.k === "stack") drawStack(c, u, px, pw, yy, now, fresh);
       else if (b.k === "step") drawStep(c, u, px, pw, yy);
       else {

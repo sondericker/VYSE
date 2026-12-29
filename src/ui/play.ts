@@ -257,15 +257,16 @@ export class PlayScene implements Scene {
     if (input !== "wait") this.view.strain(input);
     if (quiet) return;
     this.eggs.acted(input, ev, true, this.held, app.now);
-    let pushed = false, stepped = "", died = "", melted = false;
+    let pushed = false, stepped = "", died = "", melted = false, froze = false;
     for (const e of ev) {
       if (e.t === "move") { if (e.pushed) pushed = true; else stepped = this.s.ents.find((q) => q.id === e.id)?.kind ?? ""; }
       else if (e.t === "die") died = e.cause;
-      else if (e.t === "change") melted = true;
+      else if (e.t === "change") { if (e.to === "floe") froze = true; else melted = true; }
     }
     if (ev.some((e) => e.t === "smash")) audio.sfx("smash");
     if (died) audio.sfx(died === "devour" ? "sink" : "die");
     if (melted) audio.sfx("melt");
+    if (froze) audio.sfx("freeze");
     if (pushed) audio.sfx("push");
     else if (stepped) {
       const me = this.s.ents.find((q) => !q.dead && q.kind === "vyse" && ev.some((e) => e.t === "move" && e.id === q.id));
