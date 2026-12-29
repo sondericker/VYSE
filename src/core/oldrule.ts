@@ -45,8 +45,11 @@ export function fromShut(d: LevelDef): LevelDef {
   if (d.carved) out.carved = d.carved.map(barNow);
   return out;
 }
+/** GIVES and TAKES are no longer words (29 December 2026): what was carved with them is left out. */
+export const lostWord = (t: string) => / (GIVES|TAKES) /.test(t);
 /** A room of unknown age, by the words it uses. */
-export function roomNow(d: LevelDef): LevelDef {
+export function roomNow(d0: LevelDef): LevelDef {
+  const d = d0.carved?.some(lostWord) ? { ...d0, carved: d0.carved.filter((t) => !lostWord(t)) } : d0;
   const e = speaksUp(d) ? fromUp(d) : d;
   return e !== d || speaksShut(d) ? fromShut(e) : d;
 }

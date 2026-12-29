@@ -31,7 +31,7 @@ import type { PopulateSays } from "./populate.worker";
 import type { SolveSays } from "./solve.worker";
 import { PadBtn, PadReader, padName } from "./pad";
 
-import { roomNow } from "../../core/oldrule";
+import { lostWord, roomNow } from "../../core/oldrule";
 import { IDS, renumber } from "../../ids";
 
 /** A room pasted as text carries no date: it is put into the words of now by the words it uses. */
@@ -49,6 +49,8 @@ const loadStore = (): Store => {
     if (!s.open) { for (const v of Object.values(s.drafts)) draftFromUp(v.d); s.open = true; }
     // and from when CLOSED was SHUT
     if (!s.closed) { for (const v of Object.values(s.drafts)) draftFromShut(v.d); s.closed = true; }
+    // GIVES and TAKES are no longer words
+    for (const { d } of Object.values(s.drafts)) { d.carved = d.carved.filter((t) => !lostWord(t)); d.law = d.law.filter((t) => !lostWord(t)); }
     return s;
   } catch { return { drafts: {} }; }
 };

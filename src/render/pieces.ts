@@ -431,12 +431,10 @@ function verbMark(c: C, col: Color, t: number, lw: number) {
   switch (col) {
     case "green": for (let i = 0; i < 6; i++) dot(c, x0 + 0.03 + i * 0.088, 0, lw * 0.85, c.strokeStyle as string); return;
     case "blue": for (let i = 0; i < 5; i++) { const q = x0 + 0.05 + i * 0.095; c.moveTo(q - 0.03, -0.045); c.lineTo(q + 0.02, 0); c.lineTo(q - 0.03, 0.045); } break;
-    case "magenta": for (const s of [-1, 1]) { c.moveTo(x0, s * 0.032); c.lineTo(x1, s * 0.024); } break;
     case "yellow": for (let i = 0; i < 4; i++) { c.moveTo(x0 + i * 0.135, 0); c.lineTo(x0 + i * 0.135 + 0.07, 0); } break;
-    case "cyan": for (let i = 0; i <= 24; i++) { const q = x0 + ((x1 - x0) * i) / 24; c[i ? "lineTo" : "moveTo"](q, Math.sin(i * 0.95 - t * 2) * 0.032); } break;
     case "white": for (let i = 0; i < 4; i++) glint(c, x0 + 0.05 + i * 0.13, 0, 0.055 * (0.6 + 0.4 * Math.sin(t * 3 + i * 2)), 0.9, "120,96,40"); return;
     case "night": for (let i = 0; i < 4; i++) glint(c, x0 + 0.05 + i * 0.13, (i % 2 ? 1 : -1) * 0.02, 0.04 * (0.6 + 0.4 * Math.sin(t * 2 + i * 2.4)), 0.95, "240,204,110"); return;
-    case "clear": return;
+    case "clear": case "magenta": case "cyan": return;   // (the last two are no word)
     default: c.moveTo(x0, 0); c.lineTo(x1, 0);
   }
   c.stroke();
@@ -477,7 +475,7 @@ export function crystal(c: C, e: Ent, x: number, y: number, T: number, L: Look) 
   c.save(); c.translate(x + T * 0.025 + hx, y + T * 0.07); c.rotate(a); c.scale(T, T); c.fillStyle = "rgba(24,12,0,0.2)"; c.lineJoin = "round"; c.strokeStyle = "rgba(24,12,0,0.16)"; c.lineWidth = 0.08; c.stroke(D(BODY)); c.fill(D(BODY)); c.restore();
   c.save(); c.translate(x + hx, y); c.rotate(a); c.scale(T, T); c.lineJoin = c.lineCap = "round";
   // the point's own socket, shaped as the stones it reads are: square for a sign, a small round cup for the crystals
-  // that read a name there (BECOMES, GIVES, TAKES). The flat end's cup is round, as every name's stone is
+  // that read a name there (BECOMES). The flat end's cup is round, as every name's stone is
   const says = col === "clear" ? own : col, gold = asleep ? metal("#8d8270", "#5a6270", hk) : grad(c, 0, -0.2, 0, 0.2, metal("#ffe292", "#b6c6dc", hk), metal("#c08a3a", "#56647a", hk));
   if (!night && says !== "clear") shape(c, TAKES_SIGN.has(says) ? "M.34 -.185H.5V-.12H.405V.12H.5V.185H.34Z" : "M.5 -.215Q.405 -.11 .405 0Q.405 .11 .5 .215L.44 .235Q.34 .13 .34 0Q.34 -.13 .44 -.235Z", gold, lw * 0.8, hk > 0.5 ? "#06080d" : OUT);
   shape(c, BODY, rgba(mix(base, [0, 0, 0], 0.5), 1), lw, night ? "#1b1030" : OUT);

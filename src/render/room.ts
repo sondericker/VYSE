@@ -65,9 +65,7 @@ export function verbBar(c: C, x: number, y: number, w: number, h: number, color:
   const line = (oy = 0) => { c.beginPath(); c.moveTo(x, y + oy); c.lineTo(x + w, y + oy); c.stroke(); };
   if (color === "green") for (let k = h * 0.4; k < w; k += h * 0.8) { c.beginPath(); c.arc(x + k, y, h * 0.2, 0, TAU); c.fill(); }
   else if (color === "blue") { c.lineWidth *= 0.7; c.beginPath(); for (let k = h * 0.4; k < w; k += h * 0.8) { c.moveTo(x + k - h * 0.2, y - h * 0.35); c.lineTo(x + k + h * 0.15, y); c.lineTo(x + k - h * 0.2, y + h * 0.35); } c.stroke(); }
-  else if (color === "magenta") { c.lineWidth *= 0.6; line(-h * 0.25); line(h * 0.25); }
   else if (color === "yellow") { c.setLineDash([h * 0.7, h * 0.45]); c.lineDashOffset = -t * h; line(); }
-  else if (color === "cyan") { c.lineWidth *= 0.8; c.beginPath(); for (let k = 0; k <= w; k += 2) c[k ? "lineTo" : "moveTo"](x + k, y + Math.sin((k / h) * 3 - t * 4) * h * 0.28); c.stroke(); }
   else if (color === "white") { c.globalAlpha *= 0.75 + 0.25 * Math.sin(t * 9); line(); }
   else line();
   c.restore();
@@ -1442,9 +1440,7 @@ export class RoomView {
     if (!on || q.half === "plain" || q.color === "red" || q.color === "fire" || q.color === "clear") { path(); c.stroke(); if (on) { c.strokeStyle = `rgba(255,255,255,${(q.half === "plain" ? 0.5 : 0.7) * a})`; c.lineWidth = Math.max(1, T * w * 0.3); path(); c.stroke(); } return; }
     if (q.color === "green") along(T * 0.125, (x, y) => { c.beginPath(); c.arc(x, y, T * w * 0.75, 0, TAU); c.fill(); });
     else if (q.color === "blue") { c.lineWidth = T * w * 0.55; const s = q.half === "tip" ? -1 : 1; along(T * 0.166, (x, y, ux, uy) => { const h = T * w * 1.2; c.beginPath(); c.moveTo(x - ux * h * s - uy * h, y - uy * h * s + ux * h); c.lineTo(x + ux * h * 0.6 * s, y + uy * h * 0.6 * s); c.lineTo(x - ux * h * s + uy * h, y - uy * h * s - ux * h); c.stroke(); }); }
-    else if (q.color === "magenta") { c.lineWidth = T * w * 1.7; path(); c.stroke(); c.globalCompositeOperation = "source-over"; c.strokeStyle = "rgba(40,6,34,0.85)"; c.lineWidth = T * w * 0.75; path(); c.stroke(); c.globalCompositeOperation = "lighter"; }
     else if (q.color === "yellow") { c.setLineDash([T * 0.166, T * 0.0835]); path(); c.stroke(); c.setLineDash([]); }
-    else if (q.color === "cyan") { c.lineWidth = T * w * 0.7; for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; c.beginPath(); for (let k = 0; k <= 10; k++) { const d = (k / 10) * L, o = Math.sin((k / 10) * TAU) * T * w * 0.9; c[k ? "lineTo" : "moveTo"](ax + ux * d - uy * o, ay + uy * d + ux * o); } c.stroke(); } }
     else { c.globalAlpha = 0.7 + 0.3 * Math.sin(now * 11 + q.n * 1.7); path(); c.stroke(); c.globalAlpha = 1; }
   }
 

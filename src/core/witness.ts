@@ -259,8 +259,6 @@ function detect(before: State, after: State, ev: Event[], input: Input): Set<str
         if (cl.some((c) => c.verb === "red" && c.carved && refHits(e, c.a) && c.q === q)) f.add("grammar.isnot.carved");
         if (e.echo && e.echo[Math.log2(q)] > 0) f.add("grammar.isnot.echo");
       }
-      // GIVES (or TAKES) handed back what was taken: has it and is marked taken, with no MUST on it
-      if (e.props & q && !cl.some((c) => c.verb === "white" && refHits(e, c.a) && c.q === q)) f.add("grammar.givesBack");
     }
     // ECHO: a quality held only by the echo
     if (e.echo) for (let b = 0; b < e.echo.length; b++) if (e.echo[b] > 0 && e.echo[b] < 3 && has(e, 1 << b)) f.add("grammar.echo");
@@ -277,10 +275,6 @@ function detect(before: State, after: State, ev: Event[], input: Input): Set<str
     // doors and gates, decided after everything
     if (e.kind === "door" && has(e, Q.CLOSED)) f.add(e.closed ? "grammar.shut" : "grammar.held");
     if (e.kind === "gate") { const b = byId(before, e.id); if (b && b.closed !== e.closed) f.add("grammar.plates"); }
-  }
-  for (const m of after.sentences) if (m.formed) {
-    if (m.color === "magenta") f.add("grammar.gives");
-    if (m.color === "cyan") f.add("grammar.takes");
   }
   if (after.shadeQ) f.add("grammar.shadow");
   if (after.paradox) f.add("grammar.paradox");

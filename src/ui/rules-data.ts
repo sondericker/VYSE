@@ -5,28 +5,26 @@ import type { Color } from "../core/words";
 export interface RuleRow { id: string; icons: string[]; note: string; rooms: string[]; color?: Color; title?: string; say?: [string, string, string] }
 // i18n-all: VYSE's notebook, the Rules pages (1837; dry, plain): what each colour of light does, the order things are settled in, and what he saw happen. Words in capitals are the game's own words and stay in capitals
 export const COLOURS: RuleRow[] = [
-  { id: "beam.red", icons: ["C:red"], color: "red", note: tk("Gives the thing the sign while the light holds. Cut the beam and it is gone again. My first and plainest colour."), rooms: ["1-2","1-n1","1-3","1-4","1-5","1-n2","1-6","1-7","1-8","2-n1","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-5","3-n1","3-7","3-9","4-1","4-2","4-3","4-4","4-6","4-n1","4-7","4-8","4-9","5-1","5-3","5-4","5-7","5-8","5-9","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-n2","8-5","8-6","8-7","9-1","9-3","9-6","F-1"] },
+  { id: "beam.red", icons: ["C:red"], color: "red", note: tk("Gives the thing the sign while the light holds. Cut the beam and it is gone again. My first and plainest colour."), rooms: ["1-2","1-n1","1-3","1-4","1-5","1-n2","1-6","1-7","1-8","2-n1","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-5","3-n1","3-7","3-9","4-1","4-4","4-2","4-7","4-6","4-n1","4-3","4-8","4-9","5-1","5-4","5-7","5-3","5-8","5-9","6-n4","6-6","6-1","6-4","6-2","6-n6","6-n3","6-5","6-n5","6-n1","6-7","7-1","7-2","7-n10","7-4","7-n1","7-3","7-n2","7-5","7-n5","7-n4","7-6","8-1","8-2","8-5","8-3","8-n2","8-6","8-7","9-1","9-3","9-6","F-1"] },
   { id: "beam.green", icons: ["C:green"], color: "green", note: tk("Takes the sign away while the light holds: even a sign cut in stone, even what the thing is by nature. Green beats red."), rooms: ["3-4","3-5","3-6","3-8","4-6","5-2","5-7","6-n3","6-n4","6-6","7-1","7-3","7-n10","7-n2","7-n4","7-6","F-1"] },
   { id: "beam.yellow", icons: ["C:yellow"], color: "yellow", note: tk("Red and green at once: IS on one step, IS NOT the next, on and off like a clock."), rooms: ["7-3","7-5","7-n10","7-n4"] },
-  { id: "beam.blue", icons: ["C:blue"], color: "blue", note: tk("At the end of the step the thing turns into the other thing, and stays so after the light has gone. Not a sign but a change for good."), rooms: ["5-5","5-8","5-10","6-3","6-6"] },
-  { id: "beam.magenta", icons: ["C:magenta"], color: "magenta", note: tk("One thing hands what it is to another: VYSE GIVES ICE, and the ice obeys me."), rooms: ["6-1","6-2","6-3","6-7"] },
-  { id: "beam.cyan", icons: ["C:cyan"], color: "cyan", note: tk("The reverse of GIVES: one thing strips another and keeps what it took."), rooms: ["8-2","8-3","8-4","8-6","8-7"] },
+  { id: "beam.blue", icons: ["C:blue"], color: "blue", note: tk("At the end of the step the thing turns into the other thing, and stays so after the light has gone. Not a sign but a change for good."), rooms: ["5-8","5-5","5-10","6-6"] },
   { id: "beam.white", icons: ["C:white"], color: "white", note: tk("The ship's command. It beats every other word, green included. Left standing in a floor's map room, it holds in every room of that floor."), rooms: ["9-1","9-4","9-5","F-1"] },
   { id: "beam.night", icons: ["C:night"], title: tk("Darkness"), note: tk("A night crystal throws a beam of dark. Any sentence it crosses is cut where they meet."), rooms: ["7-1","7-2","7-3","7-4","7-5","7-n2","7-6"] },
   { id: "beam.sleeping", icons: ["C:sleeping"], title: tk("Asleep"), note: tk("A sleeping crystal says nothing until plain light falls on it: a torch, a lit brazier, the sun boat."), rooms: ["5-1","5-2","5-3","5-4","5-7","5-8","5-10","6-n3","7-n1","F-1"] },
-  { id: "beam.clear", icons: ["C:clear"], title: tk("Clear crystal"), note: tk("A clear crystal speaks in whatever colour of plain light wakes it. Coloured glass and prisms decide the verb."), rooms: ["6-1","6-2","6-3","6-4","6-n4","6-6","6-7","F-1"] },
+  { id: "beam.clear", icons: ["C:clear"], title: tk("Clear crystal"), note: tk("A clear crystal speaks in whatever colour of plain light wakes it. Coloured glass and prisms decide the verb."), rooms: ["6-n4","6-6","6-1","6-4","6-2","6-n6","6-7","F-1"] },
+  { id: "beam.magenta", icons: ["C:magenta"], title: tk("Struck dumb"), note: tk("Red and blue together strike a crystal dumb: it says nothing at all until one of the two is shaded."), rooms: ["6-1","6-2","6-7"] },
 ];
 export const HOW_A_BEAM_READS = tk("A crystal's beam runs out both ways. One way it finds who the sentence is about, the first tablet or thing it reaches; the other way it finds the word said of them. The colour is the verb. Step into the beam and the sentence is about you.");
 export const ORDER_HEAD = tk("When two beams disagree, the one read later wins. Read from the bottom up:");
 export const STACK: RuleRow[] = [
-  { id: "order.0", icons: [], title: tk("What it is by nature"), note: tk("A rock is tall and solid, a plate lies flat, a stair is open."), rooms: ["1-1","1-2","1-3","1-4","1-5","1-6","1-7","1-n3","1-8","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6","F-1"] },
-  { id: "order.1", icons: [], color: "red", title: tk("IS, and carvings"), note: tk("Red light and carved sentences add signs (and PULSES, on its IS steps)."), rooms: ["1-1","1-2","1-3","1-4","1-5","1-6","1-7","1-n3","1-8","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6","F-1"] },
+  { id: "order.0", icons: [], title: tk("What it is by nature"), note: tk("A rock is tall and solid, a plate lies flat, a stair is open."), rooms: ["1-1","1-2","1-3","1-4","1-5","1-6","1-7","1-n3","1-8","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-4","4-2","4-5","4-7","4-6","4-n1","4-3","4-8","4-9","5-1","5-2","5-4","5-7","5-3","5-8","5-5","5-9","5-n2","5-n1","5-10","6-n4","6-6","6-1","6-4","6-2","6-n2","6-n6","6-n3","6-5","6-n5","6-n1","6-7","7-1","7-2","7-n10","7-4","7-n1","7-3","7-n2","7-5","7-n5","7-n4","7-6","8-1","8-2","8-5","8-3","8-n1","8-n2","8-n4","8-6","8-n5","8-7","9-1","9-2","9-4","9-n1","9-3","9-n4","9-6","9-5","F-1"] },
+  { id: "order.1", icons: [], color: "red", title: tk("IS, and carvings"), note: tk("Red light and carved sentences add signs (and PULSES, on its IS steps)."), rooms: ["1-1","1-2","1-3","1-4","1-5","1-6","1-7","1-n3","1-8","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-4","4-2","4-5","4-7","4-6","4-n1","4-3","4-8","4-9","5-1","5-2","5-4","5-7","5-3","5-8","5-5","5-9","5-n2","5-n1","5-10","6-n4","6-6","6-1","6-4","6-2","6-n2","6-n6","6-n3","6-5","6-n5","6-n1","6-7","7-1","7-2","7-n10","7-4","7-n1","7-3","7-n2","7-5","7-n5","7-n4","7-6","8-1","8-2","8-5","8-3","8-n1","8-n2","8-n4","8-6","8-n5","8-7","9-1","9-2","9-4","9-n1","9-3","9-n4","9-6","9-5","F-1"] },
   { id: "order.2", icons: [], title: tk("ECHO"), note: tk("Keeps what red and white light said for three steps after it goes."), rooms: ["7-2","7-4","7-n1","7-5","7-n4","7-6"] },
   { id: "order.3", icons: [], color: "green", title: tk("IS NOT"), note: tk("Green takes away (and PULSES, on its IS NOT steps)."), rooms: ["3-4","3-5","3-6","3-8","4-6","5-2","5-7","6-n3","6-n4","6-6","7-1","7-3","7-5","7-n10","7-n2","7-n4","7-6","9-1","9-2","9-n1","9-4","9-5","F-1"] },
-  { id: "order.4", icons: [], color: "magenta", title: tk("GIVES and TAKES"), note: tk("Handed over after IS NOT, all at once; passing does not chain."), rooms: ["6-1","6-2","6-3","6-7","8-2","8-3","8-4","8-6","8-7"] },
-  { id: "order.5", icons: [], color: "white", title: tk("MUST"), note: tk("Read last, so it wins over everything below."), rooms: ["9-1","9-3","9-4","9-5","F-1"] },
+  { id: "order.4", icons: [], color: "white", title: tk("MUST"), note: tk("Read last, so it wins over everything below."), rooms: ["9-1","9-3","9-4","9-5","F-1"] },
 ];
-export const BECOMES_NOTE: RuleRow = { id: "order.becomes", icons: [], note: tk("BECOMES is not on the pile: it changes the thing itself, for good."), rooms: ["5-5","5-8","5-10","6-3","6-6"] };
+export const BECOMES_NOTE: RuleRow = { id: "order.becomes", icons: [], note: tk("BECOMES is not on the pile: it changes the thing itself, for good."), rooms: ["5-8","5-5","5-10","6-6"] };
 export const STEP_HEAD = tk("A step goes in this order:");
 /** `met`: the line shows once a finished room speaks of this (a pattern looked for in its sentences and pieces). */
 export const STEP: { say: string; met?: string }[] = [
@@ -49,7 +47,7 @@ export const STEP: { say: string; met?: string }[] = [
 export const SENTENCES: RuleRow[][] = [
   [
     { id: "s:IS", icons: ["T:ROCK","C:red","T:PUSH"], color: "red", say: ["ROCK","IS","PUSH"], note: tk("Walk into any rock and it slides one hex. Without PUSH not one of them will budge."), rooms: ["1-2","1-n1","1-3","1-6","1-8","2-1","2-2","2-3","3-1","3-2","3-3","3-4","3-7","3-9","4-1","4-2","4-4","4-5","4-6","4-n1","4-8","4-9","5-3","5-4","6-n2","5-7","5-8","5-9","6-4","6-n5","6-6","7-1","7-2","9-3"] },
-    { id: "s:IS", icons: ["T:STAIR","C:red","T:OPEN"], color: "red", say: ["STAIR","IS","OPEN"], note: tk("A chained stair opens while the light says so, and is the way out. Cut the beam and the chain is back."), rooms: ["1-n1","1-6","1-7","2-1","4-6","4-7","4-8","5-1","5-3","5-8","6-3","6-n3","6-5","6-n5","6-n1","7-1","7-3","7-n1","7-n10","7-n2","7-n5","7-n4","9-3","9-6","9-n1","9-n4"] },
+    { id: "s:IS", icons: ["T:STAIR","C:red","T:OPEN"], color: "red", say: ["STAIR","IS","OPEN"], note: tk("A chained stair opens while the light says so, and is the way out. Cut the beam and the chain is back."), rooms: ["1-n1","1-6","1-7","2-1","4-7","4-6","4-8","5-1","5-3","5-8","6-n3","6-5","6-n5","6-n1","7-1","7-n10","7-n1","7-3","7-n2","7-n5","7-n4","9-n1","9-3","9-n4","9-6"] },
     { id: "s:IS", icons: ["T:DOOR","C:red","T:CLOSED"], color: "red", say: ["DOOR","IS","CLOSED"], note: tk("The door closes and nothing gets through, not me, not light. Cut the beam and it opens. It cannot close on someone standing in it."), rooms: ["2-2","2-7","3-4","3-5","4-2","4-4","4-9","6-n4","7-n5","7-n4","8-1"] },
     { id: "s:IS", icons: ["T:STAIR","C:red","T:CLOSED"], color: "red", say: ["STAIR","IS","CLOSED"], note: tk("The chain hangs across the stair, and it is no way out. Cut the beam and the chain is gone."), rooms: ["1-3","1-n2","1-6","2-7","3-7","9-n4"] },
     { id: "s:IS", icons: ["vyse","C:red","T:STOP"], color: "red", say: ["VYSE","IS","STOP"], note: tk("I cannot move, whatever I try, until the light is off me. The same goes for anything else that is told to STOP."), rooms: ["1-n3"] },
@@ -74,15 +72,6 @@ export const SENTENCES: RuleRow[][] = [
     { id: "s:BECOMES", icons: ["T:ROCK","C:blue","T:WATER"], color: "blue", say: ["ROCK","BECOMES","WATER"], note: tk("The rock is water now, and stays water: a river where there was none."), rooms: ["5-5"] },
     { id: "s:BECOMES", icons: ["rock","C:blue","T:TORCH"], color: "blue", say: ["ROCK","BECOMES","TORCH"], note: tk("At the end of the step the rock is a torch, for good."), rooms: ["5-5","5-8"] },
     { id: "s:BECOMES", icons: ["walker","C:blue","T:ROCK"], color: "blue", say: ["WALKER","BECOMES","ROCK"], note: tk("The jackal is turned to stone. For good."), rooms: ["5-10"] },
-  ],
-  [
-    { id: "s:GIVES", icons: ["T:VYSE","C:magenta","T:ICE"], color: "magenta", say: ["VYSE","GIVES","ICE"], note: tk("I hand what I am to the ice: the ice is I now and does my walking."), rooms: ["6-1","6-2","6-3","6-7"] },
-  ],
-  [
-    { id: "s:TAKES", icons: ["scarab","C:cyan","T:VYSE"], color: "cyan", say: ["SCARAB","TAKES","VYSE"], note: tk("The beetle takes what I am and keeps it: it becomes me, and I am left standing."), rooms: ["8-2","8-3"] },
-    { id: "s:TAKES", icons: ["statue","C:cyan","T:VYSE"], color: "cyan", say: ["STATUE","TAKES","VYSE"], note: tk("The statue takes I from me: now the statue is me."), rooms: ["8-7"] },
-    { id: "s:TAKES", icons: ["shadow","C:cyan","T:VYSE"], color: "cyan", say: ["SHADOW","TAKES","VYSE"], note: tk("The shadows take what I am: I stand still, and everything that casts a shadow moves as I would."), rooms: ["8-4"] },
-    { id: "s:TAKES", icons: ["scarab","C:cyan","walker"], color: "cyan", say: ["SCARAB","TAKES","WALKER"], note: tk("The beetle takes the jackal's WALK, STOP and DEADLY and keeps them: the jackal stands harmless."), rooms: ["8-3"] },
   ],
   [
     { id: "s:MUST", icons: ["T:STATUE","C:white","T:WALK"], color: "white", say: ["STATUE","MUST","WALK"], note: tk("MUST beats the carving: the statue walks after all."), rooms: ["9-1","9-4","9-5"] },
@@ -116,19 +105,19 @@ export const CLASHES: RuleRow[][] = [
 /** One slot for each effect; the first candidate seen is shown. */
 export const EFFECTS: RuleRow[][] = [
   [
-    { id: "e:0", icons: ["vyse","C:red-speaking"], note: tk("Stepped into the beam: the sentence is about me now."), rooms: ["1-3","1-4","1-5","1-6","1-7","1-8","2-2","2-4","2-5","2-6","3-1","3-2","3-3","3-4","3-5","3-n1","3-7","3-9","4-1","4-2","4-3","4-8","4-9","5-7","5-9","7-2","7-4","7-n1","7-5","7-6","8-4","8-6","9-1","9-4","9-5","F-1"] },
+    { id: "e:0", icons: ["vyse","C:red-speaking"], note: tk("Stepped into the beam: the sentence is about me now."), rooms: ["1-3","1-4","1-5","1-6","1-7","1-8","2-2","2-4","2-5","2-6","3-1","3-2","3-3","3-4","3-5","3-n1","3-7","3-9","4-1","4-2","4-3","4-8","4-9","5-7","5-9","7-2","7-4","7-n1","7-5","7-6","8-3","8-6","8-7","9-1","9-4","9-5","F-1"] },
   ],
   [
-    { id: "e:1", icons: ["rock","C:red-speaking"], note: tk("A rock itself in the light means that one rock and no other. The same goes for any thing standing there."), rooms: ["1-3","1-4","1-5","1-n2","1-6","1-7","1-n3","1-8","2-n1","2-2","2-4","2-5","2-6","2-7","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-6","4-n1","4-8","4-9","5-1","5-5","5-7","5-8","5-9","5-10","6-n5","7-1","7-2","7-4","7-n1","7-5","7-6","8-4","8-n2","8-6","9-1","9-4","9-5","9-6","F-1"] },
+    { id: "e:1", icons: ["rock","C:red-speaking"], note: tk("A rock itself in the light means that one rock and no other. The same goes for any thing standing there."), rooms: ["1-3","1-4","1-5","1-n2","1-6","1-7","1-n3","1-8","2-n1","2-2","2-4","2-5","2-6","2-7","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-6","4-n1","4-3","4-8","4-9","5-1","5-7","5-8","5-5","5-9","5-10","6-n5","7-1","7-2","7-4","7-n1","7-5","7-6","8-3","8-n2","8-6","8-7","9-1","9-4","9-6","9-5","F-1"] },
   ],
   [
     { id: "e:2", icons: ["C:red-speaking","vyse","T:PUSH"], note: tk("Something standing between the crystal and its word cuts the sentence: it says nothing."), rooms: ["1-3","1-5","1-n2","1-6","2-3","2-5","2-7","3-1","3-4","3-6","3-7","4-3","4-4","4-6","4-7","4-8","5-5","6-n1","7-3","7-n1","7-n10","7-n4","8-1","8-5","8-6","8-7","9-6","F-1"] },
   ],
   [
-    { id: "e:3", icons: ["vyse","stair-open"], note: tk("Anything that is I and an open stair come to one hex: the room is done, even if that step shuts the stair."), rooms: ["1-1","1-2","1-n1","1-3","1-4","1-5","1-n2","1-6","1-7","1-n3","1-8","2-n1","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-2","4-3","4-4","4-5","4-6","4-n1","4-7","4-8","4-9","5-1","5-2","5-3","5-4","5-5","6-n2","5-7","5-8","5-n1","5-9","5-10","6-1","6-2","6-n3","6-n4","6-3","6-4","6-n5","6-5","6-n1","6-6","6-7","7-1","7-2","7-3","7-4","7-n1","7-5","7-n10","7-n2","7-n5","7-n4","7-6","8-1","8-2","5-n2","8-3","8-4","8-n2","8-5","8-n4","8-6","8-n5","8-7","9-1","9-2","9-n1","9-n4","8-n1","9-3","9-4","9-5","9-6","F-1"] },
+    { id: "e:3", icons: ["vyse","stair-open"], note: tk("Anything that is I and an open stair come to one hex: the room is done, even if that step shuts the stair."), rooms: ["1-1","1-2","1-n1","1-3","1-4","1-5","1-n2","1-6","1-7","1-n3","1-8","2-n1","2-1","2-2","2-3","2-4","2-5","2-6","2-7","2-8","3-1","3-2","3-3","3-4","3-5","3-n1","3-6","3-7","3-8","3-9","4-1","4-4","4-2","4-5","4-7","4-6","4-n1","4-3","4-8","4-9","5-1","5-2","5-4","5-7","5-3","5-8","5-5","5-9","5-n2","5-n1","5-10","6-n4","6-6","6-1","6-4","6-2","6-n2","6-n6","6-n3","6-5","6-n5","6-n1","6-7","7-1","7-2","7-n10","7-4","7-n1","7-3","7-n2","7-5","7-n5","7-n4","7-6","8-1","8-2","8-5","8-3","8-n1","8-n2","8-n4","8-6","8-n5","8-7","9-1","9-2","9-4","9-n1","9-3","9-n4","9-6","9-5","F-1"] },
   ],
   [
-    { id: "e:open", icons: ["stair","stair-open"], note: tk("A chained stair goes nowhere. It is a way out only while something says it is OPEN."), rooms: ["1-n1","1-6","1-7","2-1","4-6","4-7","4-8","5-1","5-3","5-8","6-3","6-n3","6-5","6-n5","6-n1","7-1","7-3","7-n1","7-n10","7-n2","7-n5","7-n4","9-3","9-6","9-n1","9-n4"] },
+    { id: "e:open", icons: ["stair","stair-open"], note: tk("A chained stair goes nowhere. It is a way out only while something says it is OPEN."), rooms: ["1-n1","1-6","1-7","2-1","4-7","4-6","4-8","5-1","5-3","5-8","6-n3","6-5","6-n5","6-n1","7-1","7-n10","7-n1","7-3","7-n2","7-n5","7-n4","9-n1","9-3","9-n4","9-6"] },
   ],
   [
     { id: "e:4", icons: ["vyse","rock"], note: tk("Walked into a rock that is PUSH: it slid one hex ahead of me. A row of them goes together."), rooms: ["1-2","1-n1","1-3","1-n2","1-6","1-8","2-1","2-2","2-3","3-2","3-3","3-4","3-7","3-9","4-1","4-2","4-4","4-5","4-6","4-n1","4-8","4-9","5-3","5-4","6-n2","5-7","5-8","5-9","6-4","6-n5","6-6","7-2","9-3"] },
@@ -150,7 +139,7 @@ export const EFFECTS: RuleRow[][] = [
     { id: "e:9", icons: ["rock","water","floor"], note: tk("Pushed the rock into the crocodile water: the rock is eaten, the water is used up, and there is dry floor."), rooms: ["4-2","4-5","4-6","4-n1","4-8","4-9","6-4"] },
   ],
   [
-    { id: "e:10", icons: ["vyse","water"], note: tk("Walked into the crocodile water and was eaten. (Undo.)"), rooms: ["4-1","4-2","4-4","4-5","4-6","4-n1","4-8","4-9","5-4","6-1","6-2","6-3","6-4","6-n5","7-4","7-n1","7-5","7-n2","7-n4","7-6","8-1","8-n2","8-n4","8-n5","9-2","8-n1","9-3","9-5"] },
+    { id: "e:10", icons: ["vyse","water"], note: tk("Walked into the crocodile water and was eaten. (Undo.)"), rooms: ["4-1","4-4","4-2","4-5","4-6","4-n1","4-8","4-9","5-4","6-1","6-4","6-2","6-n6","6-n5","6-7","7-4","7-n1","7-n2","7-5","7-n4","7-6","8-1","8-n1","8-n2","8-n4","8-n5","9-2","9-3","9-5"] },
   ],
   [
     { id: "e:11", icons: ["rock-hot","water","steam"], note: tk("Something hot in the water boils it to steam. Steam is tall: it stops light, and it can hide me from the Eye."), rooms: ["4-5","4-6","4-8","4-9","5-3","6-n5","9-n4"] },
@@ -162,10 +151,10 @@ export const EFFECTS: RuleRow[][] = [
     { id: "e:13", icons: ["vyse","coal"], note: tk("Tried to shove something hot with my bare hands: I cannot. A walker can."), rooms: ["4-5","4-6","4-7","4-8","5-2","5-3","6-n5","9-n4"] },
   ],
   [
-    { id: "e:14", icons: ["torch-red","C:sleeping","C:red-speaking"], note: tk("Torchlight fell on a sleeping crystal and it spoke. Shade the torch and it falls silent again."), rooms: ["5-1","5-3","5-4","5-7","5-8","6-1","6-2","6-n3","6-3","6-4","6-6","6-7","7-n1","F-1"] },
+    { id: "e:14", icons: ["torch-red","C:sleeping","C:red-speaking"], note: tk("Torchlight fell on a sleeping crystal and it spoke. Shade the torch and it falls silent again."), rooms: ["5-1","5-4","5-7","5-3","5-8","6-6","6-1","6-4","6-2","6-n6","6-n3","6-7","7-n1","F-1"] },
   ],
   [
-    { id: "e:15", icons: ["ice","water","floe"], note: tk("Shoved the ice into the water: it froze into a floe."), rooms: ["6-1","6-2","6-n3","6-3","6-4","6-7","8-n4","8-n5","8-n1"] },
+    { id: "e:15", icons: ["ice","water","floe"], note: tk("Shoved the ice into the water: it froze into a floe."), rooms: ["6-1","6-4","6-2","6-n6","6-n3","6-7","8-n1","8-n4","8-n5"] },
   ],
   [
     { id: "e:16", icons: ["eye","vyse"], note: tk("Stood up in the Eye's beam and was burned. Steam in the way would have hidden me."), rooms: ["5-3","5-10","6-n1","7-n10","9-n1"] },
@@ -173,7 +162,6 @@ export const EFFECTS: RuleRow[][] = [
   [
     { id: "e:17", icons: ["vyse","C:blue","rock"], note: tk("Stood in a blue beam that names me: I became a rock. (Undo.)"), rooms: ["5-10"] },
     { id: "e:17", icons: ["vyse","C:blue","torch-red"], note: tk("Stood in a blue beam that names me: I became a torch. (Undo.)"), rooms: ["5-8"] },
-    { id: "e:17", icons: ["vyse","C:blue","ice"], note: tk("Stood in a blue beam that names me: I became ice. (Undo.)"), rooms: ["6-3"] },
   ],
   [
     { id: "e:18", icons: ["cat","scarab"], note: tk("The cat looks along the six lines, as light goes, and walks at the nearest beetle it can see. One it reaches out in the open, it catches."), rooms: ["3-n1","5-n1","7-n4","5-n2"] },
@@ -203,7 +191,7 @@ export const EFFECTS: RuleRow[][] = [
     { id: "e:26", icons: ["shaft","cat"], note: tk("A cat that steps into daylight lies down in it, and hunts no more while the sun is on it."), rooms: ["5-n1","5-n2"] },
   ],
   [
-    { id: "e:27", icons: ["vyse","floe"], note: tk("Step onto a floe and you slide on until the ice ends or something stops you. So does anything else that moves onto it."), rooms: ["6-1","6-2","6-4","6-n5","6-7","8-n4","8-n1"] },
+    { id: "e:27", icons: ["vyse","floe"], note: tk("Step onto a floe and you slide on until the ice ends or something stops you. So does anything else that moves onto it."), rooms: ["6-1","6-4","6-2","6-n6","6-n5","6-7","8-n1","8-n4"] },
   ],
   [
     { id: "e:28", icons: ["ice","steam","water"], note: tk("Ice slid into the steam turned it back to water, and was used up. Anything cold beside steam does the same."), rooms: ["6-n3"] },

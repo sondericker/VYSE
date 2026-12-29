@@ -23,7 +23,7 @@ export interface Host {
   restored(id: string): void;
 }
 
-export const VERBS: [string, string][] = [["IS", "red"], ["IS NOT", "green"], ["BECOMES", "blue"], ["GIVES", "magenta"], ["PULSES", "yellow"], ["TAKES", "cyan"], ["MUST", "white"]];
+export const VERBS: [string, string][] = [["IS", "red"], ["IS NOT", "green"], ["BECOMES", "blue"], ["PULSES", "yellow"], ["MUST", "white"]];
 const BEAM: Record<string, string> = { red: "#ff4a3d", green: "#4ee03e", blue: "#3f86ff", magenta: "#ff4fd8", yellow: "#ffd23f", cyan: "#3fe0f0", white: "#fff6e0" };
 
 /** "WATER IS DEVOURS @4,6" as its parts, or null if it cannot be read. */

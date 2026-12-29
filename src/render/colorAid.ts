@@ -40,8 +40,8 @@ export const marked = (col: Color | undefined) => !!col && col !== "clear";
 /**
  * The colour's own mark, drawn upright on a small dark stone disc ringed in the light's colour, centred on (x, y), radius r.
  *   red IS       a full sun disc            green IS NOT   the disc struck through
- *   blue BECOMES a pyramid                  magenta GIVES  a cross (adds)
- *   cyan TAKES   a bar (takes away)         yellow PULSES  a zigzag pulse
+ *   blue BECOMES a pyramid                  magenta        a cross
+ *   cyan         a bar                      yellow PULSES  a zigzag pulse
  *   white MUST   a six-rayed star           night          a crescent moon       fire  a flame
  */
 export function colorMark(c: C, col: Color, x: number, y: number, r: number, alpha = 1) {

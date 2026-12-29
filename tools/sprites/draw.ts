@@ -101,6 +101,8 @@ function edgeFade(c: C, w: number, h: number, band = 14) {
 
 const COLORS: Color[] = ["red", "green", "blue", "yellow", "magenta", "cyan", "white", "night", "clear", "fire"];
 const LIGHTS: Color[] = ["red", "green", "blue", "yellow", "magenta", "cyan", "white"];
+/** The colours that are words (magenta and cyan are none). */
+const VERBS: Color[] = ["red", "green", "blue", "yellow", "white"];
 const slug = (s: string) => s.toLowerCase().replace(/^the /, "").replace(/^hall of (the )?/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const FLOORS = TIERS.map((t) => ({ n: t.n, alien: t.alien, name: t.name, dir: `floor-${t.n}-${slug(t.name)}` }));
 
@@ -167,7 +169,7 @@ async function piecesSet() {
 }
 
 async function crystalSet() {
-  for (const col of COLORS) {
+  for (const col of [...VERBS, "night", "clear", "fire"] as Color[]) {
     await piece(`crystals/${col}`, ent("crystal", { color: col, dir: 3 }));
     await piece(`crystals/${col}-socket`, ent("crystal", { color: col, dir: 3, socket: true }));
     await piece(`crystals/${col}-speaking`, ent("crystal", { color: col, dir: 3 }), { speaks: true, formed: 0.5 });
@@ -184,7 +186,7 @@ async function tabletSet() {
     await piece(`tablets/${w}-lit-red`, ent("tablet", { word: w }), { lit: "red" });
   }
   await piece("tablets/VYSE-blank", ent("tablet", { word: "VYSE" }), { blank: true });
-  for (const col of LIGHTS) if (col !== "red") await piece(`tablets/ROCK-lit-${col}`, ent("tablet", { word: "ROCK" }), { lit: col });
+  for (const col of VERBS) if (col !== "red") await piece(`tablets/ROCK-lit-${col}`, ent("tablet", { word: "ROCK" }), { lit: col });
 }
 
 async function glyphSet() {
@@ -494,7 +496,7 @@ async function uiSet() {
   // the colour-blind aid's marks, one for each light
   for (const col of LIGHTS) await shot(`ui/color-mark-${col}`, (c) => colorMark(c, col, 64, 64, 40), 128, 128);
   // a sentence as the screen writes it: the noun, the verb's coloured bar, the sign
-  for (const col of LIGHTS) await shot(`ui/sentence-${col}`, (c) => drawClause(c, { noun: "ROCK", color: col, obj: col === "blue" || col === "magenta" || col === "cyan" ? "SAND" : "PUSH" }, clauseWidth(64) / 2 + 12, 44, 64, 1), clauseWidth(64) + 24, 88);
+  for (const col of VERBS) await shot(`ui/sentence-${col}`, (c) => drawClause(c, { noun: "ROCK", color: col, obj: col === "blue" ? "SAND" : "PUSH" }, clauseWidth(64) / 2 + 12, 44, 64, 1), clauseWidth(64) + 24, 88);
 }
 
 async function cursorSet() {

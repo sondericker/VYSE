@@ -123,7 +123,7 @@ export const BEHAVIOR: Record<string, Behavior> = {
   crystal: {
     what: "Tall: it blocks light and walking. Pushable by hand unless socketed (new crystals start socketed).",
     does: "Shines a sentence. The flat base looks the way it faces and reads the object; the tip shines the opposite way and strikes the subject. Its colour is the verb.",
-    reacts: "The tip reads a noun tablet as that noun, the apex as APEX, and any other tall thing as just that one thing. The base must reach a sign tablet (for IS, IS NOT, PULSES, MUST) or a noun tablet (for BECOMES, GIVES, TAKES); any other tall thing at the base cuts the sentence. Beams pass over low things, bend in mirrors, split in prisms, pass through combiners and splitters, and jump through wells and portals. A filter changes the verb. A night crystal's darkness cuts it.",
+    reacts: "The tip reads a noun tablet as that noun, the apex as APEX, and any other tall thing as just that one thing. The base must reach a sign tablet (for IS, IS NOT, PULSES, MUST) or a noun tablet (for BECOMES); any other tall thing at the base cuts the sentence. Beams pass over low things, bend in mirrors, split in prisms, pass through combiners and splitters, and jump through wells and portals. A filter changes the verb. A night crystal's darkness cuts it.",
     tips: "The sentence only holds while both halves are whole. Turning light (TURN) turns an unsocketed crystal.",
   },
   [variant("crystal", "Red crystal")]: {
@@ -144,20 +144,10 @@ export const BEHAVIOR: Record<string, Behavior> = {
     reacts: "Its base reads a noun tablet.",
     tips: "Nothing becomes a crystal, a tablet or a sun boat. A changed thing loses its socket and other settings. A thing that becomes a torch shines the way the beam was going.",
   },
-  [variant("crystal", "Magenta crystal")]: {
-    what: "Magenta: GIVES.",
-    does: "Passes everything the subject is on to the object (VYSE GIVES ROCK: rocks become I too).",
-    reacts: "Its base reads a noun tablet, or the thing itself if the base strikes a thing.",
-  },
   [variant("crystal", "Yellow crystal")]: {
     what: "Yellow: PULSES.",
     does: "Says IS on even turns and IS NOT on odd turns, so the sign blinks on and off.",
     reacts: "Its base reads a sign tablet.",
-  },
-  [variant("crystal", "Cyan crystal")]: {
-    what: "Cyan: TAKES.",
-    does: "The subject takes what the object is, and the object loses it (ROCK TAKES VYSE: rocks become I, VYSE stops being I).",
-    reacts: "Its base reads a noun tablet, or the thing itself if the base strikes a thing.",
   },
   [variant("crystal", "White crystal")]: {
     what: "White: MUST.",
@@ -345,7 +335,7 @@ export const BEHAVIOR: Record<string, Behavior> = {
   tablet: {
     what: "A word in stone: tall, solid, pushable by hand unless socketed. It always blocks light.",
     does: "Nothing by itself.",
-    reacts: "A crystal's tip reads a noun tablet as its subject; a crystal's base reads a sign tablet (IS, IS NOT, PULSES, MUST) or a noun tablet (BECOMES, GIVES, TAKES). A sign tablet at the tip is not read.",
+    reacts: "A crystal's tip reads a noun tablet as its subject; a crystal's base reads a sign tablet (IS, IS NOT, PULSES, MUST) or a noun tablet (BECOMES). A sign tablet at the tip is not read.",
     tips: "A tablet told STOP by a sentence can no longer be pushed.",
   },
 

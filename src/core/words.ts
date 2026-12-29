@@ -7,10 +7,11 @@
 export type Color = "red" | "green" | "blue" | "yellow" | "magenta" | "cyan" | "white" | "night" | "clear" | "fire";
 export const COLOR_BITS: Partial<Record<Color, number>> = { red: 1, green: 2, yellow: 3, blue: 4, magenta: 5, cyan: 6, white: 7 };
 export const BITS_COLOR: (Color | undefined)[] = [undefined, "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+/** Magenta and cyan are colours and no words: a crystal lit in one of them is struck dumb, and throws no beam. */
 export const VERB: Record<string, string> = {
-  red: "IS", green: "IS NOT", blue: "BECOMES", magenta: "GIVES", yellow: "PULSES", cyan: "TAKES", white: "MUST",
+  red: "IS", green: "IS NOT", blue: "BECOMES", yellow: "PULSES", white: "MUST",
 };
-/** The verbs that take a sign at the base; the others take a noun or a thing. */
+/** The verbs that take a sign at the base; BECOMES takes a noun. */
 export const TAKES_SIGN = new Set<Color>(["red", "green", "yellow", "white"]);
 
 export const Q = {

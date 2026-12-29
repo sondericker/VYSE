@@ -38,7 +38,7 @@ const PLAIN: Record<string, string> = {
   "@": "vyse", ">": "stair", o: "rock", s: "scarab", D: "door", "~": "water", _: "plate", G: "gate",
   k: "coal", w: "wood", i: "ice", f: "floe", "^": "steam", ":": "sand",
 };
-const VERBS: [string, Color][] = [["IS NOT", "green"], ["IS", "red"], ["BECOMES", "blue"], ["GIVES", "magenta"], ["PULSES", "yellow"], ["TAKES", "cyan"], ["MUST", "white"]];
+const VERBS: [string, Color][] = [["IS NOT", "green"], ["IS", "red"], ["BECOMES", "blue"], ["PULSES", "yellow"], ["MUST", "white"]];
 
 /** "ROCK IS PUSH", or "VYSE IS I @4,5" for a carving in the floor that sand can bury. */
 export function parseCarving(text: string): Carving {

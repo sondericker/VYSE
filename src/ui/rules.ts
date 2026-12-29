@@ -18,7 +18,7 @@ import { devNotebook, isDevBuild } from "../devmode";
 const INK = "#33210d", inkA = (a: number) => `rgba(60,38,14,${a})`;
 /** The verbs' colours, deepened to read as ink on paper. */
 const VERB_INK: Partial<Record<Color, string>> = {
-  red: "#b3352a", green: "#2c7a38", blue: "#2c5cad", magenta: "#a0318a", yellow: "#9a7600", cyan: "#14808e", white: "#7d725e",
+  red: "#b3352a", green: "#2c7a38", blue: "#2c5cad", yellow: "#9a7600", white: "#7d725e",
 };
 /** The two pages of a spread, in book units (the book is 940 by 610). */
 const PAGE = [{ x: 44, w: 392 }, { x: 504, w: 392 }];

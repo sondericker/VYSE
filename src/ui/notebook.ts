@@ -61,7 +61,7 @@ const READING: Record<Sign, string> = {
   TURN: tk("A coil of rope. Whatever its light passes through goes round a notch, with the sun. So does whatever it is shoved past."),
   UNTURN: tk("The same coil, wound the other way, and it does the same thing the other way."),
 };
-const COLORS: Color[] = ["red", "green", "blue", "magenta", "yellow", "cyan", "white"];
+const COLORS: Color[] = ["red", "green", "blue", "yellow", "white"];
 const INK = "#33210d", inkA = (a: number) => `rgba(60,38,14,${a})`;
 
 /** The things of the chambers, in his words: only what a man sees on first looking. What they do, he finds out. */
@@ -116,7 +116,7 @@ const ORDER = ITEMS.map(([k]) => k);
 const SHORT: Partial<Record<ItemKey, string>> = { stair: tk("Stair"), eye: tk("Eye"), watcher: tk("Watching Eye") };
 /** The verbs, as the notebook writes them under the colours (in lower case). */
 // i18n: a verb of the light (the colour's meaning), in capitals; the notebook shows it in lower case beside its colour
-const VERB_WORDS = [tk("IS"), tk("IS NOT"), tk("BECOMES"), tk("GIVES"), tk("PULSES"), tk("TAKES"), tk("MUST")];
+const VERB_WORDS = [tk("IS"), tk("IS NOT"), tk("BECOMES"), tk("PULSES"), tk("MUST")];
 const ICOLS = 6;
 /** The pages: 0 the glyphs, 1 the things met with, then the Rules (RULES on, one spread to a page), then the
  *  scrapbook's two spreads. */

@@ -419,6 +419,8 @@ function castShade(s: State, f: Field): void {
 
 /** One crystal's sentence: the tip finds the subject, the flat base finds the object. */
 function speak(s: State, f: Field, e: Ent, color: Color, segs: Seg[]): void {
+  // a colour that is no word (red and blue together, say) strikes it dumb: no sentence, and no beam looking for one
+  if (!VERB[color]) { s.sentences.push({ src: e.id, color, subj: [], obj: [], formed: false }); return; }
   const at = segs.length;
   const tip: Tip[] = [], base: Tip[] = [];
   trace(s, f, e, turn(e.dir, 3), color, "tip", segs, tip);
@@ -439,8 +441,7 @@ function speak(s: State, f: Field, e: Ent, color: Color, segs: Seg[]): void {
     if (t.ent.kind === "tablet") {
       const w = t.ent.word!;
       if (signs) { if (isSign(w)) obj.push({ sign: w }); } else if (isNoun(w)) obj.push({ noun: w });
-    } else if (color === "magenta" || color === "cyan") obj.push({ id: t.ent.id });
-    else cutBy = t.ent.id;
+    } else cutBy = t.ent.id;
   }
   const formed = subj.length > 0 && obj.length > 0;
   s.sentences.push({ src: e.id, color, subj, obj, formed, cutBy });
@@ -458,15 +459,14 @@ function speakFiltered(s: State, e: Ent, tip: Tip[], base: Tip[], segs: Seg[], a
     for (const b of base) {
       if (!b.ent) continue;
       const v = BITS_COLOR[(COLOR_BITS[t.color] ?? 0) & (COLOR_BITS[b.color] ?? 0)];
-      if (!v) continue;
+      if (!v || !VERB[v]) continue;   // (no light left, or a colour that is no word)
       const m = get(v);
       if (!m.subj.some((r) => r.noun === a.noun && r.id === a.id)) m.subj.push(a);
       if (b.ent.kind === "tablet") {
         const w = b.ent.word!;
         if (TAKES_SIGN.has(v)) { if (isSign(w) && !m.obj.some((o) => o.sign === w)) m.obj.push({ sign: w }); }
         else if (isNoun(w) && !m.obj.some((o) => o.noun === w)) m.obj.push({ noun: w });
-      } else if (v === "magenta" || v === "cyan") { if (!m.obj.some((o) => o.id === b.ent!.id)) m.obj.push({ id: b.ent.id }); }
-      else m.cutBy = b.ent.id;
+      } else m.cutBy = b.ent.id;
     }
   }
   let any = false;
@@ -530,20 +530,8 @@ function applyLaw(s: State): void {
     if (a.noun === "LIGHT") { s.litQ! &= ~q; continue; }
     for (const e of s.ents) if (!e.dead && refHits(e, a)) { e.props &= ~q; e.given &= ~q; e.neg |= q; }
   }
-  // told to stand still, in so many words (being solid, passed on by GIVES or TAKES, does not hold anything down)
+  // told to stand still, in so many words (being solid by nature does not hold anything down)
   for (const e of s.ents) if (e.given & Q.STOP) e.told = true;
-  // GIVES and TAKES pass on what things are by now
-  const pass = s.sentences.filter((m) => m.formed && (m.color === "magenta" || m.color === "cyan"));
-  if (pass.length) {
-    const was = new Map(s.ents.map((e) => [e, e.props]));
-    for (const m of pass) for (const a of m.subj) for (const b of m.obj) {
-      const from = m.color === "magenta" ? a : b, to = m.color === "magenta" ? b : a;
-      let q = from.noun === "SHADOW" ? s.shadeQ : from.noun === "LIGHT" ? s.litQ! : 0;
-      for (const e of s.ents) if (!e.dead && refHits(e, from)) q |= was.get(e)!;
-      give(to, q);
-      if (m.color === "cyan") for (const e of s.ents) if (!e.dead && refHits(e, from) && !refHits(e, to)) { e.props &= ~q; e.given &= ~q; e.neg |= q; }
-    }
-  }
   // cold puts out heat, but the ship's command overrules everything, cold included
   for (const e of s.ents) if (has(e, Q.COLD)) e.props &= ~Q.HOT;
   for (const { a, q } of must) {

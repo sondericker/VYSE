@@ -30,7 +30,7 @@ const piece = (w, v) => {
 };
 const word = (w) => (NOUN_TAB.has(w) || /^[A-Z]+$/.test(w) && !PIECE[w] ? tab(w) : piece(w));
 const crystal = (c) => img(`${S}/crystals/${c}.png`, c, "cr");
-const VERB_COLOR = { "IS": "red", "IS NOT": "green", "BECOMES": "blue", "GIVES": "magenta", "PULSES": "yellow", "TAKES": "cyan", "MUST": "white" };
+const VERB_COLOR = { "IS": "red", "IS NOT": "green", "BECOMES": "blue", "PULSES": "yellow", "MUST": "white" };
 const vtag = (v) => `<span class="v ${VERB_COLOR[v]}">${v}</span>`;
 const room = (id) => id ? `<span class="room">${id} ${NAMES[id] ?? ""}</span>` : "";
 
@@ -40,8 +40,6 @@ const BEAMS = [
   ["green", "IS NOT", "Takes the sign away while the light holds: even a sign cut in stone, even what the thing is by nature. Green beats red.", "2-4"],
   ["yellow", "PULSES", "Red and green at once: IS on one step, IS NOT the next, on and off like a clock.", "6-3"],
   ["blue", "BECOMES", "At the end of the step the thing turns into the other thing, and stays so after the light has gone. Not a sign but a change for good.", "4-5"],
-  ["magenta", "GIVES", "One thing hands what it is to another: VYSE GIVES ICE, and the ice obeys me.", "5-1"],
-  ["cyan", "TAKES", "The reverse of GIVES: one thing strips another and keeps what it took.", "7-2"],
   ["white", "MUST", "The ship's command. It beats every other word, green included. Left standing in a floor's map room, it holds in every room of that floor.", "8-1"],
 ];
 // [key, title, note]; the rooms come from tools/out/crystals.json. (Daylight and tinted glass are with the effects: a
@@ -50,13 +48,13 @@ const OTHER_LIGHT = [
   ["night", "Darkness", "A night crystal throws a beam of dark. Any sentence it crosses is cut where they meet."],
   ["sleeping", "Asleep", "A sleeping crystal says nothing until plain light falls on it: a torch, a lit brazier, the sun boat."],
   ["clear", "Clear crystal", "A clear crystal speaks in whatever colour of plain light wakes it. Coloured glass and prisms decide the verb."],
+  ["magenta", "Struck dumb", "Red and blue together strike a crystal dumb: it says nothing at all until one of the two is shaded."],
 ];
 const STACK = [
   ["", "What it is by nature", "A rock is tall and solid, a plate lies flat, a stair is open."],
   ["red", "IS, and carvings", "Red light and carved sentences add signs (and PULSES, on its IS steps)."],
   ["", "ECHO", "Keeps what red and white light said for three steps after it goes."],
   ["green", "IS NOT", "Green takes away (and PULSES, on its IS NOT steps)."],
-  ["magenta", "GIVES and TAKES", "Handed over after IS NOT, all at once; passing does not chain."],
   ["white", "MUST", "Read last, so it wins over everything below."],
 ];
 const STEP = [   // what a line speaks of (a pattern in a finished room's own words), if it is not true of every room; the line
@@ -172,21 +170,6 @@ const N = {
   "ROCK BECOMES WATER": "The rock is water now, and stays water: a river where there was none.",
   "ROCK BECOMES STAIR": "The rock becomes a stair, and stays one after the light is gone.",
   "WALKER BECOMES ROCK": "The jackal is turned to stone. For good.",
-  "VYSE BECOMES ICE": "Step into it and I become ice. For good. (Undo.)",
-  // GIVES
-  "VYSE GIVES ICE": "I hand what I am to the ice: the ice is I now and does my walking.",
-  // TAKES
-  "SCARAB TAKES VYSE": "The beetle takes what I am and keeps it: it becomes me, and I am left standing.",
-  "SHADOW TAKES VYSE": "The shadows take what I am: I stand still, and everything that casts a shadow moves as I would.",
-  "ROCK TAKES VYSE": "The rock takes I from me and keeps it.",
-  "WALKER TAKES VYSE": "The jackal takes what I am.",
-  "STATUE TAKES VYSE": "The statue takes I from me: now the statue is me.",
-  "SHADOW TAKES ROCK": "The shadows take what the rock is.",
-  "SCARAB TAKES WALKER": "The beetle takes the jackal's WALK, STOP and DEADLY and keeps them: the jackal stands harmless.",
-  "ROCK TAKES WALKER": "The rock takes what the jackal is.",
-  "STATUE TAKES WALKER": "The statue takes what the jackal is: its bite and all.",
-  "VYSE TAKES WALKER": "I take what the jackal is, bite and all.",
-  "WALKER TAKES ROCK": "The jackal takes what the rock is.",
   // the deeper world
   "WOOD IS FLOAT": "A crate floats by nature, so the word changes nothing for it; but standing in the beam, it is what the sentence names.",
   "ICE IS NOT PUSH": "The ice will not budge while the green holds.",
@@ -211,11 +194,11 @@ const sentences = [...M.filter((m) => !SKIP.has(m.k)), ...EXTRA].map((m) => {
   m.rooms.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   return { ...m, subj, verb, obj };
 });
-const groupOf = (s) => (s.verb === "BECOMES" || s.verb === "GIVES" || s.verb === "TAKES" ? s.verb : s.obj);
-const GROUPS = [...SIGN_ORDER, "BECOMES", "GIVES", "TAKES"];
-const VERB_RANK = { "IS": 0, "PULSES": 1, "IS NOT": 2, "MUST": 3, "BECOMES": 4, "GIVES": 5, "TAKES": 6 };
+const groupOf = (s) => (s.verb === "BECOMES" ? s.verb : s.obj);
+const GROUPS = [...SIGN_ORDER, "BECOMES"];
+const VERB_RANK = { "IS": 0, "PULSES": 1, "IS NOT": 2, "MUST": 3, "BECOMES": 4 };
 const subjPic = (s) => (s.touch && !s.src.includes("carved") && !s.src.includes("law") && !NOUN_TAB.has(s.subj)) || !NOUN_TAB.has(s.subj) ? piece(s.subj) : tab(s.subj);
-const objPic = (s) => (s.verb === "TAKES" || s.verb === "GIVES") && !NOUN_TAB.has(s.obj) ? piece(s.obj) : tab(s.obj);
+const objPic = (s) => tab(s.obj);
 const how = (s) => [s.src.includes("carved") ? "cut in stone" : "", s.src.includes("law") ? "floor law" : "", s.src.includes("light") ? (s.touch ? "light (the beam touching it)" : "light") : ""].filter(Boolean).join(", ");
 
 function sentenceRow(s) {
@@ -298,7 +281,6 @@ const FX = [
   ["WALKER becomes ROCK", ["walker", "C:blue", "rock"], "Blue light turned the jackal to stone."],
   ["VYSE becomes TORCH", ["vyse", "C:blue", "torch-red"], "Stood in a blue beam that names me: I became a torch. (Undo.)"],
   ["VYSE becomes ROCK", ["vyse", "C:blue", "rock"], "Stood in a blue beam that names me: I became a rock. (Undo.)"],
-  ["VYSE becomes ICE", ["vyse", "C:blue", "ice"], "Stood in a blue beam that names me: I became ice. (Undo.)"],
   ["VYSE dies (burn)", ["eye", "vyse"], "Stood up in the Eye's beam and was burned. Steam in the way would have hidden me."],
   ["VYSE dies (deadly)", ["walker", "vyse"], "Shared a hex with something DEADLY while I was I. (Undo.)"],
   ["STONE dies (peel)", ["stone", "floor"], "A casing stone that is not STOP cracks away for good."],
@@ -306,8 +288,6 @@ const FX = [
   ["TORCH turns", ["torch-red"], "TORCH IS TURN: the torch turns a notch every step, and its light sweeps round."],
   ["CRYSTAL turns", ["T:TURN", "C:red"], "A coil tablet moving past the crystal turned it a notch, and its sentence with it."],
   ["TABLET turns", ["T:TURN", "T:ROCK"], "A coil tablet moving past turned its neighbour."],
-  ["SCARAB gains STOP", ["scarab", "C:cyan", "walker"], "The beetle TAKES the jackal: the jackal's WALK, STOP and DEADLY are the beetle's now."],
-  ["ICE gains I", ["vyse", "C:magenta", "ice"], "VYSE GIVES ICE: the ice is I now. I stand still while the ice does the walking."],
   ["COAL loses HOT", ["coal", "G:HOT"], "Green on the coal took its HOT. Cold coal boils nothing."],
   ["BRAZIER gains GLOW", ["brazier-burning", "G:GLOW"], "A lit brazier is HOT and glows: crystals around it wake."],
   // the deeper world (src/core/rules.ts); "R:deeper.<rule>" is a step that rule changed, "S:<sentence>" a sentence seen
@@ -366,10 +346,10 @@ h3{font-weight:normal;font-style:italic;margin:22px 0 6px;color:#5a3d1a}
 .meta{font-size:12px;color:#7a6040}
 .room{white-space:nowrap}
 .v{font-weight:bold;letter-spacing:.04em}
-.v.red{color:#c0392b}.v.green{color:#2e8b3e}.v.blue{color:#2f5fb3}.v.magenta{color:#b0349c}.v.yellow{color:#b08a00}.v.cyan{color:#178a9a}.v.white{color:#7a7a7a}
+.v.red{color:#c0392b}.v.green{color:#2e8b3e}.v.blue{color:#2f5fb3}.v.yellow{color:#b08a00}.v.white{color:#7a7a7a}
 .stack{display:flex;flex-direction:column-reverse;gap:4px;margin:8px 0}
 .stack div{background:#e4d3ad;padding:6px 12px;border-left:6px solid #a08860}
-.stack .red{border-color:#c0392b}.stack .green{border-color:#2e8b3e}.stack .magenta{border-color:#b0349c}.stack .white{border-color:#ddd}
+.stack .red{border-color:#c0392b}.stack .green{border-color:#2e8b3e}.stack .white{border-color:#ddd}
 ol.step li{margin:3px 0}
 .floor{display:inline-block;width:44px;height:38px;background:#cdb48a;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .arrow{font-size:22px;color:#9c7a43;margin:0 2px}
@@ -432,11 +412,11 @@ const sortByFirst = (list) => {
   if (none.length) console.warn("effect slots never seen in the harvest, left out:", none.flat().join(" | "));
   return list.filter((k) => firstOf(k) !== Infinity).sort((a, b) => firstOf(a) - firstOf(b));
 };
-const PER_VERB = ["ROCK IS PUSH", "WATER IS NOT DEVOURS", "VYSE PULSES FLOAT", "ROCK BECOMES STAIR", "VYSE GIVES ICE", "SCARAB TAKES VYSE", "STATUE MUST WALK"];
+const PER_VERB = ["ROCK IS PUSH", "WATER IS NOT DEVOURS", "VYSE PULSES FLOAT", "ROCK BECOMES STAIR", "STATUE MUST WALK"];
 const SOME_CLASH = ["2-4", "2-6", "6-5", "8-1", "2-5"];
 const KEY_FX = ["R:light.touchMe", "R:light.touch", "R:light.cut", "won: I reached an open stair", "STAIR opens", "ROCK is pushed", "TABLET is pushed",
   "DOOR closes", "GATE opens", ["grille smashed under SCARAB", "grille smashed under COAL+STEAM"], "ROCK dies (devour)", "VYSE dies (devour)", "WATER becomes STEAM",
-  "WOOD becomes COAL", "R:matter.hotHands", "CRYSTAL wakes (red)", "WATER becomes FLOE", "VYSE dies (burn)", ["VYSE becomes ROCK", "VYSE becomes TORCH", "VYSE becomes ICE"],
+  "WOOD becomes COAL", "R:matter.hotHands", "CRYSTAL wakes (red)", "WATER becomes FLOE", "VYSE dies (burn)", ["VYSE becomes ROCK", "VYSE becomes TORCH"],
   // the deeper world, put in order below by the first room that shows each
   ...sortByFirst([["ICE becomes WATER", "FLOE becomes WATER"], "R:turn.slideFloe", "R:deeper.sun", "R:deeper.filter", "R:deeper.fair", "R:deeper.condense", "R:deeper.float", "R:deeper.watch",
     "CAT moves by itself", "R:deeper.cat", "CAT lies in the sun", "CROCODILE moves by itself", "COAL goes out to a cinder", "COAL lights again",
@@ -465,7 +445,7 @@ console.log(`docs/sentences_summary.html: ${pick.length} sentences, ${clashes.le
 const CRYS = JSON.parse(readFileSync("tools/out/crystals.json", "utf8"));
 const roomsWhere = (f) => [...new Set(sentences.filter(f).flatMap((x) => x.rooms))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 const tokSubj = (x) => (!NOUN_TAB.has(x.subj) || (x.touch && !x.src.includes("carved") && !x.src.includes("law")) ? PIECE[x.subj] ?? x.subj.toLowerCase() : "T:" + x.subj);
-const tokObj = (x) => ((x.verb === "TAKES" || x.verb === "GIVES") && !NOUN_TAB.has(x.obj) ? PIECE[x.obj] ?? x.obj.toLowerCase() : "T:" + x.obj);
+const tokObj = (x) => "T:" + x.obj;
 // each CLASH entry (by index) and the harvest clashes that show it
 const CLASH_MATCH = [
   (k) => k.startsWith("DOOR CLOSED: IS NOT + carved IS") && !k.includes("paradox"),
@@ -488,8 +468,6 @@ const VERB_CANDIDATES = {
   "IS NOT": ["WATER IS NOT DEVOURS", "DOOR IS NOT CLOSED", "VYSE IS NOT I", "ROCK IS NOT I", "STAIR IS NOT OPEN", "COAL IS NOT HOT"],
   "PULSES": ["VYSE PULSES FLOAT", "SLEEPER PULSES WALK"],
   "BECOMES": ["ROCK BECOMES STAIR", "ROCK BECOMES WATER", "ROCK BECOMES TORCH", "WALKER BECOMES ROCK"],
-  "GIVES": ["VYSE GIVES ICE"],
-  "TAKES": ["SCARAB TAKES VYSE", "STATUE TAKES VYSE", "SHADOW TAKES VYSE", "SCARAB TAKES WALKER"],
   "MUST": ["STATUE MUST WALK", "STATUE MUST PUSH", "SAND MUST WALK", "APEX MUST OPEN"],
 };
 const q = (s) => JSON.stringify(s);
@@ -505,11 +483,11 @@ lines.push(`export interface RuleRow { id: string; icons: string[]; note: string
 lines.push(`// i18n-all: VYSE's notebook, the Rules pages (1837; dry, plain): what each colour of light does, the order things are settled in, and what he saw happen. Words in capitals are the game's own words and stay in capitals`);
 lines.push(`export const COLOURS: RuleRow[] = [`);
 for (const [c, v, note] of BEAMS) lines.push(row(`beam.${c}`, [`C:${c}`], note, lightRooms(v), `color: ${q(c)}, `));
-for (const [c, v, note] of OTHER_LIGHT) lines.push(row(`beam.${c}`, [`C:${c}`], note, CRYS[c], `title: tk(${q(v)}), `));
+for (const [c, v, note] of OTHER_LIGHT) lines.push(row(`beam.${c}`, [`C:${c}`], note, c === "magenta" ? evRooms("CRYSTAL wakes (magenta)") : CRYS[c], `title: tk(${q(v)}), `));
 lines.push(`];`);
 lines.push(`export const HOW_A_BEAM_READS = tk(${q("A crystal's beam runs out both ways. One way it finds who the sentence is about, the first tablet or thing it reaches; the other way it finds the word said of them. The colour is the verb. Step into the beam and the sentence is about you.")});`);
 lines.push(`export const ORDER_HEAD = tk(${q("When two beams disagree, the one read later wins. Read from the bottom up:")});`);
-const STACK_ROOMS = [ORDER, roomsWhere((x) => x.verb === "IS"), roomsWhere((x) => x.obj === "ECHO"), roomsWhere((x) => x.verb === "IS NOT" || x.verb === "PULSES"), roomsWhere((x) => x.verb === "GIVES" || x.verb === "TAKES"), roomsWhere((x) => x.verb === "MUST")];
+const STACK_ROOMS = [ORDER, roomsWhere((x) => x.verb === "IS"), roomsWhere((x) => x.obj === "ECHO"), roomsWhere((x) => x.verb === "IS NOT" || x.verb === "PULSES"), roomsWhere((x) => x.verb === "MUST")];
 lines.push(`export const STACK: RuleRow[] = [`);
 STACK.forEach(([c, t, note], i) => lines.push(row(`order.${i}`, [], note, STACK_ROOMS[i], `${c ? `color: ${q(c)}, ` : ""}title: tk(${q(t)}), `)));
 lines.push(`];`);

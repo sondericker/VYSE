@@ -19,7 +19,9 @@ export interface KindInfo {
   variants?: { label: string; tip?: string; set: Partial<Piece> }[];
 }
 
-const VERB_COLORS = ["red", "green", "blue", "yellow", "magenta", "cyan", "white"];
+const VERB_COLORS = ["red", "green", "blue", "yellow", "white"];
+/** Lamps and glass come in every colour; magenta and cyan are no word, and strike a clear crystal dumb. */
+const LAMP_COLORS = ["red", "green", "blue", "yellow", "magenta", "cyan", "white"];
 const verbName = (c: string) => (VERB[c] ? `${c} · ${VERB[c]}` : c);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -50,11 +52,11 @@ export const KINDS: Record<string, KindInfo> = {
       ...VERB_COLORS.map((c) => ({ label: `${cap(c)} crystal`, tip: `Says ${VERB[c]}.`, set: { color: c } })),
       { label: "Sleeping crystal", tip: "Asleep: speaks, in its own colour, only while plain light reaches it or something glowing (a burning brazier, the sun boat) stands beside it.", set: { color: "red", asleep: true } },
       { label: "Night crystal", tip: "Casts darkness: every sentence it crosses is cut.", set: { color: "night" } },
-      { label: "Clear crystal", tip: "Speaks in the colour of whatever plain light falls on it, and is silent in the dark.", set: { color: "clear" } },
+      { label: "Clear crystal", tip: "Speaks in the colour of whatever plain light falls on it, and is silent in the dark. Red and blue together strike it dumb, and so do green and blue.", set: { color: "clear" } },
     ],
   },
   torch: {
-    label: "Torch", group: "Light", fields: ["dir", "color", "socket"], colors: ["", ...VERB_COLORS],
+    label: "Torch", group: "Light", fields: ["dir", "color", "socket"], colors: ["", ...LAMP_COLORS],
     tip: "Plain light: it carries no words, but wakes sleeping crystals and makes clear crystals speak in its colour.",
     variants: [
       { label: "Torch", tip: "Plain white light (no colour given).", set: {} },
@@ -62,7 +64,7 @@ export const KINDS: Record<string, KindInfo> = {
     ],
   },
   shaft: { label: "Daylight shaft", group: "Light", fields: ["dir"], tip: "Daylight through a hole in the wall: tall and fixed. Scarabs walk toward daylight; cats sleep in it; it wakes sleepers and crystals like any lamp." },
-  barque: { label: "Sun boat", group: "Light", fields: ["dir", "color"], colors: ["", ...VERB_COLORS], tip: "The barque of Ra: moves along its rail (lay it with the rail tool; start the boat on it) once every few turns. Glows, or with a colour shines a beam of daylight.", base: {} },
+  barque: { label: "Sun boat", group: "Light", fields: ["dir", "color"], colors: ["", ...LAMP_COLORS], tip: "The barque of Ra: moves along its rail (lay it with the rail tool; start the boat on it) once every few turns. Glows, or with a colour shines a beam of daylight.", base: {} },
   brazier: {
     label: "Brazier", group: "Light", fields: ["burning"], tip: "Lit by heat; once burning it is hot and glows, waking the crystals beside it and burning crates beside it to coal.",
     variants: [{ label: "Cold brazier", set: {} }, { label: "Burning brazier", set: { burning: true } }],
@@ -104,7 +106,7 @@ export const KINDS: Record<string, KindInfo> = {
 
 /** What the property panel shows for a kind: the table's fields, or a guess for a kind it does not know yet. */
 export const fieldsFor = (kind: string): FieldId[] => KINDS[kind]?.fields ?? ["dir", "color", "socket"];
-export const colorsFor = (kind: string): string[] => KINDS[kind]?.colors ?? ["", ...VERB_COLORS, "night", "clear"];
+export const colorsFor = (kind: string): string[] => KINDS[kind]?.colors ?? ["", ...LAMP_COLORS, "night", "clear"];
 export const kindLabel = (kind: string) => KINDS[kind]?.label ?? cap(kind);
 export { verbName };
 

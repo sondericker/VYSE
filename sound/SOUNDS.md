@@ -40,9 +40,7 @@ Musical key throughout: **D hijaz** (D, E♭, F♯, G, A, B♭, C), root D3. The
 | sentence-red.wav | A red sentence forms (IS). |
 | sentence-green.wav | A green sentence forms (IS NOT). |
 | sentence-blue.wav | A blue sentence forms (BECOMES). |
-| sentence-magenta.wav | A magenta sentence forms (GIVES). |
 | sentence-yellow.wav | A yellow sentence forms (PULSES). |
-| sentence-cyan.wav | A cyan sentence forms (TAKES). |
 | sentence-white.wav | A white sentence forms (MUST). |
 | sentence-lost.wav | A sentence breaks and none forms in its place. |
 
@@ -73,7 +71,7 @@ seven distinct and related.
 ## beams/ (8 loops)
 While a coloured beam is in the room it hums quietly under everything, louder the more of that colour there is.
 These are 8-second samples of each colour on its own; in the game they loop and crossfade.
-red (low drone), blue (middle tone), magenta, yellow (high, pulsing), cyan, white (bright chord, shimmering),
+red (low drone), blue (middle tone), yellow (high, pulsing), white (bright chord, shimmering),
 green (high shimmer), night (a low, dark rasp).
 
 ## music/ (examples)
