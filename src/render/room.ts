@@ -10,6 +10,7 @@ import { art, drawNoun, drawSign, engrave, hexPath, railHex, relief } from "./pi
 import { drawEnt, drawWater, ownEyes, water, type Look } from "./sprites";
 import { Stone } from "./stone";
 import { air, cellKey } from "./air";
+import { drawColdFog } from "./coldfog";
 import { BEAM, BEAM_RGB, GOLD, Palette, hashText, hexRGB, mixHex, palette, rgba, rng } from "./theme";
 import { aid, colorMark } from "./colorAid";
 import { hexAtPoint } from "../ui/walk";
@@ -873,6 +874,7 @@ export class RoomView {
     const across = (e: Ent) => e.kind === "door" || e.kind === "gate";
     for (const over of [false, true]) for (const e of s.ents) if (across(e) === over && (isFlat(e) || e.kind === "croc") && e.kind !== "water" && e.kind !== "steam" && !rider(e)) put(e);
     this.drawSplashes(c, now);
+    if (save.motes) drawColdFog(c, s, s.ents.filter((e) => !e.dead && !rider(e) && (e.kind === "ice" || e.kind === "floe" || has(e, Q.COLD)) && !(e.kind === "floe" && this.freezing.has(e.id)) && e.kind !== "tablet").map((e) => { const [x, y, v] = pos(e); return { x, y, id: e.id, flat: e.kind === "floe", hx: e.x, hy: e.y, a: v.alpha }; }), T, now);
     // a low creature inside a grating is drawn before the bars, so it shows between them, not on top of them
     const caged = (e: Ent) => !e.dead && !isFlat(e) && e.kind !== "croc" && e.kind !== "cat" && e.kind !== "steam" && !isTall(e) && tileAt(s, e.x, e.y) === GRILLE;
     for (const e of s.ents) if (caged(e) && !rider(e)) put(e);

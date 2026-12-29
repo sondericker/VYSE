@@ -956,8 +956,6 @@ function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     c.strokeStyle = "rgba(255,255,255,0.95)"; c.lineWidth = lw * 1.1; c.stroke(D("M-.43 -.245Q-.02 -.032 0 -.02Q.02 -.032 .43 -.245M0 -.02V.43"));
     c.restore();
     c.strokeStyle = "#0f2538"; c.lineJoin = "round"; c.lineWidth = lw * 0.8; c.stroke(out);
-    // cold falls off it
-    for (let k = 0; k < 3; k++) { const p = (L.t * 0.22 + k / 3 + hash(e.id + k)) % 1; kit.dot(c, -0.3 + k * 0.3 + 0.04 * Math.sin(p * 5 + k), 0.36 + p * 0.12, 0.05 + p * 0.06, `rgba(235,250,255,${0.25 * Math.sin(p * Math.PI)})`, 0.025); }
   });
   if (L.through && !L.icon) {
     // ice hides nothing: what it stands on shows in it, a little small and pale
@@ -967,15 +965,6 @@ function ice(c: C, e: Ent, x: number, y: number, T: number, L: Look) {
     c.restore(); GA = was; c.globalAlpha = GA;
   }
   const tw = Math.pow(Math.max(0, Math.sin(L.t * 1.1 + e.id * 2.7)), 6); glint(c, x - T * 0.26, y - T * 0.36, T * 0.12 * tw, 0.95 * tw);
-  // its breath: cold air is heavy, so it spills off the block and creeps out over the floor at its foot, thinning as
-  // it goes (never further than its own hex)
-  if (!L.icon && !L.slide) for (let k = 0; k < 3; k++) {
-    const p = (L.t * 0.11 + k / 3 + hash(e.id * 5 + k)) % 1, sd = k === 1 ? 0.15 : k ? 1 : -1, rx = T * (0.16 + 0.26 * p), a = 0.2 * Math.sin(p * Math.PI) * (1 - p * 0.4);
-    const mx = x + sd * T * 0.14 * p + Math.sin(L.t * 0.7 + k * 2) * T * 0.02, my = y + T * (0.36 + 0.06 * p);
-    c.save(); c.translate(mx, my); c.scale(1, 0.32);
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, `rgba(236,250,255,${a})`); g.addColorStop(0.6, `rgba(214,240,252,${a * 0.5})`); g.addColorStop(1, "rgba(214,240,252,0)");
-    c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, TAU); c.fill(); c.restore();
-  }
 }
 
 /** A floe: water frozen flat. Drawn over the water, a sheet of white with scored lines; slippery. */
