@@ -6,6 +6,8 @@ This document follows what a player discovers on each floor, in order. It says w
 
 **The evaluation describes version 0.6.0.** The first repairs were made the same day and are listed under [Repairs made](#repairs-made). The tables and room codes before that section are from 0.6.0.
 
+**29 December 2026: GIVES and TAKES are no longer words.** Magenta and cyan light now strike a crystal dumb. What this document says about them, and about The Choir, The Watchman, The Far Shore, The Crystal Heart, The Lent Name, The Escapement, Lantern Court, The Sluice and The Engine Breathes, describes the game before that day; the design document has the rooms as they are now.
+
 ## Summary
 
 **Floors 1, 2 and 4 are the game at its best.** Each has one question that every room asks again in a new way. Floor 8 is close behind.
