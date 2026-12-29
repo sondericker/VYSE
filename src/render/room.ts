@@ -834,10 +834,27 @@ export class RoomView {
       c.restore();
       return true;
     };
-    // a floating thing rides the water: it bobs and rolls a little, the river laid over its lower part, rings going out
+    // what is told to FLOAT hangs dry a little above the river, out of the crocodiles' reach: its shadow lies on the water
+    // below, and rings go out from under it
+    const hover = (e: Ent, x: number, y: number, a: number, hx: number, hy: number) => {
+      const w = Math.max(0, Math.min(1, (1 - Math.hypot(hx - x, hy - y) / T) / 0.5)), foot = y + T * 0.34;
+      c.save(); c.beginPath(); for (const o of s.ents) if (!o.dead && o.kind === "water") hexPath(c, this.cx(o.x, o.y), this.cy(o.y), T); c.clip();
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(2,14,28,${0.62 * w * a})`); g.addColorStop(0.55, `rgba(2,14,28,${0.4 * w * a})`); g.addColorStop(1, "rgba(2,14,28,0)");
+      c.save(); c.translate(x, foot); c.scale(T * 0.3, T * 0.1); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
+      c.lineWidth = Math.max(1, T * 0.016);
+      for (let j = 0; j < 3; j++) {
+        const p = (now * 0.35 + j / 3 + e.id * 0.17) % 1;
+        c.strokeStyle = `rgba(225,248,255,${0.55 * (1 - p) * w * a})`; c.beginPath(); c.ellipse(x, foot, T * (0.2 + p * 0.34), T * (0.065 + p * 0.115), 0, 0, TAU); c.stroke();
+      }
+      c.restore();
+      drawEnt(c, e, x, y - T * (0.13 + 0.02 * Math.sin(now * 1.7 + e.id * 1.3)) * w, T, look(e, this.vis.get(e.id)!));
+      return true;
+    };
+    // a thing that floats by nature (a crate) rides in the water: it bobs and rolls a little, the river laid over its lower part, rings going out
     const ride = (e: Ent, x: number, y: number, a: number) => {
       if (isFlat(e) || e.kind === "croc" || !has(e, Q.FLOAT)) return false;
       const w = s.ents.find((o) => !o.dead && o.kind === "water" && o.x === e.x && o.y === e.y); if (!w) return false;
+      if (e.given & Q.FLOAT) return hover(e, x, y, a, this.cx(w.x, w.y), this.cy(w.y));
       const hx = this.cx(w.x, w.y), hy = this.cy(w.y), bob = Math.sin(now * 1.7 + e.id * 1.3) * T * 0.018, roll = Math.sin(now * 1.1 + e.id) * 0.045, line = y + T * 0.16 + bob * 0.3;
       const cv = this.wadeCv, m = c.getTransform();
       if (cv.width !== c.canvas.width || cv.height !== c.canvas.height) { cv.width = c.canvas.width; cv.height = c.canvas.height; }
