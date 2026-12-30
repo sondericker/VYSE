@@ -16,7 +16,7 @@ import { grating } from "../render/stone";
 import { FONT_DISPLAY, FONT_TEXT, GOLD, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
 import { C, clamp01, ease, fit, spaced, wrapLines } from "./common";
-import { lower, t, tk, upper } from "../i18n";
+import { lang, lower, t, tk, upper } from "../i18n";
 import { short } from "../input";
 import { Scrapbook } from "./scrapbook";
 import { Examine } from "./examine";
@@ -171,12 +171,34 @@ function plain(e: Ent): Ent {
 }
 /** Has he met a lamp with a coloured light? (worked out with the things met) */
 let knowsLamp = false;
-/** What he adds in pen under a thing once he has seen it: which rocks a sentence means, and that tablets need none. */
-// i18n-all: VYSE's notebook, a handwritten remark under a rock and under a tablet. ROCK stays in capitals
-const REMARK: Partial<Record<ItemKey, [() => boolean, string]>> = {
-  rock: [knowsThing, tk("The word ROCK in the light means every rock. A rock standing there itself means that one only.")],
-  torch: [() => knowsLamp, LAMP_PEN],
-  tablet: [knowsTablet, tk("These can always be pushed, no word needed, unless they are pinned to the floor.")],
+const saw = (k: string) => devNotebook() || !!save.happened?.includes(k);
+// i18n: VYSE's notebook, a handwritten remark under a crate, a block of ice, a drift of sand, a prism or a pane of tinted glass: it can be pushed by hand with no sentence saying PUSH. The sentence has no subject so that it fits all of them
+const BY_HAND = tk("Can always be pushed, no word needed.");
+// i18n: VYSE's notebook, a handwritten remark under a crystal and a splitting glass; "it" is that thing
+const UNPINNED = tk("Can always be pushed, no word needed, unless it is pinned to the floor.");
+/** What he adds in pen under a thing: which rocks a sentence means, and what things do with no word said of them, each
+ *  once he has seen it happen. */
+// i18n-all: VYSE's notebook, handwritten remarks under a thing, each added once he has seen it happen. ROCK stays in capitals. Several may stand one after another
+const REMARK: Partial<Record<ItemKey, [() => boolean, string][]>> = {
+  rock: [[knowsThing, tk("The word ROCK in the light means every rock. A rock standing there itself means that one only.")]],
+  torch: [[() => knowsLamp, LAMP_PEN]],
+  tablet: [[() => saw("tablet.push") || knowsTablet(), tk("These can always be pushed, no word needed, unless they are pinned to the floor.")]],
+  stair: [[() => saw("stair.light"), tk("The steps stop light as surely as a wall.")]],
+  crystal: [[() => saw("crystal.push"), UNPINNED]],
+  wood: [[() => saw("wood.push"), BY_HAND], [() => saw("wood.float"), tk("It floats, too: the crocodile water does not take it.")]],
+  ice: [[() => saw("ice.push"), BY_HAND], [() => saw("ice.slide"), tk("Once moving, it slides on until something stops it.")]],
+  sand: [[() => saw("sand.push"), BY_HAND], [() => saw("sand.bury"), tk("Over a carving in the floor, it silences the carving.")]],
+  mirror: [[() => saw("mirror.bend"), tk("It turns light aside, a lamp's or a crystal's.")], [() => saw("mirror.rail"), tk("On a rail it can be pushed, but only along the rail.")]],
+  prism: [[() => saw("prism.push"), BY_HAND], [() => saw("prism.split"), tk("It splits a beam in two, one to either side.")]],
+  splitter: [[() => saw("splitter.push"), UNPINNED], [() => saw("splitter.part"), tk("It parts lamplight into the red, green and blue that are in it.")]],
+  filter: [[() => saw("filter.push"), BY_HAND]],
+  scarab: [[() => saw("scarab.under"), tk("Low enough to pass under a grating, where I cannot.")]],
+  coal: [[() => saw("coal.light"), tk("It lies low, and light passes over it.")]],
+  steam: [[() => saw("steam.walk"), tk("I can walk straight through it.")]],
+  brazier: [[() => saw("brazier.catch"), tk("A cold one catches from anything hot beside it, and then burns for good.")]],
+  barque: [[() => saw("barque.sail"), tk("It sails along its rail by itself.")]],
+  well: [[() => saw("well.through"), tk("I step in, and come out just past the other well, still going the same way.")]],
+  walker: [[() => saw("walker.walk"), tk("It walks by itself, and turns about when it can go no further.")], [() => saw("walker.deadly"), tk("Its touch is death.")]],
 };
 /** Draw one of his things, as it looks in the world. */
 function drawItem(c: C, e: Ent, x: number, y: number, T: number, now: number, icon: boolean) {
@@ -562,8 +584,8 @@ export class Notebook {
     c.font = `italic 500 ${u * 17}px ${FONT_TEXT}`;
     text(met, px, y0 + u * 370, 17 * fit(c, met, W * 0.44), inkA(0.6));
     c.fillStyle = INK; c.font = `italic 500 ${u * 21}px ${FONT_TEXT}`; const n = wrap(c, t(note), px, y0 + u * 430, W * 0.4, u * 26);
-    const more = REMARK[it.kind];
-    if (more && more[0]()) drawPen(c, u, penLines(c, u, t(more[1]), W * 0.36), px, y0 + u * (430 + n * 26 - 4), "center");
+    const more = (REMARK[it.kind] ?? []).filter(([met]) => met()).map(([, say]) => t(say));
+    if (more.length) drawPen(c, u, penLines(c, u, more.join(/^(ja|zh)/.test(lang()) ? "" : " "), W * 0.36), px, y0 + u * (430 + n * 26 - 4), "center");
   }
 }
 

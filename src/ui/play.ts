@@ -3,12 +3,13 @@ import { app } from "../app";
 import { audio } from "../audio/audio";
 import { LevelDef, buildState } from "../core/level";
 import { DIR_OF, Dir, stepX, stepY } from "../core/hex";
-import { Input, State, clone, has, isFlat, isRooted, stateKey, step, tileAt } from "../core/sim";
+import { Input, State, type Event as Happening, clone, has, isFlat, isRooted, stateKey, step, tileAt } from "../core/sim";
 import { Color, Q, isSign } from "../core/words";
 import { TIERS, Tier, tierOf, doorNo, floorNo } from "../levels";
 import { LAUNCH, RoomView, inForce } from "../render/room";
 import { FONT_DISPLAY, FONT_MONO, GOLD, NIGHT, rgba } from "../render/theme";
 import { save, storeSave } from "../save";
+import { happened } from "../core/happened";
 import { C, Menu, MenuItem, Scene, menuSpot, body, drawSky, fillFit, fit, ornament, spaced, spacedWidth, vignette, wrapLines } from "./common";
 import { t, t as tl, tk, upper } from "../i18n";
 import { EndScene } from "./end";
@@ -165,6 +166,7 @@ export class PlayScene implements Scene {
     this.freshSign = !trial && meet([...this.s.ents.map((e) => e.word ?? ""), ...this.s.carved.map((r) => r.obj)]);
     this.view.blank = !save.used.includes("VYSE");
     this.note();
+    this.saw(this.s, []);
     try {
       this.worker = new Worker(new URL("../core/dead.worker.ts", import.meta.url), { type: "module" });
       this.worker.onmessage = (e) => { if (e.data.n === this.asked) { this.view.gutter = e.data.dead; this.nudge = e.data.next; } };
@@ -203,6 +205,12 @@ export class PlayScene implements Scene {
   private floorLaw() { if (this.trial) return this.trial.law; return tierOf(this.def.id).rooms.flatMap((r) => (r.id === this.def.id ? [] : save.law[r.id] ?? [])); }
   /** Remember what has been said in this room, for the notebook. */
   private note() { for (const q of inForce(this.s)) { if (isSign(q.obj)) this.worked.add(q.obj); if (!q.carved) this.worked.add("verb:" + q.color); } }
+  /** Remember what things have just been seen to do by their own nature; the notebook has something new to say of them. */
+  private saw(before: State, ev: Happening[]) {
+    if (this.trial) return;
+    const known = (save.happened ??= []), add = [...happened(before, this.s, ev)].filter((k) => !known.includes(k));
+    if (add.length) { known.push(...add); this.freshSign = true; storeSave(); }
+  }
   /** Can the room still be solved from here? */
   private ask() {
     this.asked++; this.view.gutter = false; this.nudge = undefined;
@@ -250,6 +258,7 @@ export class PlayScene implements Scene {
     // the first room's one sentence is what lets him walk: it brightens with each of his first steps
     if (this.def.id === "1-1" && this.moves <= 8 && input !== "wait") this.view.told = app.now;
     this.note();
+    this.saw(before, ev);
     if (!this.s.won && !quiet) this.ask();
     if (!quiet) this.keep();
     this.view.onEvents(ev, app.now);

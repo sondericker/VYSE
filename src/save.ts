@@ -22,6 +22,7 @@ export interface SaveData {
   ended: boolean;                 // the launch has been seen
   seen: string[];                 // signs met so far, in order
   used: string[];                 // signs that have done something in a solved room: VYSE writes his reading
+  happened?: string[];            // what things have been seen to do by their own nature (src/core/happened.ts): the notebook writes it on their pages
   names: Record<string, string>;  // the player's own names for them
   rulesShown?: string[];          // the notebook's Rules rows already looked at (src/ui/rules.ts): the rest show a fresh dot
   law: Record<string, string[]>;  // room id -> white sentences left standing there, which hold on its whole floor
@@ -46,7 +47,7 @@ export interface SaveData {
 /** How many save slots there are. */
 export const SLOTS = 3;
 /** The parts of a save that belong to one slot; everything else (sound, controls, language ...) is shared. */
-const PROGRESS = ["solved", "last", "stairs", "ended", "seen", "used", "rulesShown", "names", "law", "marks", "time", "savedAt", "ids"] as const;
+const PROGRESS = ["solved", "last", "stairs", "ended", "seen", "used", "happened", "rulesShown", "names", "law", "marks", "time", "savedAt", "ids"] as const;
 /** What says the slot has moved on: not the clock, nor the room marks a new build of the game rewrites. */
 const MOVED = PROGRESS.filter((k) => k !== "time" && k !== "savedAt" && k !== "marks" && k !== "rulesShown" && k !== "ids");
 const slotKey = (i: number) => `vyse.slot.${i}`;
@@ -55,7 +56,7 @@ const slotKey = (i: number) => `vyse.slot.${i}`;
 const RELOCK = 2;
 const KEY = "vyse.save.v2"; // the square-floor game kept its progress under another name
 const fresh = (): SaveData => ({
-  solved: {}, ids: IDS, last: null, stairs: [], ended: false, seen: [], used: [], rulesShown: [], names: {}, law: {}, scribe: false, openAll: false,
+  solved: {}, ids: IDS, last: null, stairs: [], ended: false, seen: [], used: [], happened: [], rulesShown: [], names: {}, law: {}, scribe: false, openAll: false,
   master: 0.8, sfx: 0.8, music: 0.6, ambience: 0.7, bgMute: true,
   shake: true, motes: true, hints: true, prompts: true, pace: 1, backDiag: false,
 });
