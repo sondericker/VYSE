@@ -10,7 +10,6 @@ import { visitor } from "../render/critters/anubis";
 import { drawGuest, drawLife, drawOver, lifeTick } from "../render/critters/maplife";
 import { Flight, HALLS, HIM, Hall } from "../render/critters/mapstage";
 import { hallMural, stairGuardian } from "../render/mural";
-import { EXAM_CRESTS } from "../render/muralcrests";
 import { wedgeArt } from "./mapart";
 import { FONT_DISPLAY, GOLD, Palette, TEAL, mixHex, palette, rgba, rng } from "../render/theme";
 import { save, storeSave } from "../save";
@@ -889,23 +888,13 @@ export class MapScene implements Scene {
         c.fillStyle = "rgba(255,255,255,0.75)"; c.beginPath(); c.arc(gx - gr * 0.25, gy - gr * 0.45, u * 0.9, 0, 6.283); c.fill();
       }
 
-      if (def.exam && !EXAM_CRESTS[tier.n]) {
-        // the trial of the floor carries a star
-        const sy = yF - dh - u * 13, tw = 0.5 + 0.5 * Math.sin(now * 1.6);
-        c.fillStyle = rgba(GOLD, solved ? 1 : 0.55 + 0.2 * tw);
-        if (solved) { c.shadowColor = GOLD; c.shadowBlur = u * (6 + 6 * tw); }
-        c.beginPath();
-        for (let i = 0; i < 8; i++) { const rr = u * (i % 2 ? 2.2 : 6 + (solved ? tw : 0)); const a = (i / 8) * 6.283 - 1.571; c.lineTo(x + Math.cos(a) * rr, sy + Math.sin(a) * rr); }
-        c.closePath(); c.fill(); c.shadowBlur = 0;
-      }
-
       if (on) {
         // the chosen door: a ring of light that breathes, and a marker above it
         const k = (now * 0.6) % 1;
         arch(u * (5 + k * 12));
         c.strokeStyle = rgba(GOLD, 0.5 * (1 - k)); c.lineWidth = lw(1.2); c.stroke();
         // (under the arch where a trial has its picture over it: there is no room between the two)
-        const under = def.exam && !!EXAM_CRESTS[tier.n], my = yF - dh + u * (under ? 14 : def.exam ? -31 : -17) + Math.sin(now * 3) * u * (under ? 1.8 : 2.5);
+        const under = !!def.exam, my = yF - dh + u * (under ? 14 : -17) + Math.sin(now * 3) * u * (under ? 1.8 : 2.5);
         if (under && solved) { c.strokeStyle = "rgba(122,70,12,0.85)"; c.lineWidth = lw(2.4); c.lineJoin = "round"; c.beginPath(); c.moveTo(x - u * 5.5, my - u * 4); c.lineTo(x + u * 5.5, my - u * 4); c.lineTo(x, my + u * 4); c.closePath(); c.stroke(); }
         c.fillStyle = "#fff1c4"; c.shadowColor = GOLD; c.shadowBlur = u * 10;
         c.beginPath(); c.moveTo(x - u * 5.5, my - u * 4); c.lineTo(x + u * 5.5, my - u * 4); c.lineTo(x, my + u * 4); c.closePath(); c.fill();

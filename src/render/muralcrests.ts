@@ -1044,6 +1044,123 @@ const deathMoth: Draw = (g) => {
   fill(g, "M-.03 -.09Q0 -.12 .03 -.09Q.034 -.03 .0 .01Q-.034 -.03 -.03 -.09Z", P.white, 0.7); both(g, () => lit(g, 0.012, -0.065, 0.007, 0.8)); thin(g, "M-.008 -.015L.008 -.015", 1.2);
 };
 
+// ================================================================================================ over the trials
+// (The door of a trial is taller. On floors 1 to 6 there is less wall over it, so these are wide and low, and may reach
+// down beside the arch: x to 0.64 and, past x 0.45, y to 0.45. Higher up they are cut like the others.)
+const sphinx: Draw = (g) => {
+  // the one who lies across the way in, very patient, one paw a little further out than it was
+  const P = g.P, coat = mixHex(P.yellow, P.ochre, 0.45), far = mixHex(coat, P.black, 0.22);
+  fill(g, "M-.62 .185L.62 .185L.62 .25L-.62 .25Z", P.white); for (let i = 0; i < 17; i++) bar(g, -0.6 + i * 0.0715, 0.2, 0.05, 0.034, [P.red, P.blue, P.green][i % 3]);
+  band(g, "M-.5 .15Q-.62 .12 -.59 .0Q-.57 -.07 -.51 -.045", 0.022, coat); fill(g, "M-.53 -.075Q-.47 -.09 -.455 -.045Q-.48 -.015 -.52 -.025Z", mixHex(P.red, P.black, 0.3), 0.8);
+  fill(g, "M.1 .12L.47 .115Q.53 .12 .53 .155L.52 .175L.1 .175Z", far);
+  fill(g, "M-.52 .185Q-.56 .02 -.42 -.03Q-.2 -.07 .02 -.045L.16 -.1L.3 -.07Q.33 .04 .27 .185Z", coat);
+  fill(g, "M-.5 .185Q-.52 .05 -.4 .025Q-.27 .03 -.26 .13L-.13 .14Q-.09 .145 -.09 .185Z", mixHex(coat, P.white, 0.18)); thin(g, "M-.13 .15L-.13 .18M-.16 .15L-.16 .18");
+  fill(g, "M.1 .185Q.1 .1 .2 .11L.55 .125Q.61 .13 .61 .17L.6 .185Z", mixHex(coat, P.white, 0.18)); thin(g, "M.57 .14L.57 .18M.535 .138L.535 .18");
+  for (let i = 0; i < 4; i++) thin(g, `M${-0.17 + i * 0.055} .0L${-0.185 + i * 0.055} .06`, 1.1, rgba(mixHex(P.red, P.black, 0.3), 0.6));
+  const n = "M.13 -.12Q.12 -.285 .27 -.285Q.36 -.285 .365 -.22L.33 -.2L.29 -.1L.33 .02L.24 .03L.05 -.0Q.1 -.06 .13 -.12Z";
+  fill(g, n, P.gold); within(g, n, () => { for (let i = 0; i < 9; i++) thin(g, `M.0 ${-0.2 + i * 0.034}Q.16 ${-0.29 + i * 0.034} .36 ${-0.24 + i * 0.034}`, 4.5, P.blue); });
+  fill(g, "M.265 -.225L.375 -.225L.382 -.175L.412 -.135L.39 -.122L.392 -.095L.375 -.062Q.34 -.045 .3 -.07L.272 -.1Z", P.skin); fill(g, "M.262 -.24L.378 -.24L.38 -.212L.262 -.212Z", P.gold, 0.8);
+  band(g, "M.375 -.25Q.42 -.26 .4 -.295", 0.014, P.green); band(g, "M.352 -.05L.372 .02", 0.022, P.black); fill(g, "M.305 -.165Q.335 -.185 .37 -.165Q.335 -.145 .305 -.165Z", P.white, 0.7); dot(g.c, 0.342, -0.166, 0.0095, P.black); thin(g, "M.3 -.187Q.335 -.205 .372 -.188M.305 -.165L.282 -.158M.375 -.1L.35 -.102", 1.5);
+};
+const twoSprings: Draw = (g) => {
+  // the river comes out of two jars: it runs along the lintel, and down both sides of the door, with fish in it
+  const P = g.P;
+  both(g, (s) => {
+    const w = "M.18 .02Q.09 .02 .07 .12L.0 .14L.0 .235L.1 .235Q.33 .25 .42 .33Q.49 .39 .5 .47L.66 .47Q.67 .27 .5 .185Q.36 .12 .24 .13Q.215 .1 .24 .04Z";
+    fill(g, w, P.blue); within(g, w, () => { for (let i = 0; i < 3; i++) thin(g, `M.12 ${0.0 + i * 0.03}M.0 ${0.165 + i * 0.027}Q.05 ${0.15 + i * 0.027} .1 ${0.165 + i * 0.027}T.2 ${0.165 + i * 0.027}Q.38 ${0.17 + i * 0.03} ${0.61 - i * 0.045} .47`, 1.6, P.white); thin(g, "M.15 .05Q.12 .09 .115 .14M.19 .04Q.165 .09 .165 .14", 1.6, P.white); });
+    put(g, 0.385, -0.085, -0.5, () => {
+      const j = "M-.2 -.045L-.14 -.04Q-.09 -.125 .03 -.12Q.17 -.09 .2 .0Q.17 .09 .03 .12Q-.09 .125 -.14 .04L-.2 .045Z";
+      fill(g, j, s < 0 ? P.red : P.ochre); within(g, j, () => { bar(g, -0.08, -0.2, 0.026, 0.4, P.white); bar(g, 0.08, -0.2, 0.026, 0.4, P.white); for (let i = 0; i < 6; i++) fill(g, `M-.045 ${-0.13 + i * 0.045}L.07 ${-0.108 + i * 0.045}L-.045 ${-0.086 + i * 0.045}Z`, s < 0 ? P.gold : P.blue, 0.5); });
+      fill(g, "M-.225 -.06L-.19 -.06L-.19 .06L-.225 .06Z", P.gold);
+    });
+    band(g, "M.6 .2Q.63 .1 .59 .02", 0.014, P.green); fan(g, 0.59, 0.03, -2.3, -0.8, 5, 0, () => 0.085, 0.03, [P.blue, P.white]);
+  });
+  bar(g, -0.012, 0.146, 0.024, 0.083, P.blue); for (let i = 0; i < 3; i++) thin(g, `M-.03 ${0.158 + i * 0.027}Q0 ${0.168 + i * 0.027} .03 ${0.158 + i * 0.027}`, 1.6, P.white);   // (one river: no seam)
+  const fish = (x: number, y: number, a: number, col: string) => put(g, x, y, a, () => { fill(g, "M.05 .0Q.02 -.032 -.02 -.01L-.05 -.026L-.05 .026L-.02 .01Q.02 .032 .05 .0Z", col, 0.8); dot(g.c, 0.026, -0.005, 0.005, P.black); });
+  fish(0.29, 0.185, 0.25, P.gold); fish(-0.16, 0.19, 3.1, P.red); fish(-0.56, 0.33, 1.9, P.gold);
+  star(g, 0, -0.15, 0.085, P.yellow, 5, 0.8); circ(g, 0, -0.15, 0.024, P.red, 0.7);
+};
+const nut: Draw = (g) => {
+  // Nut, who is the sky: feet on one side of the door and hands on the other. She has the red sun at her lips; it will
+  // be twelve hours, and there it is on the far side already
+  const P = g.P, blue = mixHex(P.blue, P.black, 0.25);
+  const body = "M-.6 .47L-.6 .36Q-.61 .2 -.57 .06Q-.53 -.16 -.36 -.2Q-.1 -.235 .2 -.215Q.36 -.21 .4 -.12L.4 -.03L.33 -.05Q.29 -.09 .2 -.095Q-.1 -.1 -.3 -.07Q-.43 -.03 -.46 .1Q-.5 .24 -.51 .36L-.51 .42L-.43 .455L-.43 .47Z";
+  band(g, "M.31 -.14Q.47 -.12 .53 .1L.575 .4L.62 .44", 0.044, P.skinF);
+  fill(g, body, blue); within(g, body, () => { for (let i = 0; i < 17; i++) { const t = i / 16, x = t < 0.35 ? -0.555 + 0.02 * (i % 2) + t * 0.12 : -0.52 + (t - 0.3) * 1.25, y = t < 0.35 ? 0.4 - t * 1.25 : -0.15 + 0.045 * (i % 2 ? 1 : -1); star(g, x, y, 0.024, P.yellow, 5); } });
+  thin(g, "M-.49 -.11Q-.44 -.03 -.4 -.03M-.45 -.14Q-.4 -.06 -.36 -.055", 1.4, P.gold);
+  band(g, "M.36 -.13Q.55 -.07 .58 .1L.625 .38L.655 .42", 0.044, P.skinF); for (const [x, y] of [[0.592, 0.19], [0.604, 0.26]]) put(g, x, y, 0.17, () => bar(g, -0.026, -0.01, 0.052, 0.02, P.gold));
+  fill(g, "M.3 -.09L.4 -.1L.43 .02Q.42 .075 .37 .08L.34 .06L.315 .065L.3 .03L.275 .005L.3 -.02Z", P.skinF); fill(g, "M.29 -.12Q.4 -.2 .46 -.09Q.5 .02 .47 .15L.4 .15Q.42 .06 .385 .0L.375 -.055L.3 -.06Z", P.black);
+  fill(g, "M.315 .0Q.335 .025 .365 .02Q.35 -.012 .315 .0Z", P.white, 0.6); dot(g.c, 0.337, 0.007, 0.007, P.black);
+  circ(g, 0.2, 0.05, 0.062, P.red); glow(g, 0.2, 0.05, 0.13, 0.6, "#ffb060"); circ(g, -0.36, 0.05, 0.05, mixHex(P.red, P.yellow, 0.5));
+  for (const [x, y] of [[-0.22, 0.02], [-0.1, 0.1], [0.02, 0.0]]) star(g, x, y, 0.035, P.yellow, 5, 0.6);
+};
+const crystalHeart: Draw = (g) => {
+  // the heart that was asked for, cut from one stone, and the stone still growing out of it on both sides
+  const P = g.P, ice = mixHex(P.white, TEAL, 0.4), deep = mixHex(TEAL, "#1c4a66", 0.5), rose = "#c06a9a";
+  both(g, () => { crystal(g, 0.2, 0.12, 0.34, 0.09, 1.35, mixHex(P.white, "#8a6ad0", 0.4)); crystal(g, 0.18, 0.05, 0.4, 0.1, 1.08); crystal(g, 0.16, -0.02, 0.27, 0.075, 0.8, mixHex(P.white, "#8a6ad0", 0.25)); crystal(g, 0.42, 0.24, 0.17, 0.06, 1.75, ice); });
+  const o = "M0 -.17L.07 -.265L.17 -.265L.235 -.17L.215 -.03L.1 .13L0 .235L-.1 .13L-.215 -.03L-.235 -.17L-.17 -.265L-.07 -.265Z";
+  fill(g, o, rose); within(g, o, () => {
+    const c = g.c, f = (d: string, col: string) => { c.fillStyle = col; c.fill(D(d)); };
+    f("M0 -.17L-.07 -.265L-.17 -.265L-.235 -.17L-.11 -.12Z", mixHex(rose, "#ffffff", 0.55)); f("M-.235 -.17L-.11 -.12L-.085 .0L-.215 -.03Z", mixHex(rose, "#ffffff", 0.3)); f("M-.215 -.03L-.085 .0L0 .235Z", rose);
+    f("M0 -.17L.07 -.265L.17 -.265L.235 -.17L.11 -.12Z", mixHex(rose, "#ffffff", 0.25)); f("M.235 -.17L.11 -.12L.085 .0L.215 -.03Z", mixHex(rose, deep, 0.45)); f("M.215 -.03L.085 .0L0 .235Z", mixHex(rose, deep, 0.75));
+    f("M0 -.17L.11 -.12L.085 .0L0 .06L-.085 .0L-.11 -.12Z", mixHex(rose, "#ffffff", 0.72)); f("M-.085 .0L0 .06L.085 .0L0 .235Z", mixHex(rose, deep, 0.3));
+  });
+  thin(g, "M0 -.17L.11 -.12L.085 .0L0 .06L-.085 .0L-.11 -.12ZM-.235 -.17L-.11 -.12M.235 -.17L.11 -.12M-.215 -.03L-.085 .0M.215 -.03L.085 .0M0 .06L0 .235", 0.9);
+  edge(g, o, 0.6, 2); lit(g, 0, -0.06, 0.02, 1); glow(g, 0, -0.05, 0.3, 0.6, "#ff9ad0"); both(g, () => thin(g, "M.27 -.21L.33 -.25M.29 -.13L.35 -.14M.2 -.285L.215 -.3", 1.8, P.white));
+};
+const waterClock: Draw = (g) => {
+  // the clock that goes by dripping, half run out, between two eyes that are shut
+  const P = g.P, stone = mixHex(P.white, P.grey, 0.35);
+  put(g, 0, 0.01, 0, () => {
+  both(g, () => {
+    fill(g, "M.24 -.06Q.35 -.15 .49 -.05Q.36 .05 .24 -.06Z", mixHex(P.skinF, P.blue, 0.25)); band(g, "M.23 -.06Q.36 .05 .5 -.05", 0.016, P.black); thin(g, "M.24 -.13Q.36 -.215 .49 -.12", 4.5, P.black);
+    for (const [x, y, a] of [[0.29, -0.012, 2.0], [0.335, 0.005, 1.75], [0.385, 0.006, 1.45], [0.435, -0.01, 1.15]]) thin(g, `M${x} ${y}l${Math.cos(a) * 0.05} ${Math.sin(a) * 0.05}`, 2.2, P.black);
+    thin(g, "M.46 .02Q.45 .13 .38 .14Q.34 .13 .355 .1", 3, P.blue); star(g, 0.36, 0.235, 0.034, P.yellow, 5, 0.6); star(g, 0.23, 0.1, 0.02, P.yellow, 5); star(g, 0.47, 0.2, 0.02, P.yellow, 5);
+  });
+  const b = "M-.19 -.2L.19 -.2L.115 .06L-.115 .06Z"; fill(g, b, stone);
+  within(g, b, () => { const q = mixHex(P.blue, TEAL, 0.3); g.c.fillStyle = q; g.c.fillRect(-0.2, -0.07, 0.4, 0.14); thin(g, "M-.2 -.07Q-.15 -.085 -.1 -.07T0 -.07T.1 -.07T.2 -.07", 2, P.white); for (let i = 0; i < 6; i++) for (const x of [-0.07, 0, 0.07]) dot(g.c, x, -0.165 + i * 0.039, 0.007, i > 2 ? P.white : P.black); });
+  fill(g, "M-.21 -.235L.21 -.235L.2 -.195L-.2 -.195Z", P.gold); fill(g, "M-.13 .06L.13 .06L.15 .09L-.15 .09Z", P.gold); band(g, "M-.12 .09L-.14 .28M.12 .09L.14 .28", 0.022, P.ochre); thin(g, "M-.13 .19L-.075 .19M.13 .19L.075 .19", 3, P.ochre);
+  fill(g, "M0 .105Q.022 .14 0 .155Q-.022 .14 0 .105Z", mixHex(P.blue, "#ffffff", 0.35), 0.7); glow(g, 0, 0.135, 0.08, 1);
+  fill(g, "M-.085 .2L.085 .2Q.08 .285 .0 .285Q-.08 .285 -.085 .2Z", P.red); fill(g, ring(0, 0.2, 0.085, 0.018), mixHex(P.blue, TEAL, 0.3), 0.8); edge(g, b, 0.4);
+  }, 0.84);
+};
+const brassWind: Draw = (g) => {
+  // a face of brass let into the wall. It breathes in for as long as you care to wait, and then it breathes out
+  const P = g.P, brass = P.gold, dark = mixHex(P.gold, P.black, 0.45), steam = mixHex(P.white, TEAL, 0.25);
+  both(g, (s) => {
+    const p = s < 0 ? "M.06 .13Q.2 .2 .28 .13Q.36 .04 .43 .1Q.48 .17 .42 .2Q.36 .21 .37 .16" : "M.06 .13Q.17 .21 .27 .17Q.4 .1 .45 .16Q.48 .23 .41 .24Q.37 .23 .39 .195";
+    band(g, p, 0.034, steam); edge(g, p, 0.6, 3); const q = "M.05 .17Q.14 .26 .27 .25Q.33 .24 .32 .21"; band(g, q, 0.022, steam); edge(g, q, 0.4, 2);
+    band(g, "M.17 -.13L.3 -.13L.3 -.02L.47 -.02", 0.03, mixHex(P.grey, P.blue, 0.3)); fill(g, "M.28 -.165L.32 -.165L.32 -.095L.28 -.095Z", P.red, 0.8); circ(g, 0.43, -0.02, 0.028, P.gold); thin(g, "M.43 -.045L.43 .005M.405 -.02L.455 -.02", 1.6);
+  });
+  const f = "M-.13 -.24Q0 -.3 .13 -.24Q.2 -.14 .19 -.03Q.21 .08 .12 .16Q.0 .22 -.12 .16Q-.21 .08 -.19 -.03Q-.2 -.14 -.13 -.24Z";
+  fill(g, f, brass); within(g, f, () => { g.c.fillStyle = rgba(P.black, 0.16); g.c.fillRect(0.0, -0.3, 0.3, 0.6); for (let i = 0; i < 5; i++) bar(g, -0.2, -0.275 + i * 0.017, 0.4, 0.008, dark); }, 1);
+  both(g, (s) => { circ(g, 0.125, 0.055, 0.056, mixHex(brass, P.red, 0.4), 0.8); thin(g, `M.09 .055a.035 .035 0 1 1 .02 .03`, 1.4, dark); fill(g, "M.035 -.095Q.085 -.145 .145 -.1Q.09 -.05 .035 -.095Z", P.black, 0.9); lit(g, 0.09 + 0.012 * s, -0.098, 0.014, 1); thin(g, "M.03 -.145Q.09 -.185 .155 -.14", 3.4, dark); for (const y of [-0.2, 0.12]) dot(g.c, 0.14 - (y > 0 ? 0.03 : 0.02), y, 0.009, dark); });
+  fill(g, "M-.022 -.1L.022 -.1L.036 .02Q0 .045 -.036 .02Z", mixHex(brass, P.white, 0.25)); circ(g, 0, 0.115, 0.05, P.black); for (let i = 0; i < 4; i++) thin(g, `M-.045 ${0.09 + i * 0.017}L.045 ${0.09 + i * 0.017}`, 1.5, brass); glow(g, 0, 0.115, 0.14, 0.8);
+};
+const dryBarque: Draw = (g) => {
+  // the god goes to the river in his boat, as every year, on four men's shoulders, the river not having come to him
+  const P = g.P;
+  fill(g, "M-.48 .245L.48 .245L.48 .3L-.48 .3Z", P.ochre); thin(g, "M-.4 .245L-.37 .27L-.39 .3M-.37 .27L-.28 .275L-.25 .245M-.28 .275L-.26 .3M-.1 .245L-.08 .28L-.12 .3M-.08 .28L.04 .27L.06 .3M.04 .27L.07 .245M.2 .245L.23 .275L.2 .3M.23 .275L.34 .27L.36 .245M.34 .27L.37 .3", 1.3);
+  const man = (x: number, k: number) => { band(g, `M${x} .13L${x + 0.03 * k} .19L${x + 0.035 * k} .24L${x + 0.035 * k + 0.02} .24M${x} .13L${x - 0.03 * k} .19L${x - 0.045 * k} .24L${x - 0.045 * k + 0.02} .24`, 0.017, P.skin); fill(g, `M${x - 0.03} .15L${x + 0.03} .15L${x + 0.022} .08L${x - 0.022} .08Z`, P.white, 0.8); fill(g, `M${x - 0.026} .09L${x + 0.026} .09L${x + 0.03} .035L${x - 0.03} .035Z`, P.skin, 0.8); };
+  for (const [x, k] of [[-0.32, 1], [-0.16, -1], [0.14, 1], [0.3, -1]]) man(x, k);
+  band(g, "M-.42 .045L.42 .045", 0.02, P.red); for (const [x, k] of [[-0.32, 1], [-0.16, 1], [0.14, 1], [0.3, 1]]) thin(g, `M${x + 0.025 * k} .07L${x + 0.05 * k} .035`, 4, P.skin);
+  g.c.save(); g.c.translate(0, -0.025); g.gl?.save();
+  const h = "M-.45 -.17Q-.41 -.06 -.28 -.05L.28 -.05Q.41 -.06 .45 -.17Q.42 .03 .24 .03L-.24 .03Q-.42 .03 -.45 -.17Z"; fill(g, h, P.gold); thin(g, "M-.37 -.03Q0 .0 .37 -.03", 2.4, P.blue); edge(g, h, 0.4);
+  both(g, () => { fill(g, "M.45 -.16Q.4 -.2 .43 -.25Q.49 -.24 .475 -.17Z", P.blue); dot(g.c, 0.445, -0.21, 0.01, P.white); });
+  fill(g, "M-.15 -.05L-.14 -.25L.14 -.25L.15 -.05Z", P.white); fill(g, "M-.18 -.25Q0 -.34 .18 -.25L.16 -.225L-.16 -.225Z", P.red); within(g, "M-.15 -.05L-.14 -.225L.04 -.225Q.07 -.13 .03 -.05Z", () => { bar(g, -0.2, -0.3, 0.4, 0.3, P.blue); for (let i = 0; i < 5; i++) thin(g, `M${-0.12 + i * 0.035} -.23Q${-0.1 + i * 0.035} -.13 ${-0.13 + i * 0.035} -.04`, 1.4, P.white); });
+  const l = "M.05 -.05Q.085 -.13 .06 -.225L.13 -.225L.138 -.05Z"; fill(g, l, P.black, 0.6); lit(g, 0.1, -0.15, 0.013, 1.2);
+  g.gl?.restore(); g.c.restore();
+  for (const x of [-0.32, -0.16, 0.14, 0.3]) { fill(g, `M${x - 0.03} .035Q${x - 0.06} -.0 ${x - 0.045} -.03Q${x - 0.01} -.045 ${x + 0.025} -.02L${x + 0.04} .005L${x + 0.022} .018L${x + 0.012} .04Z`, P.skin, 0.8); lit(g, x + 0.012, -0.004, 0.0075, 0.7); }
+};
+const twinPyramids: Draw = (g) => {
+  // a pyramid, and the one it was built to answer, which stands on nothing; the two of them touch at a single place
+  const P = g.P, night = mixHex(P.blue, P.black, 0.4);
+  thin(g, ring(0, 0, 0.44, 0.13), 1.6, P.gold); for (const [x, y, r] of [[-0.36, -0.19, 0.03], [0.36, -0.21, 0.036], [-0.42, 0.18, 0.024], [0.4, 0.17, 0.026], [0.28, -0.11, 0.018], [-0.27, -0.1, 0.018]]) star(g, x, y, r, P.yellow, 4);
+  fill(g, "M0 .0L.25 .29L-.25 .29Z", P.gold); fill(g, "M0 .0L.25 .29L.07 .29Z", mixHex(P.ochre, P.black, 0.35)); for (let i = 1; i < 6; i++) thin(g, `M${-0.043 * i} ${0.05 * i}L${0.012 * i} ${0.05 * i}L${0.043 * i} ${0.05 * i}`, 0.9);
+  const u = "M0 .0L.25 -.29L-.25 -.29Z"; fill(g, u, night); within(g, u, () => { for (const [x, y] of [[-0.12, -0.23], [-0.03, -0.17], [0.04, -0.25], [0.1, -0.2], [0.0, -0.1], [-0.07, -0.26], [0.16, -0.26]]) star(g, x, y, 0.014, P.white, 4); thin(g, "M-.12 -.23L-.03 -.17L.04 -.25L.1 -.2M-.03 -.17L.0 -.1", 0.9, rgba(TEAL, 0.9)); }); edge(g, u, 0.9, 2.5); shine(g, u, 0.12);
+  circ(g, -0.43, 0.025, 0.026, P.red); circ(g, 0.35, 0.082, 0.02, P.white); star(g, 0, 0, 0.075, mixHex(P.white, TEAL, 0.3), 8, 0.9); lit(g, 0, 0, 0.022, 1.6); glow(g, 0, 0, 0.22, 0.9);
+};
+
 /** Over the doors, floor by floor, in the order of the doors. */
 export const CRESTS: Crest[][] = [
   [at(wingedSun), at(pyramids), at(wepwawet), at(apis), at(tools), at(hare), at(ibex), at(donkey), at(ostrich), at(sandals)],
@@ -1057,7 +1174,7 @@ export const CRESTS: Crest[][] = [
   [at(bennu), at(orrery), at(foreleg), at(capWing), at(serpopards), at(comet), at(skyStair)],
   [],
 ];
-/** Over the door of a floor's trial, where there is a picture for it in place of the star: the king's name over The Cartouche. */
-export const EXAM_CRESTS: Record<number, Crest> = { 1: at(nameRing) };
+/** Over the door of each floor's trial (floor 3 has none). */
+export const EXAM_CRESTS: Record<number, Crest> = { 0: at(sphinx), 1: at(nameRing), 3: at(twoSprings), 4: at(nut), 5: at(crystalHeart), 6: at(waterClock), 7: at(brassWind), 8: at(dryBarque), 9: at(twinPyramids) };
 /** Over each stair, where the wall shows above its steps: something in the air. */
 export const OVER_STAIR: Crest[] = [at(vulture), at(maat), at(divingFalcon), at(kingfisher), at(nightSwallows), at(dragonfly), at(deathMoth)];
