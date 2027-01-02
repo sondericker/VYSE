@@ -27,6 +27,33 @@ describe("what things are seen to do by nature", () => {
   it("a row of crates and ice, pushed together, both count", () => {
     expect(east(room(["#########", "#@wi....#", "#########"]), 1)[0]).toEqual(expect.arrayContaining(["wood.push", "ice.push", "ice.slide"]));
   });
+  // ---- the cat: each note waits for its own event, since the later ones give away how a room is done
+  const CAT = { c: "cat E", C: "grille+cat E", H: "shaft W" };
+  it("a cat is known to hunt once it sets off after a beetle, and not while it sits", () => {
+    expect(east(room(["#########", "#@......#", "#c...s..#", "#########"], [], CAT), 1)).toEqual([["cat.hunt"]]);
+    expect(east(room(["#########", "#@......#", "#c......#", "#########"], [], CAT), 2)).toEqual([[], []]);
+  });
+  it("a cat that a sentence makes walk, or that is pushed, teaches nothing of its hunting", () => {
+    expect(east(room(["#########", "#@......#", "#c......#", "#########"], ["CAT IS WALK"], CAT), 1)[0]).toEqual([]);
+    expect(east(room(["#########", "#@c.....#", "#########"], ["CAT IS PUSH"], CAT), 1)[0]).toEqual([]);
+  });
+  it("it is known to eat a beetle when it reaches one in the open, and not before", () => {
+    const seen = east(room(["#########", "#@......#", "#c..s...#", "#########"], [], CAT), 3);
+    expect(seen.slice(0, 2).flat()).not.toContain("cat.catch");
+    expect(seen[2]).toContain("cat.catch");
+    expect(seen.flat()).not.toContain("cat.pounce");
+  });
+  it("it bats a beetle that is PUSH, and pounces only when that one is cornered", () => {
+    const seen = east(room(["#########", "#@......#", "#c.s..###", "#########"], ["SCARAB IS PUSH"], CAT), 5), at = (k: string) => seen.findIndex((f) => f.includes(k));
+    expect(at("cat.bat")).toBeGreaterThanOrEqual(0);
+    expect(at("cat.pounce")).toBeGreaterThan(at("cat.bat"));
+    expect(seen.flat()).not.toContain("cat.catch");
+  });
+  it("it is known to lie down in daylight once it has stayed there a step", () => {
+    const seen = east(room(["#########", "#@......#", "#sc....H#", "#########"], [], CAT), 2);
+    expect(seen.flat()).toContain("cat.sun");
+    expect(seen.flat()).not.toContain("cat.hunt");
+  });
   it("no room shows a crate or tablet pushed before anyone has moved", () => {
     for (const d of ALL_LEVELS) { const s = buildState(d); for (const k of happened(s, s, [])) expect(k).toMatch(/^(mirror\.bend|prism\.split|splitter\.part|coal\.light|stair\.light|wood\.float|scarab\.under)$/); }
   });

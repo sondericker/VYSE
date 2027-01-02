@@ -199,6 +199,7 @@ const REMARK: Partial<Record<ItemKey, [() => boolean, string][]>> = {
   barque: [[() => saw("barque.sail"), tk("It sails along its rail by itself.")]],
   well: [[() => saw("well.through"), tk("I step in, and come out just past the other well, still going the same way.")]],
   walker: [[() => saw("walker.walk"), tk("It walks by itself, and turns about when it can go no further.")], [() => saw("walker.deadly"), tk("Its touch is death.")]],
+  cat: [[() => saw("cat.hunt"), tk("It hunts the nearest beetle it can see.")], [() => saw("cat.catch"), tk("Out in the open, it eats the beetle.")], [() => saw("cat.bat"), tk("A beetle that is PUSH it bats ahead.")], [() => saw("cat.pounce"), tk("A cornered one it pounces on.")], [() => saw("cat.sun"), tk("In daylight it only sleeps.")]],
 };
 /** Draw one of his things, as it looks in the world. */
 function drawItem(c: C, e: Ent, x: number, y: number, T: number, now: number, icon: boolean) {
@@ -583,9 +584,14 @@ export class Notebook {
     const met = it.room ? t("first found in {room}", { room: t(it.room) }) : "";
     c.font = `italic 500 ${u * 17}px ${FONT_TEXT}`;
     text(met, px, y0 + u * 370, 17 * fit(c, met, W * 0.44), inkA(0.6));
-    c.fillStyle = INK; c.font = `italic 500 ${u * 21}px ${FONT_TEXT}`; const n = wrap(c, t(note), px, y0 + u * 430, W * 0.4, u * 26);
-    const more = (REMARK[it.kind] ?? []).filter(([met]) => met()).map(([, say]) => t(say));
-    if (more.length) drawPen(c, u, penLines(c, u, more.join(/^(ja|zh)/.test(lang()) ? "" : " "), W * 0.36), px, y0 + u * (430 + n * 26 - 4), "center");
+    const more = (REMARK[it.kind] ?? []).filter(([met]) => met()).map(([, say]) => t(say)), said = more.join(/^(ja|zh)/.test(lang()) ? "" : " ");
+    // (long remarks are written a little wider, and the page's own words move up to make room for them above its foot)
+    let pen = more.length ? penLines(c, u, said, W * 0.36) : [];
+    if (pen.length > 3) pen = penLines(c, u, said, W * 0.4);
+    c.fillStyle = INK; c.font = `italic 500 ${u * 21}px ${FONT_TEXT}`;
+    const n = wrapLines(c, t(note), W * 0.4).length, end = 430 + n * 26 - 4, y = 430 - Math.min(26, Math.max(0, end + pen.length * 20 - 556));
+    wrap(c, t(note), px, y0 + u * y, W * 0.4, u * 26);
+    if (pen.length) drawPen(c, u, pen, px, y0 + u * (y + n * 26 - 4), "center");
   }
 }
 

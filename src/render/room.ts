@@ -233,6 +233,8 @@ export function paintedInlay(q: Clause, T: number, blank: boolean): HTMLCanvasEl
 }
 
 
+/** The colours that say a verb by their hue (white says its own by having none). */
+const HUED = new Set<string>(["red", "green", "blue", "yellow", "magenta", "cyan"]);
 /** The eye takes green for far brighter than red at the same strength, so green light is drawn with less of it. */
 const gain = (color: string) => (color === "green" ? 0.7 : 1);
 /** Whether the way is clear: a door or gate not shut, a stair that is a way out (no chain across it). */
@@ -1339,12 +1341,16 @@ export class RoomView {
       const seeks = !plain && !fire && !q.formed && (tip || word === undefined);
       const sput = !seeks ? (q.formed || plain || fire ? 1 : 0.8) : 0.5 + 0.16 * Math.sin(now * 23 + q.src) * Math.sin(now * 7.3 + q.src * 2), a = sput * kindle;
       // the band of glow; the subject's half is wide, the object's half is thin and hard
-      const band = tip ? 0.36 : fire ? 0.5 : day ? 0.46 : plain ? 0.3 : 0.16;
+      const hued = HUED.has(q.color) && !fire;
+      // (a coloured band is solid, not a glow: drawn as wide as the white one it looks far fatter)
+      const band = tip ? (hued ? 0.23 : 0.36) : fire ? 0.5 : day ? 0.46 : plain ? (hued ? 0.2 : 0.3) : hued ? 0.13 : 0.16;
       if (day) { this.daylight(c, q, [x0, y0, xm, ym, x1, y1], a, now); continue; }
       c.lineCap = "butt"; c.lineJoin = "round";
-      if (this.alien > 0.6) {
-        // on the cold blue floors added light drifts blue (green reads as cyan): lay the band's own hue down first
-        c.globalCompositeOperation = "source-over"; c.strokeStyle = rgba(col, 0.2 * a * Math.min(1, (this.alien - 0.6) * 8)); c.lineWidth = T * band * 0.85; path(); c.stroke();
+      // light only added to pale lit stone goes white, whatever its colour (and blue on the cold high floors), and here
+      // the colour is the verb: the beam's own hue is laid down first, over the stone, and the light added to that
+      const under = hued ? 0.5 * gain(q.color) : 0.2 * Math.max(0, Math.min(1, (this.alien - 0.6) * 8));
+      if (under > 0) {
+        c.globalCompositeOperation = "source-over"; c.strokeStyle = rgba(col, under * a); c.lineWidth = T * band * 0.85; path(); c.stroke();
         c.globalCompositeOperation = "lighter";
       }
       const g = plain ? 0.82 : fire ? 1 : gain(q.color);   // (a lamp's plain light, a little softer)
@@ -1352,6 +1358,7 @@ export class RoomView {
       c.strokeStyle = rgba(col, (tip ? 0.24 : 0.2) * a * g); c.lineWidth = T * band; path(); c.stroke();
       if (seeks) { c.setLineDash([T * 0.13, T * 0.12]); c.lineDashOffset = -now * T * 0.2; }   // (out from the crystal, looking)
       this.texture(c, q, [x0, y0, xm, ym, x1, y1], col, a, now, tip ? 0.1 : 0.055, path);
+      c.globalCompositeOperation = "lighter";
       c.setLineDash([]);
       // motes run with the arrow: from the thing named, in at the crystal's base, and out of its point to the word
       // (the engine's halves keep their old names: "tip" is the side toward the thing, "base" the side toward the word)
@@ -1451,8 +1458,12 @@ export class RoomView {
   /** The core line, in its colour's own texture, so that no two verbs need telling apart by hue. (Arrows run as the
    *  crystal points: from the thing named, through it, to the word.) */
   private texture(c: C, q: Seg, p: number[], col: RGB, a: number, now: number, w: number, path: () => void) {
-    const T = this.T, on = q.formed;
-    c.strokeStyle = c.fillStyle = rgba(col.map((v) => Math.min(255, v + 50)) as RGB, (q.color === "green" ? 0.72 : q.half === "plain" ? 0.82 : 0.95) * a); c.lineWidth = T * w;
+    const T = this.T, on = q.formed, hued = HUED.has(q.color) && q.half !== "fire";
+    // a coloured core is painted over what is under it, not added to it, or it too would go white on pale stone. An
+    // unbroken one is the true colour; dots, chevrons and dashes are a pale tint of it, to be seen on their own band
+    const solid = on && (q.color === "red" || q.half === "plain");
+    if (hued) c.globalCompositeOperation = "source-over";
+    c.strokeStyle = c.fillStyle = rgba(col.map((v) => (!hued ? Math.min(255, v + 50) : solid ? v : Math.round(v + (255 - v) * (q.color === "yellow" ? 0.95 : 0.62)))) as RGB, (q.color === "green" && !hued ? 0.72 : q.half === "plain" ? 0.82 : 0.95) * a); c.lineWidth = T * w;
     const along = (step: number, f: (x: number, y: number, ux: number, uy: number) => void) => { for (const [ax, ay, bx, by] of [[p[0], p[1], p[2], p[3]], [p[2], p[3], p[4], p[5]]]) { const L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const ux = (bx - ax) / L, uy = (by - ay) / L; for (let d = step / 2; d < L; d += step) f(ax + ux * d, ay + uy * d, ux, uy); } };
     if (!on || q.half === "plain" || q.color === "red" || q.color === "fire" || q.color === "clear") { path(); c.stroke(); if (on) { c.strokeStyle = `rgba(255,255,255,${(q.half === "plain" ? 0.5 : 0.7) * a})`; c.lineWidth = Math.max(1, T * w * 0.3); path(); c.stroke(); } return; }
     if (q.color === "green") along(T * 0.125, (x, y) => { c.beginPath(); c.arc(x, y, T * w * 0.75, 0, TAU); c.fill(); });

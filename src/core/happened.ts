@@ -39,6 +39,25 @@ export function happened(before: State, after: State, ev: Event[]): Set<string> 
     else if (e.kind === "walker" && own(e, Q.WALK) && !has(e, Q.I)) f.add("walker.walk");
   }
   for (const e of before.ents) if (e.kind === "ice" && moves.filter((m) => m.id === e.id).length > 1) f.add("ice.slide");
+  // ---- the cat: what it does of itself, each thing known only once it has been done (the pounce is a room's whole secret)
+  for (const e of before.ents) {
+    if (e.kind !== "cat" || e.dead || has(e, Q.I) || has(e, Q.WALK)) continue;
+    const c = after.ents.find((o) => o.id === e.id);
+    if (!c || c.dead || c.kind !== "cat") continue;
+    const k = moves.findIndex((m) => m.id === e.id && !m.pushed), go = moves[k];
+    if (go) f.add("cat.hunt");
+    // what it pushes moves just before it does, out of the hex it steps into
+    const b = k > 0 ? moves[k - 1] : undefined;
+    if (go && b?.pushed && b.fx === go.tx && b.fy === go.ty && was.get(b.id)!.kind === "scarab") f.add("cat.bat");
+    for (const x of ev) {
+      if (x.t !== "die" || x.cause !== "deadly" || x.x !== c.x || x.y !== c.y) continue;
+      const o = was.get(x.id);
+      if (o?.kind !== "scarab" || has(o, Q.I) || has(c, Q.DEADLY)) continue;
+      f.add(go && isPush(o) && o.x === x.x && o.y === x.y ? "cat.pounce" : "cat.catch");
+    }
+    const i = e.y * before.w + e.x;
+    if (before !== after && !go && c.x === e.x && c.y === e.y && before.sun?.[i] && after.sun?.[i]) f.add("cat.sun");
+  }
   // ---- a jackal's touch: he died of something deadly, nothing said of light or shade, with a jackal against him
   const deadlyLight = [before, after].some((s) => (s.shadeQ | (s.litQ ?? 0)) & Q.DEADLY);
   for (const x of ev) if (x.t === "die" && x.cause === "deadly" && !deadlyLight && has(was.get(x.id)!, Q.I)
